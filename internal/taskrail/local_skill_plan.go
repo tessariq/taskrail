@@ -182,9 +182,10 @@ func (s *Service) planPromotionSkills() (localSkillPlan, error) {
 		Destinations: make([]localSkillDestination, 0, len(files)*len(shippableSkillTargets)),
 		Exclusions:   make([]localSkillExclusion, 0, len(names)*len(shippableSkillTargets)),
 	}
-	for _, target := range shippableSkillTargets {
+	for _, dir := range shippableSkillTargets {
+		target := filepath.ToSlash(dir)
 		for _, name := range names {
-			subtree := path.Join(filepath.ToSlash(target), name)
+			subtree := path.Join(target, name)
 			unexpected, err := s.unexpectedLocalSkillFiles(subtree, expected[name])
 			if err != nil {
 				return localSkillPlan{}, err
@@ -194,24 +195,25 @@ func (s *Service) planPromotionSkills() (localSkillPlan, error) {
 				plan.Unexpected = append(plan.Unexpected, unexpected...)
 			}
 		}
+		git, err := inspectLocalSkillGit(s.paths.WorktreeRoot, excludePath, target, files, names)
+		if err != nil {
+			return localSkillPlan{}, err
+		}
 		for _, rel := range files {
 			packaged, err := shippableSkillsFS.ReadFile(path.Join(shippableSkillsRoot, rel))
 			if err != nil {
 				return localSkillPlan{}, fmt.Errorf("read embedded skill %s: %w", rel, err)
 			}
-			destination := path.Join(filepath.ToSlash(target), rel)
-			entry, err := s.planLocalSkillDestination(destination, rel, packaged, sharedGitScope, unsafeSubtrees[path.Dir(destination)])
+			destination := path.Join(target, rel)
+			entry, err := s.planLocalSkillDestination(destination, rel, packaged, git[destination], sharedGitScope, unsafeSubtrees[path.Dir(destination)])
 			if err != nil {
 				return localSkillPlan{}, err
 			}
 			plan.Destinations = append(plan.Destinations, entry)
 		}
 		for _, name := range names {
-			subtree := path.Join(filepath.ToSlash(target), name)
-			exclusion, err := s.localSkillPlanExclusion(excludePath, subtree, managed, managedPatterns, external)
-			if err != nil {
-				return localSkillPlan{}, err
-			}
+			subtree := path.Join(target, name)
+			exclusion := classifyLocalSkillExclusion(subtree, git[subtree], managed, managedPatterns, external)
 			exclusion.SharedGitScope = sharedGitScope
 			plan.Exclusions = append(plan.Exclusions, exclusion)
 		}
@@ -239,20 +241,85 @@ func localSkillExpectedFiles(files []string, skills int) (map[string]map[string]
 	return expected, nil
 }
 
-// localSkillPlanExclusion classifies who owns the Git exclusion of one skill
+type localSkillGitState struct {
+	tracked, staged, ignored, shadowed bool
+}
+
+// A clean, untracked target needs no per-file index probes. When either
+// probe finds a match, let Git resolve the individual pathspecs as before.
+func inspectLocalSkillGit(root, excludePath, target string, files, names []string) (map[string]localSkillGitState, error) {
+	tracked, err := gitTracks(root, target)
+	if err != nil {
+		return nil, err
+	}
+	staged, err := gitStaged(root, target)
+	if err != nil {
+		return nil, err
+	}
+	paths := slices.Concat(files, names)
+	for i, rel := range paths {
+		paths[i] = path.Join(target, rel)
+	}
+	states, err := localSkillGitIgnores(root, excludePath, paths)
+	if err != nil || (!tracked && !staged) {
+		return states, err
+	}
+	for _, name := range paths[:len(files)] {
+		state := states[name]
+		if tracked {
+			state.tracked, err = gitTracks(root, name)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if staged {
+			state.staged, err = gitStaged(root, name)
+			if err != nil {
+				return nil, err
+			}
+		}
+		states[name] = state
+	}
+	return states, nil
+}
+
+func localSkillGitIgnores(root, excludePath string, paths []string) (map[string]localSkillGitState, error) {
+	command := exec.Command("git", "-C", root, "check-ignore", "--no-index", "--verbose", "--non-matching", "--stdin", "-z")
+	command.Env = readOnlyGitEnvironment()
+	command.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
+	output, err := command.Output()
+	if err != nil && gitExitCode(err) != 1 {
+		return nil, fmt.Errorf("inspect Git skill exclusions: %w", err)
+	}
+	fields := strings.Split(string(output), "\x00")
+	if len(fields) != 4*len(paths)+1 || fields[len(fields)-1] != "" {
+		return nil, fmt.Errorf("inspect Git skill exclusions: malformed output")
+	}
+	managedSource := filepath.ToSlash(excludePath)
+	relativeSource := filepath.ToSlash(relPath(root, excludePath))
+	states := make(map[string]localSkillGitState, len(paths))
+	for _, name := range paths {
+		source, pattern, reported := fields[0], fields[2], fields[3]
+		fields = fields[4:]
+		if reported != name || (source == "") != (pattern == "") {
+			return nil, fmt.Errorf("inspect Git exclusion for %s: malformed output", name)
+		}
+		// Verbose output includes negated matches, which can shadow a
+		// managed rule without actually ignoring the path.
+		states[name] = localSkillGitState{
+			ignored:  pattern != "" && !strings.HasPrefix(pattern, "!"),
+			shadowed: source != "" && source != managedSource && source != relativeSource,
+		}
+	}
+	return states, nil
+}
+
+// classifyLocalSkillExclusion classifies who owns the Git exclusion of one skill
 // subtree. An exact managed line wins; a managed pattern that only matches it
 // is ambiguous; any other exclusion belongs to the adopter.
-func (s *Service) localSkillPlanExclusion(excludePath, subtree string, managed map[string]bool, managedPatterns, external []string) (localSkillExclusion, error) {
-	effective, err := gitIgnoredExact(s.paths.WorktreeRoot, subtree)
-	if err != nil {
-		return localSkillExclusion{}, err
-	}
-	shadowed, err := localSkillExclusionShadowed(s.paths.WorktreeRoot, excludePath, subtree)
-	if err != nil {
-		return localSkillExclusion{}, err
-	}
+func classifyLocalSkillExclusion(subtree string, git localSkillGitState, managed map[string]bool, managedPatterns, external []string) localSkillExclusion {
 	exclusion := localSkillExclusion{
-		Path: subtree, Exact: managed[subtree], Effective: effective, Shadowed: shadowed || localSkillExcludedBy(external, subtree),
+		Path: subtree, Exact: managed[subtree], Effective: git.ignored, Shadowed: git.shadowed || localSkillExcludedBy(external, subtree),
 	}
 	switch {
 	case exclusion.Exact:
@@ -264,27 +331,10 @@ func (s *Service) localSkillPlanExclusion(excludePath, subtree string, managed m
 	default:
 		exclusion.Ownership = localSkillExclusionCreate
 	}
-	return exclusion, nil
+	return exclusion
 }
 
-func localSkillExclusionShadowed(root, excludePath, subtree string) (bool, error) {
-	output, err := gitCommand(root, "check-ignore", "-v", "--no-index", "--", subtree)
-	if gitExitCode(err) == 1 {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("inspect Git exclusion source for %s: %w", subtree, err)
-	}
-	match, _, found := strings.Cut(output, "\t")
-	if !found || match == "" {
-		return false, fmt.Errorf("inspect Git exclusion source for %s: malformed output", subtree)
-	}
-	managedSource := filepath.ToSlash(excludePath)
-	relativeSource := filepath.ToSlash(relPath(root, excludePath))
-	return !strings.HasPrefix(match, managedSource+":") && !strings.HasPrefix(match, relativeSource+":"), nil
-}
-
-func (s *Service) planLocalSkillDestination(destination, packagePath string, packaged []byte, sharedGitScope, unexpected bool) (localSkillDestination, error) {
+func (s *Service) planLocalSkillDestination(destination, packagePath string, packaged []byte, git localSkillGitState, sharedGitScope, unexpected bool) (localSkillDestination, error) {
 	physical := filepath.Join(s.paths.RepoRoot, filepath.FromSlash(destination))
 	entryType, alias, err := localSkillEntryType(s.paths.RepoRoot, destination)
 	if err != nil {
@@ -292,18 +342,7 @@ func (s *Service) planLocalSkillDestination(destination, packagePath string, pac
 	}
 	result := localSkillDestination{
 		Path: destination, PackagePath: packagePath, PackageDigest: digestBytes(packaged), EntryType: entryType, Alias: alias, SharedExclusion: sharedGitScope,
-	}
-	result.Tracked, err = gitTracks(s.paths.WorktreeRoot, destination)
-	if err != nil {
-		return localSkillDestination{}, err
-	}
-	result.Staged, err = gitStaged(s.paths.WorktreeRoot, destination)
-	if err != nil {
-		return localSkillDestination{}, err
-	}
-	result.Ignored, err = gitIgnoredExact(s.paths.WorktreeRoot, destination)
-	if err != nil {
-		return localSkillDestination{}, err
+		Tracked: git.tracked, Staged: git.staged, Ignored: git.ignored,
 	}
 	if unexpected {
 		result.Action = localSkillRefuse

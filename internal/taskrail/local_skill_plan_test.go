@@ -195,8 +195,12 @@ func TestPlanLocalSkillsRefusesStagedAbsentDestination(t *testing.T) {
 		t.Fatalf("plan local skills: %v", err)
 	}
 	got := localSkillPlanDestination(t, plan, destination)
-	if got.EntryType != "absent" || !got.Staged || got.Action != localSkillRefuse {
+	if got.EntryType != "absent" || !got.Tracked || !got.Staged || got.Action != localSkillRefuse {
 		t.Fatalf("staged absent destination = %+v", got)
+	}
+	other := localSkillPlanDestination(t, plan, path.Join(".agents/skills", files[1]))
+	if other.Tracked || other.Staged || other.Action != localSkillCreate {
+		t.Fatalf("unrelated destination = %+v", other)
 	}
 }
 
@@ -320,8 +324,25 @@ func TestPlanLocalSkillsClassifiesExclusionOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatalf("plan exact exclusion: %v", err)
 	}
-	if got := localSkillPlanExclusion(t, plan, subtree); got.Ownership != localSkillExclusionManaged || !got.Exact || !got.Effective {
+	if got := localSkillPlanExclusion(t, plan, subtree); got.Ownership != localSkillExclusionManaged || !got.Exact || !got.Effective || got.Shadowed {
 		t.Fatalf("exact exclusion = %+v", got)
+	}
+
+	other := path.Join(".agents/skills", names[1])
+	ignore := filepath.Join(repo, ".gitignore")
+	writeFile(t, ignore, "!"+subtree+"\n"+other+"\n")
+	plan, err = svc.planLocalSkills()
+	if err != nil {
+		t.Fatalf("plan mixed Git exclusions: %v", err)
+	}
+	if got := localSkillPlanExclusion(t, plan, subtree); got.Effective || !got.Shadowed {
+		t.Fatalf("negated managed exclusion = %+v", got)
+	}
+	if got := localSkillPlanExclusion(t, plan, other); !got.Effective || !got.Shadowed || got.Ownership != localSkillExclusionExternal {
+		t.Fatalf("neighboring external exclusion = %+v", got)
+	}
+	if err := os.Remove(ignore); err != nil {
+		t.Fatal(err)
 	}
 
 	excludePath := filepath.Join(repo, ".git", "info", "exclude")
