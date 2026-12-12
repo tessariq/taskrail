@@ -517,11 +517,25 @@ func TestCIMatrixCoversRequiredOSes(t *testing.T) {
 	}
 }
 
+func TestCIFullSuiteBypassesTestResultCache(t *testing.T) {
+	target := taskfileBlock(readFile(t, repoRoot(t), "Taskfile.yml"), "test:")
+	const want = "- go test -count=1 -timeout 60m ./..."
+	if !slices.ContainsFunc(target, func(line string) bool { return strings.TrimSpace(line) == want }) {
+		t.Errorf("Taskfile test target must run the full suite without result caching: %s", want)
+	}
+}
+
 // Filesystem capability skips must be visible on each native matrix leg rather
 // than buried in the non-verbose full suite.
 func TestCIRunsVerboseFilesystemPortabilitySuiteOnNativeMatrix(t *testing.T) {
 	root := repoRoot(t)
-	target := strings.Join(taskfileBlock(readFile(t, root, "Taskfile.yml"), "test:filesystem:"), "\n")
+	lines := taskfileBlock(readFile(t, root, "Taskfile.yml"), "test:filesystem:")
+	for _, line := range lines {
+		if cmd := strings.TrimSpace(line); strings.HasPrefix(cmd, "- go test ") && !slices.Contains(strings.Fields(cmd), "-count=1") {
+			t.Errorf("filesystem tests must bypass the test result cache: %s", cmd)
+		}
+	}
+	target := strings.Join(lines, "\n")
 	for _, required := range []string{"go test -v", "./internal/durablefs", "./internal/durabletx", "./internal/repolock", "./internal/repotx", "./internal/taskrail", "TestParseFrontmatterHandlesCRLF", "TestDecodeDecompositionBundlePreservesCompleteValidBundle"} {
 		if !strings.Contains(target, required) {
 			t.Errorf("Taskfile test:filesystem target must contain %q", required)
