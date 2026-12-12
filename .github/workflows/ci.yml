@@ -132,7 +132,12 @@ jobs:
         run: task test:workflow-contract
 
       - name: Test
+        if: matrix.runner != 'windows-latest'
         run: task test
+
+      - name: Test (remaining)
+        if: matrix.runner == 'windows-latest'
+        run: task test:shard -- remaining
 
       - name: Smoke --help
         run: task run:help
@@ -151,6 +156,28 @@ jobs:
       - name: Guard taskrail freshness on native Windows
         if: matrix.runner == 'windows-latest'
         run: task taskrail:check
+
+  windows-tests:
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [review, loops]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Provision toolchain (mise)
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - name: Expose working-tree taskrail on the runner PATH
+        shell: bash
+        run: echo "${{ github.workspace }}/bin" >> "$GITHUB_PATH"
+
+      - name: Test (${{ matrix.group }})
+        run: task test:shard -- ${{ matrix.group }}
 
   cross-compile:
     needs: checks

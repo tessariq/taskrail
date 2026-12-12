@@ -83,6 +83,12 @@ tasks:
     cmds:
       - go test -count=1 -timeout 60m ./...
 
+  test:shard:
+    desc: Run one Windows CI test group (-- review, loops or remaining)
+    deps: [taskrail:install]
+    cmds:
+      - go run ./internal/toolchain/cmd/testshard {{.CLI_ARGS}}
+
   test:short:
     desc: Run the tests minus the long working-binary suites (local hook lane; CI runs `test`)
     deps: [taskrail:install]
