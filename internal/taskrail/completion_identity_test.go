@@ -2,6 +2,7 @@ package taskrail
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,19 +17,20 @@ const (
 
 func TestCompletePersistsInjectedIdentityAndClearsTaskVerification(t *testing.T) {
 	repo := seedFixtureRepo(t)
-	writeTask(t, repo, "T-001", "One", "in_progress", "high", "specs/v0.1.0.md#summary", nil)
-	writeFixtureState(t, repo, "v0.1.0", "T-001", "One", "in_progress")
-	taskPath := filepath.Join(repo, "planning", "tasks", "T-001.md")
-	writeFile(t, taskPath, strings.Replace(readBytes(t, taskPath), "updated_at:", strings.Join([]string{
-		"last_verification_id: " + verificationID,
-		"last_verification_result: fail",
-		`last_verified_at: "2026-08-18T10:00:00Z"`,
-		"updated_at:",
-	}, "\n"), 1))
-	statePath := filepath.Join(repo, "planning", "STATE.md")
-	stateBefore := readBytes(t, statePath)
 	svc := newTestService(t, repo, time.Date(2026, 8, 18, 12, 0, 0, 0, time.UTC))
 	svc.completionID = func() (string, error) { return firstCompletionID, nil }
+	startWorkTask(t, repo, svc, "T-001")
+	first, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: "pass", Summary: "early check"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	statePath := svc.paths.StateFile
+	passHistory := stateVerificationHistory(readBytes(t, statePath))
+	last, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: "fail", Summary: "needs rework"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateBefore := readBytes(t, statePath)
 
 	result, err := svc.Complete("T-001", "shipped")
 	if err != nil {
@@ -37,6 +39,7 @@ func TestCompletePersistsInjectedIdentityAndClearsTaskVerification(t *testing.T)
 	if result.CompletionID != firstCompletionID {
 		t.Fatalf("completion id = %q, want %q", result.CompletionID, firstCompletionID)
 	}
+	taskPath := filepath.Join(svc.paths.TasksDir, "T-001.md")
 	got := readBytes(t, taskPath)
 	if !strings.Contains(got, `completion_id: "`+firstCompletionID+`"`) {
 		t.Fatalf("task did not persist completion id:\n%s", got)
@@ -51,6 +54,61 @@ func TestCompletePersistsInjectedIdentityAndClearsTaskVerification(t *testing.T)
 	afterHistory := stateVerificationHistory(stateAfter)
 	if afterHistory != beforeHistory {
 		t.Fatalf("repository verification history changed from %q to %q", beforeHistory, afterHistory)
+	}
+	if validation, err := svc.Validate(); err != nil || !result.Validation.Valid || !validation.Valid {
+		t.Fatalf("completion=%+v validate=%+v err=%v", result.Validation, validation, err)
+	}
+	if list, err := svc.TaskLoopList(); err != nil || len(list.Violations) != 0 {
+		t.Fatalf("loop list: violations=%+v err=%v", list.Violations, err)
+	}
+
+	reportPath := filepath.Join(repo, last.ReportPath)
+	report := readBytes(t, reportPath)
+	writeFile(t, reportPath, strings.ReplaceAll(report, first.VerificationID, secondCompletionID))
+	if v, err := svc.Validate(); err != nil || v.Valid {
+		t.Fatalf("accepted changed report predecessor: %+v err=%v", v, err)
+	}
+	writeFile(t, reportPath, report)
+	firstPath := filepath.Join(repo, first.ReportPath)
+	firstReport := readBytes(t, firstPath)
+	writeFile(t, firstPath, `{}`)
+	if v, err := svc.Validate(); err != nil || v.Valid {
+		t.Errorf("accepted identity-named report without ID: %+v err=%v", v, err)
+	}
+	writeFile(t, firstPath, firstReport)
+
+	for _, dir := range []string{filepath.Dir(reportPath), filepath.Dir(firstPath), svc.paths.VerifyDir} {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+		if v, err := svc.Validate(); err != nil || !v.Valid {
+			t.Errorf("history rejected after removing %s: %+v err=%v", dir, v, err)
+		}
+	}
+	const at = "2026-08-18T12:00:00Z"
+	firstNote := verificationNoteLine(at, "pass", first.VerificationID, "")
+	lastNote := verificationNoteLine(at, "fail", last.VerificationID, first.VerificationID)
+	writeFile(t, taskPath, got+"\n```\n"+firstNote+"\n```\n")
+	if v, err := svc.Validate(); err != nil || !v.Valid {
+		t.Errorf("example invalidated genuine history: %+v err=%v", v, err)
+	}
+	for _, tc := range []struct{ name, task, history string }{
+		{"missing predecessor", strings.Replace(got, firstNote, "", 1), afterHistory},
+		{"outside notes", strings.Replace(got, implementationNotesHeading, "## Examples", 1), afterHistory},
+		{"another section", strings.Replace(got, lastNote, "Example\n-------\n"+lastNote, 1), afterHistory},
+		{"fenced predecessor", strings.Replace(got, firstNote, "```\n"+firstNote+"\n```", 1), afterHistory},
+		{"replayed pass", got, passHistory},
+		{"replay after malformed fail", strings.Replace(got, lastNote, lastNote+" ", 1), passHistory},
+		{"missing task", got, strings.Replace(afterHistory, "T-001", "T-999", 1)},
+		{"changed time", got, strings.Replace(afterHistory, "12:00:00Z", "11:59:59Z", 1)},
+		{"changed result", got, strings.Replace(afterHistory, "fail for", "pass for", 1)},
+		{"wrong predecessor", got, strings.Replace(afterHistory, first.VerificationID, secondCompletionID, 1)},
+	} {
+		writeFile(t, taskPath, tc.task)
+		writeFile(t, statePath, strings.Replace(stateAfter, afterHistory, tc.history, 1))
+		if v, err := svc.Validate(); err != nil || v.Valid {
+			t.Errorf("accepted %s: %+v err=%v", tc.name, v, err)
+		}
 	}
 }
 

@@ -11,7 +11,7 @@ Taskrail commands intentionally use different write conventions based on risk:
 
 | Class | Current examples | Effect |
 |---|---|---|
-| Read-only | `validate`, `status`, `stats`, `coverage`, `task show`, `spec list/show/diff`, `prompt list/show`, `loop --dry-run`, `review show`, `lock status` | Inspect only; never rewrite tracked planning state. |
+| Read-only | `validate`, `status`, `stats`, `coverage`, `task show`, `spec list/show/diff`, `prompt list/show`, `task loop list`, `loop --dry-run`, `review show`, `lock status` | Inspect only; never rewrite tracked planning state. |
 | Mode-dependent initialization | `init` | Fresh, unmarked-standard, and current-layout adoption/repair paths may write immediately; detected migration or retrofit paths preview unless `--apply` is supplied. Fresh/adopted writes, including `--with-skills`, publish as one locked normal transaction. Layout-creating outcomes also append a marked `.gitignore` block that keeps `planning/artifacts/` output out of Git status, preserving existing user rules; marker-only adoption writes nothing else. A repository at layout 1 reports the read-only layout 2 upgrade preview instead — that upgrade publishes the same `.gitignore` candidate inside its one durable migration transaction (see [migration.md](migration.md)). |
 | Preview by default | `retrofit`, `repair` | Report a candidate; `--apply` is the write opt-in. Retrofit apply publishes its complete scaffold under the repository lock, while its preview rechecks inputs without creating lock or transaction artifacts. |
 | Local semantic promotion | `local promote` | Previews ignored local specs, planning, prompts, exclusions, and installed-skill preservation with zero writes. `--apply` atomically publishes semantic bytes into committed paths, removes only their exact local sources and local-mode exclusions, and never creates a Git commit. `--with-skills` separately makes only validated, unchanged managed skills visible by removing their exact exclusions. |
@@ -50,6 +50,11 @@ Each successful `complete` also creates a fresh random lower-case 32-hex
 `completion_id`, persists it on the completed task, and returns that exact value.
 Completing again replaces the identity, and completion clears prior task-level
 verification metadata without changing repository-level verification history.
+If the last repository verification was for this task before completion,
+`validate`, `task loop list`, and `loop --dry-run` check it against the latest
+unbound verification in Implementation Notes and any available reports.
+A clone needs no local reports. Even an earlier pass leaves the new completion
+unverified.
 
 ## Machine output envelope
 

@@ -70,6 +70,8 @@ leaves HEAD unchanged reports `child_failed`; repository integrity violations
 still take precedence as `invalid_postflight`. Canonical lifecycle writes without
 verification are accepted: a clean committed completion reports
 `completed_unverified`, while start or block alone has candidate `no_progress`.
+After rework, `validate` and loop preflight accept the earlier verification as
+history. Only a new passing `verify` can confirm the new completion.
 Sequential runs optionally accept a caller-owned `--check <path>`: a read-only
 executable gate after each delivered completed pass. Failure stops with
 `check_failed` and retains the delivered commit and result-file evidence.

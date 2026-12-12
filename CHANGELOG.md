@@ -36,6 +36,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `validate`, `task loop list`, and `loop --dry-run` now accept a task
+  completed after an earlier verification. The earlier result stays in
+  repository history without verifying the new completion.
 - `STATE.md` no longer reports `Status: blocked` because of blocked tasks whose
   `spec_ref` points away from the active spec. `complete`, `block`, `unblock`,
   and `task release` now derive the idle status summary and `Resolve blocker

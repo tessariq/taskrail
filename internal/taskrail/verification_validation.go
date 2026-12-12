@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"time"
 )
 
 // validateVerificationEvidence keeps predecessor validation independent from
@@ -13,9 +15,7 @@ import (
 // and available predecessor reports must form a consistent same-task chain.
 func (s *Service) validateVerificationEvidence(state *State, tasks []*Task) []string {
 	violations := make([]string, 0)
-	byID := make(map[string]*Task, len(tasks))
 	for _, task := range tasks {
-		byID[task.Frontmatter.ID] = task
 		if task.Frontmatter.LastVerificationID == "" {
 			continue
 		}
@@ -32,16 +32,89 @@ func (s *Service) validateVerificationEvidence(state *State, tasks []*Task) []st
 		}
 	}
 
-	if verificationID := state.Frontmatter.LastVerificationID; verificationID != "" {
-		match := canonicalStateVerification.FindStringSubmatch(state.Frontmatter.LastVerificationResult)
-		if match != nil {
-			task := byID[match[2]]
-			if task == nil || task.Frontmatter.LastVerificationID != verificationID || task.Frontmatter.LastVerificationPreviousID != state.Frontmatter.LastVerificationPreviousID || task.Frontmatter.LastVerifiedCompletionID != state.Frontmatter.LastVerifiedCompletionID {
-				violations = append(violations, "state verification tuple must match the task latest verification tuple")
-			}
+	fm := state.Frontmatter
+	match := canonicalStateVerification.FindStringSubmatch(fm.LastVerificationResult)
+	if fm.LastVerificationID == "" || match == nil {
+		return violations
+	}
+	const tupleMismatch = "state verification tuple must match the task latest verification tuple"
+	result, taskID, at := match[1], match[2], match[3]
+	task, ok := taskByID(tasks, taskID)
+	if !ok {
+		return append(violations, tupleMismatch)
+	}
+	meta := task.Frontmatter
+	cleared := meta.Status == "completed" && meta.CompletionID != "" && meta.LastVerificationID == ""
+	if cleared && fm.LastVerifiedCompletionID == "" {
+		want := verificationNoteLine(at, result, fm.LastVerificationID, fm.LastVerificationPreviousID)
+		if err := s.validateClearedVerification(task, want); err != nil {
+			violations = append(violations, fmt.Sprintf("task %s verification evidence: %v", taskID, err))
 		}
+	} else if meta.LastVerificationID != fm.LastVerificationID ||
+		meta.LastVerificationPreviousID != fm.LastVerificationPreviousID ||
+		meta.LastVerifiedCompletionID != fm.LastVerifiedCompletionID {
+		violations = append(violations, tupleMismatch)
 	}
 	return violations
+}
+
+var verificationRecord = regexp.MustCompile(`^\s*-\s+\S+:\s+verification\s+\S+\s+id\b`)
+var unboundVerificationNote = regexp.MustCompile(`^- (\S+): verification (pass|fail) id ([0-9a-f]{32}) previous (none|[0-9a-f]{32}) completion none$`)
+
+// Complete clears the task tuple, not the repository history. Only the last
+// appended verification can explain that history, even when timestamps tie.
+func (s *Service) validateClearedVerification(task *Task, want string) error {
+	reports, _, err := s.verificationReports(task.Frontmatter.ID)
+	if err != nil {
+		return err
+	}
+	var chain []VerificationChainLink
+	var latest string
+	inNotes := false
+	lines := markdownLinesWithoutFencedContent(task.Body)
+	for i, line := range lines {
+		if i > 0 && markdownSetextTextCandidate(lines[i-1]) && (markdownSetextH1Underline(line) || markdownSetextH2Underline(line)) {
+			inNotes = false
+		}
+		if level, heading := markdownATXHeading(line); level == 1 || level == 2 {
+			inNotes = level == 2 && heading == "Implementation Notes"
+		}
+		if !inNotes || !verificationRecord.MatchString(line) {
+			continue
+		}
+		note := unboundVerificationNote.FindStringSubmatch(line)
+		if note == nil {
+			return fmt.Errorf("expected an unbound pre-completion verification note")
+		}
+		latest = line
+		at, result, id, previous := note[1], note[2], note[3], note[4]
+		parsed, err := time.Parse(time.RFC3339, at)
+		if err != nil || timestamp(parsed) != at {
+			return fmt.Errorf("invalid pre-completion verification note %s", id)
+		}
+		if previous == "none" {
+			previous = ""
+		}
+		chain = append(chain, VerificationChainLink{ID: id, PreviousID: previous})
+
+		report, ok := reports[id]
+		if !ok {
+			continue
+		}
+		if report.TaskID != task.Frontmatter.ID || report.GeneratedAt != at || report.Result != result ||
+			report.ObservedCompletionID != nil ||
+			!sameVerificationID(report.PreviousVerificationID, optionalVerificationID(previous)) {
+			return fmt.Errorf("verification report %s does not match the pre-completion task note", id)
+		}
+		delete(reports, id)
+	}
+	if latest != want {
+		return fmt.Errorf("state verification tuple must match the latest unbound task note")
+	}
+	if len(reports) != 0 {
+		return fmt.Errorf("verification report without a matching pre-completion task note")
+	}
+	return ValidateVerificationChain(chain)
 }
 
 func (s *Service) verificationReports(taskID string) (map[string]VerificationArtifact, bool, error) {
@@ -67,6 +140,9 @@ func (s *Service) verificationReports(taskID string) (map[string]VerificationArt
 			return nil, true, fmt.Errorf("parse verification report %s: %w", entry.Name(), err)
 		}
 		if report.VerificationID == "" {
+			if _, id, ok := strings.Cut(entry.Name(), "-"); ok && lowerHex32.MatchString(id) {
+				return nil, true, fmt.Errorf("verification report %s is missing its identity", entry.Name())
+			}
 			continue // legacy reports do not participate in identity chains.
 		}
 		if reports[report.VerificationID].VerificationID != "" {

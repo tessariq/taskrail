@@ -98,6 +98,28 @@ func TestVerifyLeavesNonCurrentOutcomesUnbound(t *testing.T) {
 			if validation, err := svc.Validate(); err != nil || !validation.Valid {
 				t.Fatalf("unbound outcome rejected: validation=%+v err=%v", validation, err)
 			}
+			if tt.status != "in_progress" {
+				return
+			}
+			completed, err := svc.Complete("T-001", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v, err := svc.Validate(); err != nil || !v.Valid {
+				t.Fatalf("historical pass rejected: %+v err=%v", v, err)
+			}
+
+			svc.verificationID = func() (string, error) { return secondVerificationID, nil }
+			fresh, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: "pass", Summary: "checked completion"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fresh.PreviousVerificationID != nil {
+				t.Fatalf("fresh pass retained predecessor %q", *fresh.PreviousVerificationID)
+			}
+			if fresh.ObservedCompletionID == nil || *fresh.ObservedCompletionID != completed.CompletionID {
+				t.Fatalf("fresh pass not bound to completion %q: %+v", completed.CompletionID, fresh)
+			}
 		})
 	}
 }
