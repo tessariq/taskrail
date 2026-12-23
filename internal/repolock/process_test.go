@@ -2,10 +2,13 @@ package repolock
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -68,13 +71,17 @@ func TestRepolockHelperProcess(t *testing.T) {
 			return
 		}
 		os.Stdout.WriteString("joined: " + joined.Owner().LockID + "\n")
+	case "own":
+		// Hold a delegated lock until the parent kills this process.
+		_, delegation := acquireDelegating(t, repo, os.Args[0])
+		os.Stdout.WriteString("owned: " + delegation.Token + " " + delegation.ExecutableSHA256 + "\n")
+		_, _ = os.Stdin.Read(make([]byte, 1))
 	default:
 		os.Stdout.WriteString("unknown mode\n")
 	}
 }
 
-func runHelper(t *testing.T, repo Repository, mode string, extra ...string) string {
-	t.Helper()
+func helperCommand(repo Repository, mode string, extra ...string) *exec.Cmd {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestRepolockHelperProcess$")
 	cmd.Env = append(os.Environ(),
 		helperModeEnv+"="+mode,
@@ -83,6 +90,12 @@ func runHelper(t *testing.T, repo Repository, mode string, extra ...string) stri
 		helperStorageModeEnv+"="+string(repo.Mode),
 	)
 	cmd.Env = append(cmd.Env, extra...)
+	return cmd
+}
+
+func runHelper(t *testing.T, repo Repository, mode string, extra ...string) string {
+	t.Helper()
+	cmd := helperCommand(repo, mode, extra...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("helper process failed: %v\n%s", err, out)
@@ -173,6 +186,97 @@ func TestDelegatedChildProcessJoinsWithoutReleasingTheLock(t *testing.T) {
 	}
 	if verdict := runHelper(t, repo, "acquire"); !strings.HasPrefix(verdict, "refused: ") {
 		t.Fatalf("unrelated loop verdict = %q, want a refusal", verdict)
+	}
+}
+
+// T-430: a killed owner cannot run postflight, so its orphans lose the authority
+// to join even though the lock record and token survive it.
+func TestJoinRefusesOnceTheOwnerProcessIsKilled(t *testing.T) {
+	repo := committedRepo(t)
+	owner := helperCommand(repo, "own")
+	stdin, err := owner.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	stdout, err := owner.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Process.Kill(); _ = owner.Wait() })
+	var token, digest string
+	if _, err := fmt.Fscanf(stdout, "owned: %s %s\n", &token, &digest); err != nil {
+		t.Fatalf("read owner delegation: %v", err)
+	}
+	join := func() string {
+		return runHelper(t, repo, "join", helperTokenEnv+"="+token, helperExecDigestEnv+"="+digest)
+	}
+	if verdict := join(); !strings.HasPrefix(verdict, "joined: ") {
+		t.Fatalf("verdict with a live owner = %q, want a join", verdict)
+	}
+	record, _, err := readOwner(LockPath(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		// A PID namespace hides a live owner's pid, so an unknown pid alone
+		// must not read as death.
+		hidden := record
+		hidden.PID = deadPID(t)
+		rewriteLockInPlace(t, repo, hidden)
+		if verdict := join(); !strings.HasPrefix(verdict, "joined: ") {
+			t.Fatalf("verdict with a live owner's pid hidden = %q, want a join", verdict)
+		}
+		rewriteLockInPlace(t, repo, record)
+	}
+
+	// On Windows an open handle keeps an exited process's pid resolvable.
+	pinned, err := os.FindProcess(owner.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pinned.Release() }()
+	if err := owner.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = owner.Wait()
+	before := readLockBytes(t, repo)
+	if verdict := join(); !strings.HasPrefix(verdict, "refused: ") || !strings.Contains(verdict, "no longer running") {
+		t.Fatalf("verdict after the owner was killed = %q, want a dead-owner refusal", verdict)
+	}
+	if got := readLockBytes(t, repo); !slices.Equal(got, before) {
+		t.Fatal("the refused orphan changed the lock record")
+	}
+	if runtime.GOOS != "windows" {
+		reused := record
+		reused.PID = os.Getpid()
+		rewriteLockInPlace(t, repo, reused)
+		if verdict := join(); !strings.HasPrefix(verdict, "refused: ") {
+			t.Fatalf("verdict after the dead owner's pid was reused = %q, want a refusal", verdict)
+		}
+	}
+
+	// Another host's owner is never inferred dead from here.
+	remote := record
+	remote.Host = "a-host-that-is-not-this-one"
+	rewriteLockInPlace(t, repo, remote)
+	if verdict := join(); !strings.HasPrefix(verdict, "joined: ") {
+		t.Fatalf("verdict for an owner on another host = %q, want a join", verdict)
+	}
+}
+
+// rewriteLockInPlace keeps the lock file's identity, unlike a republished record.
+func rewriteLockInPlace(t *testing.T, repo Repository, owner Owner) {
+	t.Helper()
+	data, err := json.Marshal(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(LockPath(repo), data, lockFileMode); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-23T19:19:44Z"
+updated_at: "2026-12-23T20:06:25Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-455-exercise-windows-durable-paths at 2026-11-26T00:57:52Z id 57f258ec65f5011c0df46a7b8f482562
-last_verification_id: 57f258ec65f5011c0df46a7b8f482562
-last_verified_completion_id: 08adeffa8817f7e9a1fbb5045d5bfd2a
+last_verification_result: pass for T-430-revoke-delegated-writes-of-orphaned-loop-child at 2026-12-23T20:06:25Z id 120bea5dcbf63406ff216cfd1a190010
+last_verification_id: 120bea5dcbf63406ff216cfd1a190010
+last_verified_completion_id: c96dd36b98bfbee0936731a4be416bc2
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-455-exercise-windows-durable-paths at 2026-11-26T00:57:52Z id 57f258ec65f5011c0df46a7b8f482562
+- pass for T-430-revoke-delegated-writes-of-orphaned-loop-child at 2026-12-23T20:06:25Z id 120bea5dcbf63406ff216cfd1a190010
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 74
 - in_progress: 0
-- completed: 384
+- completed: 385
 - blocked: 0
 - cancelled: 0

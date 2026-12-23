@@ -14,11 +14,13 @@ import (
 // held tracks the lock paths this process owns. The filesystem already makes a
 // second acquisition impossible, but it cannot tell contention from misuse:
 // without this, a writer that forgot it holds the lock would read "another owner
-// holds it" about itself and wait for a release only it can perform.
+// holds it" about itself and wait for a release only it can perform. A delegated
+// lock's entry also carries the file from holdRecord; keeping it here rather
+// than on Lock means garbage collection of a handle cannot drop it.
 var held = struct {
 	sync.Mutex
-	paths map[string]struct{}
-}{paths: make(map[string]struct{})}
+	paths map[string]*os.File
+}{paths: make(map[string]*os.File)}
 
 func claimInProcess(path string) error {
 	held.Lock()
@@ -26,13 +28,30 @@ func claimInProcess(path string) error {
 	if _, ok := held.paths[path]; ok {
 		return fmt.Errorf("%w: %s", ErrSameProcess, path)
 	}
-	held.paths[path] = struct{}{}
+	held.paths[path] = nil
 	return nil
+}
+
+// replaceHold swaps in the hold on the current record. The previous hold drops
+// only here, after that record is published, so rotating a grant never leaves a
+// live owner's record looking abandoned.
+func replaceHold(path string, hold *os.File) {
+	held.Lock()
+	defer held.Unlock()
+	closeHold(held.paths[path])
+	held.paths[path] = hold
+}
+
+func closeHold(hold *os.File) {
+	if hold != nil {
+		_ = hold.Close()
+	}
 }
 
 func releaseInProcess(path string) {
 	held.Lock()
 	defer held.Unlock()
+	closeHold(held.paths[path])
 	delete(held.paths, path)
 }
 
@@ -154,6 +173,15 @@ func Acquire(ctx context.Context, req Request) (*Lock, error) {
 	if err := writeLock(ctx, path, data); err != nil {
 		releaseInProcess(path)
 		return nil, err
+	}
+	if delegation != nil {
+		// No child has the token yet, so none can observe the record unheld.
+		hold, err := holdRecord(path)
+		if err != nil {
+			releaseInProcess(path)
+			return nil, errors.Join(err, removeLock(path))
+		}
+		replaceHold(path, hold)
 	}
 	return &Lock{
 		path:       path,
@@ -440,9 +468,15 @@ func (l *Lock) replaceOwner(owner Owner) error {
 	if err != nil {
 		return err
 	}
+	hold, err := holdRecord(staged)
+	if err != nil {
+		return errors.Join(err, removeLock(staged))
+	}
 	if err := os.Rename(staged, l.path); err != nil {
+		closeHold(hold)
 		return errors.Join(fmt.Errorf("publish delegated lock metadata: %w", err), removeLock(staged))
 	}
+	replaceHold(l.path, hold)
 	return nil
 }
 

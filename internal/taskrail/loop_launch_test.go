@@ -332,6 +332,14 @@ func TestLoopLaunchChildHelper(t *testing.T) {
 		os.Exit(93)
 	}
 	switch mode {
+	case "coordinate":
+		// The launcher closes stdin only after containment is complete, so
+		// reading it first makes the child's readiness imply its watcher's.
+		_, _ = launchLoopChild(loopChildLaunch{
+			Command:        []string{"/bin/sh", "-c", `read -r _; sleep 30 & echo $$ >"$1.tmp" && mv "$1.tmp" "$1.child"; wait`, "child", record},
+			RepositoryRoot: filepath.Dir(record),
+		})
+		os.Exit(0)
 	case "close-stdin":
 		_ = os.Stdin.Close()
 		time.Sleep(50 * time.Millisecond)

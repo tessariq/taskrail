@@ -47,8 +47,10 @@ type Joined struct {
 // nothing — the owner keeps the lock — and refuses unless the caller matches the
 // owner's repository and storage identity, presents the authenticated grant and
 // executable digest, and requests a capability within that grant and the fixed
-// delegated command/field bound. Every refusal happens before any mutation, so
-// an unrelated or over-broad writer never reaches the repository.
+// delegated command/field bound. It also refuses once the owner is provably dead
+// on this host: nobody is left to run postflight on what an orphan would write
+// (T-430). Every refusal happens before any mutation, so an unrelated or
+// over-broad writer never reaches the repository.
 func Join(req JoinRequest) (*Joined, error) {
 	if err := validateClaim(req.Repository, req.Command, req.Capability); err != nil {
 		return nil, err
@@ -63,11 +65,22 @@ func Join(req JoinRequest) (*Joined, error) {
 	if err != nil {
 		return nil, err
 	}
+	if ownerProvablyDead(path, owner) {
+		return nil, fmt.Errorf("%w: the owner of lock %s (pid %d) is no longer running", ErrRefused, owner.LockID, owner.PID)
+	}
 	capability, err := grant.Narrow(req.Capability)
 	if err != nil {
 		return nil, err
 	}
 	return &Joined{repository: req.Repository, owner: owner, capability: capability}, nil
+}
+
+// ownerProvablyDead requires proof: another host's owner, or one whose liveness
+// this process cannot establish, is never inferred dead. It is not the negation
+// of ownerProvablyLive, which leaves the same unknowns to the operator.
+func ownerProvablyDead(path string, owner Owner) bool {
+	host, err := os.Hostname()
+	return err == nil && owner.Host == host && ownerDead(path, owner.PID)
 }
 
 // matchesOwner checks the joining identity against the lock record. Repository

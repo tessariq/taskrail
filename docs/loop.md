@@ -177,6 +177,53 @@ but cannot guarantee a retained copy. Late repository recovery fences preserve
 parallel receipts inside an `invalid_postflight` diagnostic rather than claiming
 success or undoing external effects.
 
+## What happens when the coordinator is killed
+
+A coordinator killed with `SIGKILL` cannot drain its child or run postflight.
+Two separate protections apply, and only the first covers every descendant.
+
+**Delegated writes stop.** Once the coordinator is provably dead, a delegated
+writer started on the same host refuses with `delegated_write_refused` before
+changing anything, whichever descendant runs it. On Linux and macOS the proof is
+a kernel file lock that the coordinator holds on its lock record while it lives,
+so a reused or hidden PID does not matter. Windows checks the recorded PID. An
+owner on another host, or one whose liveness cannot be established, is not
+treated as dead. These limits remain:
+
+- A writer that joined the lock before the coordinator died may still finish.
+- On Windows, a reused PID can make a dead coordinator look alive. The join is
+  then allowed.
+- On a filesystem without `flock`, liveness is unknown and the join is allowed.
+  If the filesystem supports `flock` but cannot grant it, or makes the held
+  record unreadable as some Linux SMB mounts do, the loop refuses to launch a
+  child.
+- A sandbox that shares the hostname but not the kernel's file locks, such as a
+  virtual machine, can make a live coordinator look dead. Its delegated writes
+  then refuse.
+
+**Processes may keep running.** Refusing delegated writes does not stop an orphan
+from editing files, committing, or calling external services.
+
+| Platform | When the coordinator is killed |
+|---|---|
+| Linux, macOS | A small `/bin/sh` watcher outside the child's process group kills that whole group. |
+| Windows | Closing the kill-on-close job ends the child and every descendant still in the job. |
+
+This is best effort, not a guarantee that every descendant dies:
+
+- On Linux and macOS, a descendant that calls `setsid` or otherwise leaves the
+  process group keeps running. A live coordinator's timeout or interrupt cleanup
+  does not reach it either.
+- Linux and macOS have no kernel-enforced equivalent of the Windows job here. If
+  the watcher is killed too, or the coordinator dies before the watcher starts,
+  the group keeps running.
+- The watcher cannot kill processes that run as another user.
+- If `/bin/sh` cannot start, the loop stops the child and reports it as failed.
+- Privileged or permitted breakaway processes can leave a Windows job.
+
+The same process handling applies to `--check` executables and review adapters,
+which never receive delegation credentials.
+
 ## Recovering an abruptly killed coordinator
 
 Each invocation stages its executable under the canonical Git common directory's
@@ -189,7 +236,9 @@ paths and do not reuse, overwrite, or automatically delete these leftovers.
 
 1. Stop new writers and loop launches across **all linked worktrees** for the
    duration of recovery. Establish that the old coordinator and its descendants
-   have exited; clearing a lock does not terminate or revoke an orphan child.
+   have exited; [orphans can outlive it](#what-happens-when-the-coordinator-is-killed),
+   and clearing the lock neither terminates them nor stops them from running
+   Taskrail commands that take the lock themselves.
    Inspect and reconcile any task or Git changes before rerunning the loop.
 2. Use `taskrail lock status --json` to inspect the recorded PID, host, lock ID,
    raw-file digest, and delegated executable digest when present. Clear only

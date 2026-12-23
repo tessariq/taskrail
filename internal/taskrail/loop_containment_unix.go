@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -26,6 +27,7 @@ type unixLoopChildContainment struct {
 	leaderReaped bool
 	leaderExit   int
 	leaderSignal string
+	watcher      *exec.Cmd
 }
 
 func newLoopChildContainment() (loopChildContainment, error) {
@@ -49,7 +51,42 @@ func (c *unixLoopChildContainment) verify(pid int) (loopChildContainmentEvidence
 	if _, err := unixProcessGroupIsAlive(group); err != nil {
 		return c.evidence(), fmt.Errorf("verify child process group %d: %w", group, err)
 	}
+	if err := c.startWatcher(); err != nil {
+		return c.evidence(), fmt.Errorf("watch child process group %d: %w", group, err)
+	}
 	return c.evidence(), nil
+}
+
+// startWatcher covers the one exit cleanup cannot: a coordinator killed outright
+// (T-430). The watcher blocks on a pipe only the coordinator holds, so the
+// kernel wakes it when the coordinator dies, and it kills the child's group. It
+// runs in its own group to survive signals sent to either of theirs.
+//
+// Linux's parent-death signal is no substitute: it reaches only the direct
+// child, and it also fires when just the starting thread exits.
+func (c *unixLoopChildContainment) startWatcher() error {
+	watcher := exec.Command("/bin/sh", "-c", `read -r _; kill -9 -"$1"`, "taskrail-loop-watcher", strconv.Itoa(c.processGroup))
+	watcher.Env = []string{}
+	watcher.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if _, err := watcher.StdinPipe(); err != nil {
+		return err
+	}
+	if err := watcher.Start(); err != nil {
+		return err
+	}
+	c.watcher = watcher
+	return nil
+}
+
+// stopWatcher kills the watcher before Wait closes its pipe, so ending it never
+// looks like the coordinator's death.
+func (c *unixLoopChildContainment) stopWatcher() {
+	if c.watcher == nil {
+		return
+	}
+	_ = c.watcher.Process.Kill()
+	_ = c.watcher.Wait()
+	c.watcher = nil
 }
 
 func (c *unixLoopChildContainment) exited(pid int) (bool, int, string, error) {
@@ -89,6 +126,7 @@ func (c *unixLoopChildContainment) cleanup() (loopChildContainmentEvidence, erro
 	if c.processGroup == 0 {
 		return c.evidence(), nil
 	}
+	defer c.stopWatcher()
 	alive, err := unixProcessGroupIsAlive(c.processGroup)
 	if err != nil {
 		return c.evidence(), fmt.Errorf("inspect child process group %d: %w", c.processGroup, err)

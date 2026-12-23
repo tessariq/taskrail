@@ -7,7 +7,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -241,5 +243,43 @@ func TestLoopLaunchChildForcesProcessGroupTermination(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed < unixContainmentGracePeriod || elapsed > unixContainmentGracePeriod+2*time.Second {
 		t.Fatalf("cleanup took %s, want one graceful termination interval", elapsed)
+	}
+}
+
+// T-430: SIGKILL gives the coordinator no chance to clean up, yet the child and
+// its descendant in the same process group must still end.
+func TestLoopLaunchChildGroupDiesWithKilledCoordinator(t *testing.T) {
+	t.Setenv("GO_WANT_LOOP_CHILD", "1")
+	record := filepath.Join(t.TempDir(), "record")
+	coordinator := exec.Command(os.Args[0], "-test.run=^TestLoopLaunchChildHelper$", "--", "coordinate", record)
+	if err := coordinator.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coordinator.Process.Kill(); _ = coordinator.Wait() })
+	group := 0
+	for deadline := time.Now().Add(5 * time.Second); group == 0; time.Sleep(time.Millisecond) {
+		if data, err := os.ReadFile(record + ".child"); err == nil {
+			if group, err = strconv.Atoi(strings.TrimSpace(string(data))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("coordinator's child did not become ready")
+		}
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-group, syscall.SIGKILL) })
+	time.Sleep(50 * time.Millisecond)
+	if err := syscall.Kill(-group, 0); err != nil {
+		t.Fatalf("child group %d ended under a live coordinator: %v", group, err)
+	}
+
+	if err := coordinator.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = coordinator.Wait()
+	for deadline := time.Now().Add(5 * time.Second); syscall.Kill(-group, 0) != syscall.ESRCH; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("child group %d outlived its killed coordinator", group)
+		}
 	}
 }
