@@ -41,7 +41,6 @@ dependencies:
     - T-412-observe-ignored-eval-writes
     - T-419-refuse-skill-eval-adoption-and-resume-on-artifact
     - T-420-packaged-skills-no-repo-internal-refs
-    - T-421-warn-when-v1-import-discards-supplied-task-body
     - T-422-clarify-exact-existing-dependency-ids-in-import
     - T-423-report-clean-failed-loop-child-as-child-failed
     - T-424-accept-lifecycle-only-selected-task-writes
@@ -55,7 +54,6 @@ dependencies:
     - T-432-make-loop-result-file-diagnostics-match-schema
     - T-433-refuse-result-files-aliasing-repository-by-identity
     - T-434-emit-machine-envelopes-for-early-argument-errors
-    - T-435-order-equal-priority-tasks-by-numeric-key
     - T-436-document-executing-and-recovering-a-loop-run
     - T-437-align-readme-non-goals-with-parallel-loop
     - T-438-state-plainly-what-verify-records
@@ -67,6 +65,7 @@ dependencies:
     - T-444-require-loop-check-for-parallel-candidates
     - T-445-give-sequential-loop-children-fresh-verification
     - T-446-gate-parallel-review-publication-on-the-checked
+    - T-459-rekey-active-next-action-on-rename
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
