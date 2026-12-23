@@ -66,6 +66,7 @@ dependencies:
     - T-445-give-sequential-loop-children-fresh-verification
     - T-446-gate-parallel-review-publication-on-the-checked
     - T-459-rekey-active-next-action-on-rename
+    - T-460-refuse-remaining-direct-writers-under-a-delegated
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
