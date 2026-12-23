@@ -431,20 +431,10 @@ func (s *Service) integrateParallelWorkers(ctx context.Context, invocation LoopI
 			batch.Integration.Children = append(batch.Integration.Children, *child)
 		}
 		if err != nil {
-			if errors.Is(err, errParallelCheckRollback) || (worker.Check != nil && len(worker.Check.Evidence.MutationViolations) != 0) {
-				worker.Outcome = "integration_failed"
-				worker.Violations = append(worker.Violations, parallelViolation("integration_failed", err.Error()))
-				// A reset cannot restore arbitrary untracked files, refs, or Git
-				// configuration. Do not assess another candidate on these inputs.
-				return append(violations, parallelViolation("check_mutation", "integration check mutated repository state; batch stopped after rollback"))
-			}
-			if errors.Is(err, errLoopGitConfigChanged) {
-				worker.Outcome = "invalid_postflight"
-				worker.Violations = append(worker.Violations, parallelViolation("git_config_changed", "parallel integration child changed Git configuration"))
-				violations = append(violations, parallelViolation("git_config_changed", "parallel integration child changed Git configuration"))
-			} else {
-				worker.Outcome = "integration_failed"
-				worker.Violations = append(worker.Violations, parallelViolation("integration_failed", err.Error()))
+			failure, stop := recordParallelIntegrationFailure(worker, err)
+			violations = append(violations, failure...)
+			if stop {
+				return violations
 			}
 			continue
 		}
@@ -525,6 +515,9 @@ func (s *Service) integrateParallelCandidate(ctx context.Context, invocation Loo
 		}
 		evidence, passed := service.runLoopCheck(ctx, snapshot)
 		worker.Check = &ParallelCheck{Head: strings.TrimSpace(checkedHead), Evidence: evidence}
+		if evidence.pipesAbandoned {
+			return child, fmt.Errorf("integration check on %s: %w", worker.Check.Head, errParallelChildAbandoned)
+		}
 		if !passed {
 			return child, fmt.Errorf("integration check failed on %s", worker.Check.Head)
 		}
@@ -625,7 +618,14 @@ func (s *Service) runParallelIntegrationChild(ctx context.Context, invocation Lo
 	}
 	child.Child = loopIterationChild(execution)
 	postConfigs, configErr := loopGitConfigSnapshot(service.paths.GitDir, service.paths.GitCommonDir)
-	if configErr != nil || !reflect.DeepEqual(configs, postConfigs) {
+	configChanged := configErr != nil || !reflect.DeepEqual(configs, postConfigs)
+	if execution.PipesAbandoned {
+		if configChanged {
+			return child, errors.Join(errParallelChildAbandoned, errLoopGitConfigChanged)
+		}
+		return child, errParallelChildAbandoned
+	}
+	if configChanged {
 		return child, errLoopGitConfigChanged
 	}
 	if !parallelChildPassed(execution) {

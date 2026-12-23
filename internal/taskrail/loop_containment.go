@@ -1,6 +1,16 @@
 package taskrail
 
-import "os/exec"
+import (
+	"os/exec"
+	"time"
+)
+
+// loopChildTerminationGrace is the specified limit for each containment wait and
+// for pipes still held after the deadline or an interrupt.
+var loopChildTerminationGrace = 10 * time.Second
+
+// loopChildFinalDrain is the least time streams get to end after cleanup.
+const loopChildFinalDrain = 250 * time.Millisecond
 
 // loopChildContainmentEvidence records only processes the platform can observe.
 // A child that deliberately escapes its process group is outside this boundary.

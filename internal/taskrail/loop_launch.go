@@ -44,6 +44,9 @@ type loopChildExecution struct {
 	StdoutError       error
 	StderrError       error
 	WaitError         error
+	// PipesAbandoned means the coordinator closed pipes still held after the
+	// grace, so a process that escaped containment may still be running and writing.
+	PipesAbandoned bool
 }
 
 func (e loopChildExecution) Failed() bool {
@@ -147,6 +150,8 @@ func (s *loopChildSupervisor) run(input loopChildLaunch, stdout, stderr io.Write
 	defer stopContext()
 	checkExit := time.NewTicker(10 * time.Millisecond)
 	defer checkExit.Stop()
+	done := contextDone.Done()
+	var graceExpired <-chan time.Time
 	for !s.leaderExited && !s.cleanupDone || stdinResult != nil || stdoutResult != nil || stderrResult != nil {
 		select {
 		case err := <-stdinResult:
@@ -161,10 +166,21 @@ func (s *loopChildSupervisor) run(input loopChildLaunch, stdout, stderr io.Write
 			stderrResult = nil
 			s.execution.StderrError = err
 			s.cleanupOnError(err)
-		case <-contextDone.Done():
+		case <-done:
+			// A closed channel stays ready, so selecting it again would spin.
+			done = nil
+			pipesExpire := loopChildPipeExpiry(contextDone)
 			s.execution.TimedOut = loopChildTimedOut(input, contextDone)
 			s.execution.CancellationError = contextDone.Err()
 			s.cleanup()
+			// Forced termination can use up the whole grace. Its output still
+			// needs a moment to drain before the pipes count as held.
+			graceExpired = time.After(max(time.Until(pipesExpire), loopChildFinalDrain))
+		case <-graceExpired:
+			// A descendant that escaped containment can hold the pipes open
+			// forever; closing the parent's ends unblocks the copies (T-431).
+			s.execution.PipesAbandoned = true
+			closeLoopChildTransport(s.stdin, s.stdout, s.stderr)
 		case <-checkExit.C:
 			s.observeExit()
 		}
@@ -236,6 +252,16 @@ func loopChildContext(input loopChildLaunch) (context.Context, context.CancelFun
 		return parent, func() {}
 	}
 	return context.WithTimeout(parent, *input.Timeout)
+}
+
+// loopChildPipeExpiry counts from a passed deadline itself, because a cleanup
+// already running when it passed delays observing it.
+func loopChildPipeExpiry(ctx context.Context) time.Time {
+	start := time.Now()
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(start) {
+		start = deadline
+	}
+	return start.Add(loopChildTerminationGrace)
 }
 
 func loopChildTimedOut(input loopChildLaunch, ctx context.Context) bool {

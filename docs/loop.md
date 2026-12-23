@@ -60,7 +60,10 @@ running the check. Effective parallel widths above one require `--check`, even
 when only one task is eligible. Each replayed integration commit is checked;
 failure rejects and rolls back that candidate while later independent candidates
 can proceed. A mutating check stops the batch without publication rather than
-trusting reset to restore arbitrary files, refs, or configuration. After the
+trusting reset to restore arbitrary files, refs, or configuration. The batch
+also stops without publication when a conflict child or candidate check still has
+open output pipes about 10 seconds after its deadline or an interrupt, because a
+process that escaped it may still be writing to the integration clone. After the
 aggregate child passes, the final check must pass on the same unchanged head
 before local fast-forward publication. Candidate and final diagnostics retain
 the checked head and process evidence, including after rollback.
@@ -213,7 +216,11 @@ This is best effort, not a guarantee that every descendant dies:
 
 - On Linux and macOS, a descendant that calls `setsid` or otherwise leaves the
   process group keeps running. A live coordinator's timeout or interrupt cleanup
-  does not reach it either.
+  does not reach it either. If the child's pipes are still open about 10 seconds
+  after the `--timeout` deadline or interrupt, the coordinator closes its ends
+  and returns; output it has not read by then is lost. Cleanup that has to force
+  termination can take longer. Without `--timeout` or an interrupt, the
+  coordinator waits until the descendant releases the pipes.
 - Linux and macOS have no kernel-enforced equivalent of the Windows job here. If
   the watcher is killed too, or the coordinator dies before the watcher starts,
   the group keeps running.

@@ -1,11 +1,16 @@
 ---
 id: T-431-bound-loop-child-timeout-when-descendant-holds-output
 title: Bound loop child timeout when a descendant holds output
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-10-31T11:39:11Z"
+updated_at: "2026-12-23T21:27:32Z"
+completion_id: "fa9ba2d5b5c83f535e8d94ee319349bb"
+last_verification_id: "604a295e89670ea4ce192ea7ae1e37a1"
+last_verification_result: pass
+last_verified_at: "2026-12-23T21:27:32Z"
+last_verified_completion_id: "fa9ba2d5b5c83f535e8d94ee319349bb"
 ---
 
 # T-431-bound-loop-child-timeout-when-descendant-holds-output Bound loop child timeout when a descendant holds output
@@ -34,3 +39,6 @@ nothing closes the parent read ends or sets `cmd.WaitDelay` after the deadline. 
 - Unit test with the setsid grandchild, asserting elapsed time below timeout+grace+epsilon and bounded CPU.
 
 ## Implementation Notes
+
+- 2026-12-23T21:27:31Z: The loop supervisor handles its deadline or interrupt once, then closes pipes still held about 10 s later. A parallel batch stops without publishing when a conflict child or candidate check is abandoned this way.
+- 2026-12-23T21:27:32Z: verification pass id 604a295e89670ea4ce192ea7ae1e37a1 previous none completion fa9ba2d5b5c83f535e8d94ee319349bb

@@ -13,8 +13,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const windowsContainmentGraceMilliseconds = 10_000
-
 const windowsContainmentLimitation = "allowed, privileged, or undetectable Windows breakaway processes may evade containment"
 
 var ntResumeProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtResumeProcess")
@@ -107,7 +105,7 @@ func (c *windowsLoopChildContainment) cleanup() (evidence loopChildContainmentEv
 			if c.assigned && !c.leaderReaped {
 				// Closing the job also requests termination on cleanup error paths.
 				// Keep the process handle until that bounded exit observation finishes.
-				status, err := windows.WaitForSingleObject(c.process, windowsContainmentGraceMilliseconds)
+				status, err := windows.WaitForSingleObject(c.process, uint32(loopChildTerminationGrace.Milliseconds()))
 				if err != nil || status != windows.WAIT_OBJECT_0 {
 					result = errors.Join(result, fmt.Errorf("wait for contained leader exit: status %#x: %v", status, err))
 				} else if _, _, _, err := c.exited(0); err != nil {
@@ -144,7 +142,7 @@ func (c *windowsLoopChildContainment) cleanup() (evidence loopChildContainmentEv
 	c.terminationRequested = true
 	evidence.TerminationRequested = true
 
-	survivors, drainErr := waitForWindowsProcessExit(waiters, windowsContainmentGraceMilliseconds*time.Millisecond)
+	survivors, drainErr := waitForWindowsProcessExit(waiters, loopChildTerminationGrace)
 	if drainErr != nil {
 		return evidence, errors.Join(inspectionErr, fmt.Errorf("wait for job drain: %w", drainErr))
 	}
@@ -160,7 +158,7 @@ func (c *windowsLoopChildContainment) cleanup() (evidence loopChildContainmentEv
 	if err := windows.TerminateJobObject(c.job, 1); err != nil {
 		return evidence, errors.Join(inspectionErr, fmt.Errorf("force job termination: %w", err))
 	}
-	survivors, drainErr = waitForWindowsProcessExit(waiters, windowsContainmentGraceMilliseconds*time.Millisecond)
+	survivors, drainErr = waitForWindowsProcessExit(waiters, loopChildTerminationGrace)
 	if drainErr != nil {
 		return evidence, errors.Join(inspectionErr, fmt.Errorf("wait for forced job drain: %w", drainErr))
 	}

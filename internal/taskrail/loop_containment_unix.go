@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-var unixContainmentGracePeriod = 10 * time.Second
-
 const unixContainmentLimitation = "privileged or undetectable session escape is not certified as contained"
 
 var (
@@ -139,11 +137,11 @@ func (c *unixLoopChildContainment) cleanup() (loopChildContainmentEvidence, erro
 	if err := unixKill(-c.processGroup, syscall.SIGTERM); err != nil && err != syscall.ESRCH {
 		return c.evidence(), fmt.Errorf("terminate child process group %d: %w", c.processGroup, err)
 	}
-	if !c.waitForGroupExit(unixContainmentGracePeriod) {
+	if !c.waitForGroupExit(loopChildTerminationGrace) {
 		if err := unixKill(-c.processGroup, syscall.SIGKILL); err != nil && err != syscall.ESRCH {
 			return c.evidence(), fmt.Errorf("force child process group %d: %w", c.processGroup, err)
 		}
-		if !c.waitForGroupExit(unixContainmentGracePeriod) {
+		if !c.waitForGroupExit(loopChildTerminationGrace) {
 			evidence := c.evidence()
 			evidence.Survivors = true
 			return evidence, fmt.Errorf("child process group %d has survivors", c.processGroup)

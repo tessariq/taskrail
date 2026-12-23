@@ -589,6 +589,31 @@ func TestParallelIntegrationBindingRejectsStaleBoundHead(t *testing.T) {
 }
 
 func TestParallelIntegrationStopsAfterGitConfigurationMutation(t *testing.T) {
+	helper, err := os.Executable()
+	if err != nil {
+		t.Fatalf("resolve test helper: %v", err)
+	}
+	record := filepath.Join(t.TempDir(), "record")
+	batch, violations := integrateConflictWithChild(t, LoopInvocation{MaxIterations: 1, Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "mutate-git-config", record}})
+	if !hasLoopIntegrityCode(violations, "git_config_changed") {
+		t.Fatalf("integration = %+v, violations = %+v, want configuration rejection", batch.Integration, violations)
+	}
+	if launches := string(readBytes(t, record+".launches")); launches != "1" {
+		t.Fatalf("child launches = %q, want conflict child only", launches)
+	}
+	children := batch.Integration.Children
+	if len(children) != 1 || children[0].Role != "conflict_resolution" || children[0].Outcome != "fail" ||
+		children[0].TaskID == nil || *children[0].TaskID != "T-002-ready" || children[0].CandidateHead == nil ||
+		children[0].WorkerEvidenceSHA256 == nil || children[0].Prompt.ID != "loop-integration" {
+		encoded, _ := json.MarshalIndent(batch.Integration, "", "  ")
+		t.Fatalf("conflict integration evidence = %s", encoded)
+	}
+}
+
+// integrateConflictWithChild integrates one clean and one conflicting candidate,
+// and requires that a failure stops the batch before the aggregate child.
+func integrateConflictWithChild(t *testing.T, invocation LoopInvocation) (ParallelBatch, []MachineViolation) {
+	t.Helper()
 	clearLoopChildEnvironment(t)
 	t.Setenv("GO_WANT_LOOP_CHILD", "1")
 	repo, svc := loopFixture(t)
@@ -640,11 +665,6 @@ func TestParallelIntegrationStopsAfterGitConfigurationMutation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read source head after conflict: %v", err)
 	}
-	helper, err := os.Executable()
-	if err != nil {
-		t.Fatalf("resolve test helper: %v", err)
-	}
-	record := filepath.Join(t.TempDir(), "record")
 	batch := ParallelBatch{Workers: []ParallelWorker{
 		{Task: TaskLoopRow{TaskID: "T-001-ready"}, Outcome: "completed_pass", CandidateHead: stringPtr(strings.TrimSpace(firstCandidate)), CandidateCommit: stringPtr(strings.TrimSpace(firstCandidate)), Workspace: &firstWorkerRoot},
 		{Task: TaskLoopRow{TaskID: "T-002-ready"}, Outcome: "completed_pass", CandidateHead: stringPtr(strings.TrimSpace(candidate)), CandidateCommit: stringPtr(strings.TrimSpace(candidate)), Workspace: &workerRoot},
@@ -653,27 +673,18 @@ func TestParallelIntegrationStopsAfterGitConfigurationMutation(t *testing.T) {
 	aggregateLaunched := false
 	testHookBeforeParallelAggregate = func() { aggregateLaunched = true }
 	t.Cleanup(func() { testHookBeforeParallelAggregate = nil })
-	snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
+	snapshot, err := svc.LoopPreflight(invocation)
 	if err != nil {
 		t.Fatalf("preflight: %v", err)
 	}
-	violations := svc.integrateParallelWorkers(context.Background(), LoopInvocation{Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "mutate-git-config", record}}, snapshot, plan, filepath.Join(t.TempDir(), "integration"), &batch, nil, nil)
-	if !hasLoopIntegrityCode(violations, "git_config_changed") || batch.Integration.AggregatePass {
-		t.Fatalf("integration = %+v, violations = %+v, want stopped configuration rejection", batch.Integration, violations)
+	violations := svc.integrateParallelWorkers(context.Background(), invocation, snapshot, plan, filepath.Join(t.TempDir(), "integration"), &batch, nil, nil)
+	if batch.Integration.AggregatePass {
+		t.Fatalf("integration = %+v, violations = %+v, want stopped integration", batch.Integration, violations)
 	}
 	if aggregateLaunched {
-		t.Fatal("integration launched aggregate validation after configuration mutation")
+		t.Fatal("integration launched aggregate validation after a failed candidate")
 	}
-	if launches := string(readBytes(t, record+".launches")); launches != "1" {
-		t.Fatalf("child launches = %q, want conflict child only", launches)
-	}
-	children := batch.Integration.Children
-	if len(children) != 1 || children[0].Role != "conflict_resolution" || children[0].Outcome != "fail" ||
-		children[0].TaskID == nil || *children[0].TaskID != "T-002-ready" || children[0].CandidateHead == nil ||
-		children[0].WorkerEvidenceSHA256 == nil || children[0].Prompt.ID != "loop-integration" {
-		encoded, _ := json.MarshalIndent(batch.Integration, "", "  ")
-		t.Fatalf("conflict integration evidence = %s", encoded)
-	}
+	return batch, violations
 }
 
 func TestCanonicalParallelRootResolvesSymlinkedParent(t *testing.T) {

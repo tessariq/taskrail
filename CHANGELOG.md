@@ -86,6 +86,13 @@ All notable user-visible changes to Taskrail will be documented in this file.
   host. On Linux and macOS a watcher also kills the child's process group,
   including that of a `--check` executable or review adapter. Descendants that
   left the group can keep running; `docs/loop.md` lists the limits per platform.
+- `taskrail loop --timeout` now bounds a child whose detached descendant keeps
+  its output pipes open. The coordinator closes its pipe ends about 10 seconds
+  after the deadline and reports the timeout as a failure: `child_failed` with
+  the `timeout` process violation for a task child. Before, it waited for the
+  descendant, possibly forever, while using a full CPU core. The same bound
+  applies after an interrupt. A parallel batch stops without publishing when a
+  conflict child or candidate check is abandoned this way.
 - Parallel `taskrail loop` retains aggregate-passed but unpublished integration
   workspaces under `failure` and `always`, reports unpublished tasks as pending,
   and warns about lost work when `never` removes the workspaces.

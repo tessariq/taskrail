@@ -3,6 +3,7 @@
 package taskrail
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -149,14 +150,14 @@ func TestLoopLaunchChildReturnsAfterSurvivorEvidence(t *testing.T) {
 	}
 	record := t.TempDir() + "/descendant"
 	t.Setenv("LOOP_DESCENDANT", record)
-	originalAlive, originalKill, originalGrace := unixProcessGroupIsAlive, unixKill, unixContainmentGracePeriod
+	originalAlive, originalKill, originalGrace := unixProcessGroupIsAlive, unixKill, loopChildTerminationGrace
 	unixProcessGroupIsAlive = func(int) (bool, error) { return true, nil }
 	unixKill = func(int, syscall.Signal) error { return nil }
-	unixContainmentGracePeriod = 0
+	loopChildTerminationGrace = 0
 	t.Cleanup(func() {
 		unixProcessGroupIsAlive = originalAlive
 		unixKill = originalKill
-		unixContainmentGracePeriod = originalGrace
+		loopChildTerminationGrace = originalGrace
 		if data, err := os.ReadFile(record); err == nil {
 			if pid, err := strconv.Atoi(string(data)); err == nil {
 				_ = syscall.Kill(-pid, syscall.SIGKILL)
@@ -181,10 +182,115 @@ func TestLoopLaunchChildReturnsAfterSurvivorEvidence(t *testing.T) {
 	}
 }
 
+// T-431: a setsid descendant outlives group cleanup and holds every pipe, so
+// only abandoning the pipes after the grace can end the wait.
+func TestLoopLaunchChildBoundsEscapedPipeHolder(t *testing.T) {
+	requireSetsid(t)
+	const limit = 500 * time.Millisecond
+	for _, interrupt := range []bool{false, true} {
+		t.Run(map[bool]string{false: "timeout", true: "interrupt"}[interrupt], func(t *testing.T) {
+			shortenLoopChildGrace(t, limit)
+			var stdout bytes.Buffer
+			input := loopChildLaunch{
+				// The unread prompt overfills stdin, which the descendant holds too.
+				Command:        []string{"/bin/sh", "-c", escapeWithPipes, filepath.Join(t.TempDir(), "record")},
+				Prompt:         bytes.Repeat([]byte("x"), 1<<20),
+				RepositoryRoot: t.TempDir(),
+				Stdout:         &stdout,
+			}
+			if interrupt {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer time.AfterFunc(limit, cancel).Stop()
+				input.Context = ctx
+			} else {
+				timeout := limit
+				input.Timeout = &timeout
+			}
+
+			cpuBefore, started := processCPUTime(t), time.Now()
+			execution, err := launchLoopChild(input)
+			elapsed, cpu := time.Since(started), processCPUTime(t)-cpuBefore
+			if err != nil {
+				t.Fatalf("launchLoopChild: %v", err)
+			}
+			if bound := 2 * limit; elapsed < bound || elapsed > bound+2*time.Second {
+				t.Fatalf("launchLoopChild returned after %s, want limit plus grace (%s)", elapsed, bound)
+			}
+			if cpu > limit/2 {
+				t.Fatalf("waiting used %s of CPU over %s, want an idle wait", cpu, elapsed)
+			}
+			violations := loopProcessViolations(execution)
+			if timedOut := len(violations) == 1 && violations[0].Code == "timeout"; timedOut == interrupt || len(violations) > 1 || !execution.Failed() {
+				t.Fatalf("execution = %+v with violations %+v", execution, violations)
+			}
+			if execution.ExitCode == nil || *execution.ExitCode != 0 {
+				t.Fatalf("exit code = %v, want the leader's own 0", execution.ExitCode)
+			}
+			if stdout.String() != "late\n" {
+				t.Fatalf("stdout = %q, want output written before the limit", stdout.String())
+			}
+		})
+	}
+}
+
+// T-431: the escaped process may still write to the shared integration clone,
+// so no later candidate or aggregate child may build on it.
+func TestParallelIntegrationStopsAfterAbandonedProcess(t *testing.T) {
+	requireSetsid(t)
+	timeout := 500 * time.Millisecond
+	for name, failed := range map[string]int{"candidate check": 0, "conflict child": 1} {
+		t.Run(name, func(t *testing.T) {
+			shortenLoopChildGrace(t, 100*time.Millisecond)
+			path := filepath.Join(t.TempDir(), "escape")
+			invocation := LoopInvocation{MaxIterations: 1, Timeout: &timeout, Child: []string{"/bin/sh", "-c", escapeWithPipes, path}}
+			if failed == 0 {
+				if err := os.WriteFile(path, []byte("#!/bin/sh\n"+escapeWithPipes), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				invocation.Check = path
+			}
+			batch, violations := integrateConflictWithChild(t, invocation)
+			if got := batch.Workers[failed].Outcome; got != "integration_failed" || !hasLoopIntegrityCode(violations, "integration_failed") {
+				t.Fatalf("worker outcome = %q, batch violations = %+v, want integration_failed in both", got, violations)
+			}
+			if len(batch.Integration.Children) != failed || len(batch.Integration.AcceptedTasks) != failed {
+				t.Fatalf("integration = %+v, want nothing after the abandoned process", batch.Integration)
+			}
+		})
+	}
+}
+
+// escapeWithPipes exits only once its descendant has left the process group.
+const escapeWithPipes = `exec 3<&0
+printf 1 >"$0.launches"
+setsid sh -c ': >"$0.escaped"; sleep 0.05; echo late; exec sleep 5' "$0" <&3 &
+while [ ! -e "$0.escaped" ]; do sleep 0.01; done`
+
+func requireSetsid(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("setsid"); err != nil {
+		t.Skip("setsid is required to escape the child's process group")
+	}
+}
+
+func shortenLoopChildGrace(t *testing.T, grace time.Duration) {
+	t.Helper()
+	original := loopChildTerminationGrace
+	loopChildTerminationGrace = grace
+	t.Cleanup(func() { loopChildTerminationGrace = original })
+}
+
+func processCPUTime(t *testing.T) time.Duration {
+	t.Helper()
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano())
+}
+
 func TestLoopLaunchChildForcesProcessGroupTermination(t *testing.T) {
-	originalGrace := unixContainmentGracePeriod
-	unixContainmentGracePeriod = 20 * time.Millisecond
-	t.Cleanup(func() { unixContainmentGracePeriod = originalGrace })
+	shortenLoopChildGrace(t, 20*time.Millisecond)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -223,7 +329,7 @@ func TestLoopLaunchChildForcesProcessGroupTermination(t *testing.T) {
 
 	started := time.Now()
 	cancel()
-	terminationDeadline := time.NewTimer(unixContainmentGracePeriod + 2*time.Second)
+	terminationDeadline := time.NewTimer(loopChildTerminationGrace + 2*time.Second)
 	defer terminationDeadline.Stop()
 	var outcome struct {
 		execution loopChildExecution
@@ -241,7 +347,11 @@ func TestLoopLaunchChildForcesProcessGroupTermination(t *testing.T) {
 	if !execution.Containment.TerminationRequested || !execution.Containment.ForcedTermination || !execution.Failed() {
 		t.Fatalf("execution = %+v, want forced containment failure", execution)
 	}
-	if elapsed := time.Since(started); elapsed < unixContainmentGracePeriod || elapsed > unixContainmentGracePeriod+2*time.Second {
+	// T-431: forcing used up the grace, but no escaped process held the pipes.
+	if execution.PipesAbandoned || execution.StdoutError != nil {
+		t.Fatalf("execution = %+v, want streams drained after forced termination", execution)
+	}
+	if elapsed := time.Since(started); elapsed < loopChildTerminationGrace || elapsed > loopChildTerminationGrace+2*time.Second {
 		t.Fatalf("cleanup took %s, want one graceful termination interval", elapsed)
 	}
 }

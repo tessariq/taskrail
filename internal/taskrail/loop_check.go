@@ -30,6 +30,7 @@ type LoopCheckEvidence struct {
 	StderrSHA256       string             `json:"stderr_sha256"`
 	MutationViolations []MachineViolation `json:"mutation_violations"`
 	ProcessViolations  []MachineViolation `json:"process_violations"`
+	pipesAbandoned     bool
 }
 
 func resolveLoopCheck(invocation LoopInvocation) (*LoopCheck, error) {
@@ -78,6 +79,7 @@ func (s *Service) runLoopCheck(ctx context.Context, snapshot LoopPreflightSnapsh
 	}
 	child := loopIterationChild(execution)
 	evidence.ExitCode, evidence.Signal, evidence.TimedOut = child.ExitCode, child.Signal, child.TimedOut
+	evidence.pipesAbandoned = execution.PipesAbandoned
 	evidence.DurationMS = time.Since(started).Milliseconds()
 	evidence.StdoutSHA256, evidence.StderrSHA256 = fmt.Sprintf("%x", stdout.Sum(nil)), fmt.Sprintf("%x", stderr.Sum(nil))
 	evidence.ProcessViolations = loopProcessViolations(execution)
