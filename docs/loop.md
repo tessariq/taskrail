@@ -234,6 +234,14 @@ treated as dead. These limits remain:
   virtual machine, can make a live coordinator look dead. Its delegated writes
   then refuse.
 
+**Other writers refuse too.** A process that carries the loop's delegated
+environment cannot run a writer that takes the lock itself, such as
+`import --apply`, `init`, or `local promote`. That stays true after an operator
+clears the dead coordinator's lock
+([details](commands.md#inspecting-and-clearing-stale-locks)). The check trusts the
+environment: a child that unsets the `TASKRAIL_*` variables looks like a direct
+operator, and Taskrail does not detect it.
+
 **Processes may keep running.** Refusing delegated writes does not stop an orphan
 from editing files, committing, or calling external services.
 
@@ -259,7 +267,9 @@ This is best effort, not a guarantee that every descendant dies:
 - Privileged or permitted breakaway processes can leave a Windows job.
 
 The same process handling applies to `--check` executables and review adapters,
-which never receive delegation credentials.
+which never receive delegation credentials. Review adapters and parallel
+integration children get the delegation variables with empty values, so they
+count as delegated and Taskrail writers refuse there.
 
 ## Recovering an abruptly killed coordinator
 
@@ -274,8 +284,9 @@ paths and do not reuse, overwrite, or automatically delete these leftovers.
 1. Stop new writers and loop launches across **all linked worktrees** for the
    duration of recovery. Establish that the old coordinator and its descendants
    have exited; [orphans can outlive it](#what-happens-when-the-coordinator-is-killed),
-   and clearing the lock neither terminates them nor stops them from running
-   Taskrail commands that take the lock themselves.
+   and clearing the lock does not terminate them. An orphan without delegation
+   variables, because it unset them or descends from a `--check` executable, can
+   then run any Taskrail writer.
    Inspect and reconcile any task or Git changes before rerunning the loop.
 2. Use `taskrail lock status --json` to inspect the recorded PID, host, lock ID,
    raw-file digest, and delegated executable digest when present. Clear only

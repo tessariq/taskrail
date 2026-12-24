@@ -28,6 +28,42 @@ var loopFollowupSequenceEnvironmentNames = []string{
 	"TASKRAIL_FOLLOWUP_RANK",
 }
 
+// DelegatedInvocation reports whether this process carries any variable only a
+// loop passes to its child. One leftover or empty variable counts, so a damaged
+// delegated environment never passes for a direct operator. TASKRAIL alone does
+// not count: operators set it to choose a binary.
+func DelegatedInvocation() bool {
+	for _, name := range append(loopChildEnvironmentNames, loopFollowupSequenceEnvironmentNames...) {
+		if _, present := os.LookupEnv(name); present && name != "TASKRAIL" {
+			return true
+		}
+	}
+	return false
+}
+
+// refuseDelegatedWriter refuses a command a loop child may never run. Call it
+// directly only where the refusal must precede reading an operand or a preview;
+// acquireMutationLock covers every other writer.
+func refuseDelegatedWriter(command string) error {
+	if !DelegatedInvocation() {
+		return nil
+	}
+	return WithMachineErrorCode(MachineCodeDelegatedRefused,
+		fmt.Errorf("delegated loop children cannot invoke %s", command))
+}
+
+// acquireMutationLock is the only way this package takes a free repository lock;
+// a recovery takeover makes the same check itself. A delegated child must join
+// its loop's lock instead, so it is refused here even when no lock exists: an
+// operator may have cleared a dead coordinator's lock while its child still runs
+// (T-460).
+func acquireMutationLock(ctx context.Context, request repolock.Request) (*repolock.Lock, error) {
+	if err := refuseDelegatedWriter(request.Command); err != nil {
+		return nil, err
+	}
+	return repolock.Acquire(ctx, request)
+}
+
 var loopExecutablePath = os.Executable
 
 type loopStagedExecutable struct {
@@ -70,7 +106,7 @@ func (s *Service) beginLoopOwnership(ctx context.Context) (*loopOwnership, error
 	if err != nil {
 		return nil, err
 	}
-	lock, err := repolock.Acquire(ctx, repolock.Request{
+	lock, err := acquireMutationLock(ctx, repolock.Request{
 		Repository:    s.paths.LockRepository(),
 		Command:       "loop",
 		TransactionID: invocation,

@@ -121,6 +121,25 @@ exposing the grant or expanding its authority. Once the loop that owns the lock
 is provably dead on the same host, they refuse with `delegated_write_refused`
 ([limits](loop.md#what-happens-when-the-coordinator-is-killed)).
 
+Every other writer refuses with `delegated_write_refused` as soon as it would
+take the lock itself, whether or not a lock exists. Executing `loop` refuses too,
+even when only `TASKRAIL` is set, but reports `repository_invalid` or an earlier
+preflight code such as `lock_held`. `recover`, `review publish`, `task author`,
+`task release`, `task dependency add/remove`, and `task loop allow/hold/clear`
+refuse their previews as well; read-only commands and the other previews keep
+working.
+
+A process counts as delegated when any of the loop's `TASKRAIL_DELEGATION_*`,
+`TASKRAIL_FOLLOWUP_*`, or `TASKRAIL_EXECUTABLE_SHA256` variables is set, even to an
+empty value. This holds in every repository, so `init` in a scratch directory
+refuses as well.
+
+`lock clear` is the exception and stays available to a delegated process: it
+changes no tracked file, and clearing a dead coordinator's lock gives the child no
+writer it did not have. Leave it to an operator all the same. An owner on another
+host or in another PID namespace is not provably alive, so clearing its lock can
+let another writer run beside it.
+
 `taskrail lock clear <lock-id> --expect-sha256 <digest>` is the guarded
 compare-and-delete for an abandoned lock: it removes only the unchanged lock
 record named by both the ID and the digest observed via `lock status`, refuses

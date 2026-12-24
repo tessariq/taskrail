@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T01:28:08Z"
+updated_at: "2026-12-24T02:49:55Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-433-refuse-result-files-aliasing-repository-by-identity at 2026-12-24T01:28:08Z id a6288985ac44586c69d507e9c75a7abf
-last_verification_id: a6288985ac44586c69d507e9c75a7abf
-last_verified_completion_id: 872879a16d17ea56d495c9f895c9d407
+last_verification_result: pass for T-460-refuse-remaining-direct-writers-under-a-delegated at 2026-12-24T02:49:55Z id 1d00286a89c696d6182d1fd8418104e8
+last_verification_id: 1d00286a89c696d6182d1fd8418104e8
+last_verified_completion_id: b8bdfd9ac413e0b26a8861cae62013fe
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-433-refuse-result-files-aliasing-repository-by-identity at 2026-12-24T01:28:08Z id a6288985ac44586c69d507e9c75a7abf
+- pass for T-460-refuse-remaining-direct-writers-under-a-delegated at 2026-12-24T02:49:55Z id 1d00286a89c696d6182d1fd8418104e8
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 76
 - in_progress: 0
-- completed: 388
+- completed: 389
 - blocked: 0
 - cancelled: 0

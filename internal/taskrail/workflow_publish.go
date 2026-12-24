@@ -37,7 +37,7 @@ func (s *Service) publishWorkflowReview(input ReviewPublishInput) (ReviewPublish
 	if err != nil {
 		return ReviewPublishResult{}, err
 	}
-	lock, err := repolock.Acquire(context.Background(), repolock.Request{
+	lock, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(), Command: "review publish", TransactionID: transactionID,
 		Capability: repolock.Capability{Commands: []string{"review publish"}},
 	})

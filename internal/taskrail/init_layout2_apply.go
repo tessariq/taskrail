@@ -41,7 +41,7 @@ func (s *Service) applyLayout2Upgrade(in InitInput) (result InitResult, err erro
 		return InitResult{}, err
 	}
 	ctx := context.Background()
-	lock, err := repolock.Acquire(ctx, repolock.Request{
+	lock, err := acquireMutationLock(ctx, repolock.Request{
 		Repository:    s.paths.LockRepository(),
 		Command:       initMigrationCommand,
 		TransactionID: transactionID,

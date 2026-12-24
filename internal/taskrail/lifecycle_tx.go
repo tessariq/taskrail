@@ -71,7 +71,7 @@ func (s *Service) beginWriterWrite(w writerCommand, selectedTask string, writes 
 	if err := s.requireCurrentLayout(w.command); err != nil {
 		return nil, nil, err
 	}
-	if delegatedInvocation() {
+	if DelegatedInvocation() {
 		identity, err := delegatedWriterIdentity()
 		if err != nil {
 			return nil, nil, WithMachineErrorCode(MachineCodeDelegatedRefused,

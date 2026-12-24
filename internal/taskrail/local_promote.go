@@ -99,7 +99,7 @@ func (s *Service) localPromoteSemantic(in LocalPromoteInput) (LocalPromoteResult
 	if err != nil {
 		return LocalPromoteResult{}, err
 	}
-	lock, err := repolock.Acquire(context.Background(), repolock.Request{
+	lock, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(), Command: localPromoteCommand, TransactionID: transactionID,
 		Capability: repolock.Capability{Commands: []string{localPromoteCommand}},
 	})
@@ -160,7 +160,7 @@ func (s *Service) localPromotePendingSkills(in LocalPromoteInput) (LocalPromoteR
 	if err != nil {
 		return LocalPromoteResult{}, err
 	}
-	lock, err := repolock.Acquire(context.Background(), repolock.Request{
+	lock, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(), Command: localPromoteCommand, TransactionID: transactionID,
 		Capability: repolock.Capability{Commands: []string{localPromoteCommand}},
 	})

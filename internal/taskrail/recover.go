@@ -76,12 +76,8 @@ func (s *Service) RecoverTransaction(ctx context.Context, transactionID string, 
 	if len(requests) == 1 && (requests[0].TakeOverLockID != "" || requests[0].ExpectSHA256 != "") {
 		return s.recoverWithTakeover(ctx, transactionID, apply, requests[0])
 	}
-	if delegatedInvocation() {
-		return RecoverResult{}, WithMachineErrorCode(MachineCodeDelegatedRefused,
-			fmt.Errorf("delegated loop children cannot invoke recover"))
-	}
 	command := "recover"
-	lock, err := repolock.Acquire(ctx, repolock.Request{
+	lock, err := acquireMutationLock(ctx, repolock.Request{
 		Repository:    s.paths.LockRepository(),
 		Command:       command,
 		TransactionID: transactionID,
@@ -162,9 +158,9 @@ func (s *Service) recoverWithTakeover(ctx context.Context, transactionID string,
 		return RecoverResult{}, WithMachineErrorCode(MachineCodeInvalidDigest,
 			fmt.Errorf("expected digest %q is not a lower-case 64-hex digest", request.ExpectSHA256))
 	}
-	if delegatedInvocation() {
-		return RecoverResult{}, WithMachineErrorCode(MachineCodeDelegatedRefused,
-			fmt.Errorf("delegated loop children cannot invoke recover"))
+	// A takeover preview reads the retained transaction without taking the lock.
+	if err := refuseDelegatedWriter("recover"); err != nil {
+		return RecoverResult{}, err
 	}
 	clear := repolock.ClearRequest{Repository: s.paths.LockRepository(), LockID: request.TakeOverLockID, ExpectSHA256: request.ExpectSHA256}
 	owner, err := repolock.ObserveClear(clear)

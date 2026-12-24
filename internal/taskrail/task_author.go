@@ -44,8 +44,8 @@ func (s *Service) TaskAuthor(input TaskAuthorInput) (result TaskAuthorResult, er
 	if !reviewDigest.MatchString(input.ExpectSHA256) {
 		return result, WithMachineErrorCode(MachineCodeInvalidDigest, fmt.Errorf("expected task digest must be lower-case 64-hex"))
 	}
-	if delegatedInvocation() {
-		return result, WithMachineErrorCode(MachineCodeDelegatedRefused, fmt.Errorf("delegated loop children cannot invoke task author"))
+	if err := refuseDelegatedWriter("task author"); err != nil {
+		return result, err
 	}
 	if err := s.requireCurrentLayout("task author"); err != nil {
 		return result, err

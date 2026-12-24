@@ -122,7 +122,42 @@ func TestWriterTransactionMatrixMatchesPublicationEntrypoints(t *testing.T) {
 	}
 }
 
+// T-460: a writer that calls repolock itself skips the delegated-environment
+// refusal in acquireMutationLock. Takeover must act on an observed lock, so
+// recoverWithTakeover refuses before it reads anything.
+func TestOnlyGuardedFunctionsTakeTheMutationLock(t *testing.T) {
+	want := map[string]string{"Acquire": "acquireMutationLock", "TakeOver": "recoverWithTakeover"}
+	seen := map[string]bool{}
+	forEachPackageReference(t, func(packageName, function, enclosing string) {
+		guard, locks := want[function]
+		if packageName != "repolock" || !locks {
+			return
+		}
+		seen[function] = true
+		if enclosing != guard {
+			t.Errorf("%q uses repolock.%s directly; take the lock through %s", enclosing, function, guard)
+		}
+	})
+	if len(seen) != len(want) {
+		t.Errorf("found lock calls %v, want one of each in %v", seen, want)
+	}
+}
+
 func publicationEntrypoints(t *testing.T) map[string]WriterDurability {
+	t.Helper()
+	publication := map[string]WriterDurability{}
+	forEachPackageReference(t, func(packageName, function, enclosing string) {
+		if durability, tracked := publicationCallDurability(packageName, function); tracked {
+			publication[packageName+"."+function+":"+enclosing] = durability
+		}
+	})
+	return publication
+}
+
+// forEachPackageReference visits every pkg.Name in this package's non-test
+// source, called or stored in a variable, with the name of the function that
+// contains it. The name is empty outside a function.
+func forEachPackageReference(t *testing.T, visit func(packageName, name, enclosing string)) {
 	t.Helper()
 	_, testFile, _, ok := runtime.Caller(0)
 	if !ok {
@@ -133,7 +168,6 @@ func publicationEntrypoints(t *testing.T) map[string]WriterDurability {
 	if err != nil {
 		t.Fatalf("read taskrail source directory: %v", err)
 	}
-	publication := map[string]WriterDurability{}
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
 			continue
@@ -143,16 +177,12 @@ func publicationEntrypoints(t *testing.T) map[string]WriterDurability {
 			t.Fatalf("parse %s: %v", entry.Name(), err)
 		}
 		for _, declaration := range parsed.Decls {
-			function, ok := declaration.(*ast.FuncDecl)
-			if !ok || function.Body == nil {
-				continue
+			enclosing := ""
+			if function, ok := declaration.(*ast.FuncDecl); ok {
+				enclosing = function.Name.Name
 			}
-			ast.Inspect(function.Body, func(node ast.Node) bool {
-				call, ok := node.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				selector, ok := call.Fun.(*ast.SelectorExpr)
+			ast.Inspect(declaration, func(node ast.Node) bool {
+				selector, ok := node.(*ast.SelectorExpr)
 				if !ok {
 					return true
 				}
@@ -160,16 +190,11 @@ func publicationEntrypoints(t *testing.T) map[string]WriterDurability {
 				if !ok {
 					return true
 				}
-				durability, tracked := publicationCallDurability(packageName.Name, selector.Sel.Name)
-				if tracked {
-					key := packageName.Name + "." + selector.Sel.Name + ":" + function.Name.Name
-					publication[key] = durability
-				}
+				visit(packageName.Name, selector.Sel.Name, enclosing)
 				return true
 			})
 		}
 	}
-	return publication
 }
 
 func publicationCallDurability(packageName, function string) (WriterDurability, bool) {

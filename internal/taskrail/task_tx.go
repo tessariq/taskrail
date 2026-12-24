@@ -66,10 +66,6 @@ func (s *Service) beginTaskWriterWrite(w taskWriterCommand) (repotx.Ownership, f
 	if err := s.requireCurrentLayout(w.command); err != nil {
 		return nil, nil, err
 	}
-	if delegatedInvocation() {
-		return nil, nil, WithMachineErrorCode(MachineCodeDelegatedRefused,
-			fmt.Errorf("delegated loop children cannot invoke %s", w.command))
-	}
 	own, release, err := s.acquireWriterLock(w.command, w.taskFields)
 	if err != nil {
 		return nil, nil, err
@@ -97,7 +93,7 @@ func (s *Service) validateWriterStorage() error {
 // recovered ancestor identity so the command boundary does not mistake this
 // writer's own lock directory for recovery activity.
 func (s *Service) acquireWriterLock(command string, taskFields []string) (repotx.Ownership, func() error, error) {
-	lock, err := repolock.Acquire(context.Background(), repolock.Request{
+	lock, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(),
 		Command:    command,
 		Capability: repolock.Capability{Commands: []string{command}, TaskFields: taskFields},

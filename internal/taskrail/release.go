@@ -34,9 +34,8 @@ func (s *Service) ReleaseTask(input ReleaseTaskInput) (result ReleaseTaskResult,
 	if err != nil {
 		return ReleaseTaskResult{}, err
 	}
-	if delegatedInvocation() {
-		return ReleaseTaskResult{}, WithMachineErrorCode(MachineCodeDelegatedRefused,
-			errors.New("delegated loop children cannot release work"))
+	if err := refuseDelegatedWriter("task release"); err != nil {
+		return ReleaseTaskResult{}, err
 	}
 
 	var release func() error

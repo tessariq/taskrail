@@ -851,7 +851,7 @@ func (s *Service) createFollowupTask(tasks []*Task, source *Task, input VerifyIn
 // instead of the next free number.
 func transitionFollowupTaskID(tasks []*Task, title string) (string, []Warning, error) {
 	nextID, warnings := nextTaskIDWithSlug(tasks, title, false, true)
-	if !delegatedInvocation() {
+	if !DelegatedInvocation() {
 		return nextID, warnings, nil
 	}
 	identity, err := delegatedWriterIdentity()

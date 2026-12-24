@@ -1,12 +1,17 @@
 ---
 id: T-460-refuse-remaining-direct-writers-under-a-delegated
 title: Refuse remaining direct writers under a delegated environment
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies:
     - T-430-revoke-delegated-writes-of-orphaned-loop-child
-updated_at: "2026-12-23T20:06:25Z"
+updated_at: "2026-12-24T02:49:55Z"
+completion_id: "b8bdfd9ac413e0b26a8861cae62013fe"
+last_verification_id: "1d00286a89c696d6182d1fd8418104e8"
+last_verification_result: pass
+last_verified_at: "2026-12-24T02:49:55Z"
+last_verified_completion_id: "b8bdfd9ac413e0b26a8861cae62013fe"
 ---
 
 # T-460-refuse-remaining-direct-writers-under-a-delegated Refuse remaining direct writers under a delegated environment
@@ -31,3 +36,6 @@ Outcome: a process that carries a loop's delegated environment can write tracked
 - Manual: kill a coordinator, clear its lock, and run `import --apply` from the orphan's environment; expect a refusal.
 
 ## Implementation Notes
+
+- 2026-12-24T02:49:54Z: Every direct lock acquisition in internal/taskrail goes through acquireMutationLock, which refuses a delegated environment with delegated_write_refused even when no lock exists. Any loop variable counts, also empty; TASKRAIL alone does not. lock clear stays available because its closed error list lacks that code; the reason is in docs/commands.md. Follow-up: T-466.
+- 2026-12-24T02:49:55Z: verification pass id 1d00286a89c696d6182d1fd8418104e8 previous none completion b8bdfd9ac413e0b26a8861cae62013fe

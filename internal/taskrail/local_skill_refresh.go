@@ -31,7 +31,7 @@ func (s *Service) refreshLocalSkills(in InitInput) (result InitResult, err error
 	if err != nil {
 		return InitResult{}, err
 	}
-	lock, err := repolock.Acquire(context.Background(), repolock.Request{
+	lock, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(), Command: localInitCommand, TransactionID: transactionID,
 		Capability: repolock.Capability{Commands: []string{localInitCommand}},
 	})

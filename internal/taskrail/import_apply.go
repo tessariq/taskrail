@@ -42,7 +42,7 @@ func (s *Service) applyReviewedImportDraft(input ApplyDraftInput) (result ApplyD
 	if err != nil {
 		return ApplyDraftResult{}, err
 	}
-	lock, err := repolock.Acquire(context.Background(), repolock.Request{
+	lock, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(), Command: "import", TransactionID: transactionID,
 		Capability: repolock.Capability{Commands: []string{"import"}},
 	})

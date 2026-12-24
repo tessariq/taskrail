@@ -141,8 +141,8 @@ func (s *Service) ReviewPublish(input ReviewPublishInput) (ReviewPublishResult, 
 	if err := validateReviewPublishInput(input); err != nil {
 		return ReviewPublishResult{}, err
 	}
-	if delegatedInvocation() {
-		return ReviewPublishResult{}, WithMachineErrorCode(MachineCodeDelegatedRefused, fmt.Errorf("delegated loop children cannot invoke review publish"))
+	if err := refuseDelegatedWriter("review publish"); err != nil {
+		return ReviewPublishResult{}, err
 	}
 	switch reviewdir.Type(input.Type) {
 	case reviewdir.TypeTask:
@@ -170,7 +170,7 @@ func (s *Service) reviewPublishTask(input ReviewPublishInput) (ReviewPublishResu
 	if err := s.requireCurrentLayout("review publish"); err != nil {
 		return ReviewPublishResult{}, err
 	}
-	own, err := repolock.Acquire(context.Background(), repolock.Request{
+	own, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(),
 		Command:    "review publish",
 		Capability: repolock.Capability{Commands: []string{"review publish"}},
@@ -244,7 +244,7 @@ func (s *Service) reviewPublishSpec(input ReviewPublishInput) (ReviewPublishResu
 	if err := s.requireCurrentLayout("review publish"); err != nil {
 		return ReviewPublishResult{}, err
 	}
-	own, err := repolock.Acquire(context.Background(), repolock.Request{
+	own, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(),
 		Command:    "review publish",
 		Capability: repolock.Capability{Commands: []string{"review publish"}},
@@ -654,7 +654,7 @@ func (s *Service) publishDecompositionReview(input ReviewPublishInput) (ReviewPu
 	if err := s.requireCurrentLayout("review publish"); err != nil {
 		return ReviewPublishResult{}, err
 	}
-	own, err := repolock.Acquire(context.Background(), repolock.Request{
+	own, err := acquireMutationLock(context.Background(), repolock.Request{
 		Repository: s.paths.LockRepository(),
 		Command:    "review publish",
 		Capability: repolock.Capability{Commands: []string{"review publish"}},

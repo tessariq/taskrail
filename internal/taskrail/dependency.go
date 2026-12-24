@@ -198,22 +198,6 @@ func withDependencies(tasks []*Task, target *Task, dependencies []string) []*Tas
 
 func nonNilStrings(values []string) []string { return append([]string{}, values...) }
 
-func delegatedInvocation() bool {
-	return DelegatedInvocation()
-}
-
-// DelegatedInvocation reports whether a loop parent supplied any delegation
-// credential. Admission checks refuse partial credentials before a child can
-// cause bootstrap or other writer-side effects.
-func DelegatedInvocation() bool {
-	for _, name := range []string{"TASKRAIL_DELEGATION_ID", "TASKRAIL_DELEGATION_TOKEN", "TASKRAIL_EXECUTABLE_SHA256"} {
-		if _, present := os.LookupEnv(name); present {
-			return true
-		}
-	}
-	return false
-}
-
 func replaceDependenciesField(data []byte, before, after []string) ([]byte, error) {
 	newline := "\n"
 	if strings.Contains(string(data), "\r\n") {
@@ -363,6 +347,9 @@ func managedCandidate(reported, physical string, content []byte) repotx.Candidat
 }
 
 func writerLockError(err error) error {
+	if MachineFailureFor(err).Code == MachineCodeDelegatedRefused {
+		return err
+	}
 	if errors.Is(err, repolock.ErrHeld) || errors.Is(err, repolock.ErrSameProcess) {
 		return WithMachineErrorCode(MachineCodeLockHeld, err)
 	}

@@ -104,6 +104,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
   host. On Linux and macOS a watcher also kills the child's process group,
   including that of a `--check` executable or review adapter. Descendants that
   left the group can keep running; `docs/loop.md` lists the limits per platform.
+- `import --apply`, `init`, `retrofit --apply`, and `local promote --apply` now
+  refuse with `delegated_write_refused` when run with a loop child's environment,
+  even after the dead coordinator's lock is cleared. Before, an orphaned child
+  could still write tracked state through them.
 - `taskrail loop --timeout` now bounds a child whose detached descendant keeps
   its output pipes open. The coordinator closes its pipe ends about 10 seconds
   after the deadline and reports the timeout as a failure: `child_failed` with
