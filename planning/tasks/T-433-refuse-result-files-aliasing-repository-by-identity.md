@@ -1,11 +1,16 @@
 ---
 id: T-433-refuse-result-files-aliasing-repository-by-identity
 title: Refuse result files that alias the repository by identity
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-10-31T11:39:12Z"
+updated_at: "2026-12-24T01:28:08Z"
+completion_id: "872879a16d17ea56d495c9f895c9d407"
+last_verification_id: "a6288985ac44586c69d507e9c75a7abf"
+last_verification_result: pass
+last_verified_at: "2026-12-24T01:28:08Z"
+last_verified_completion_id: "872879a16d17ea56d495c9f895c9d407"
 ---
 
 # T-433-refuse-result-files-aliasing-repository-by-identity Refuse result files that alias the repository by identity
@@ -33,3 +38,6 @@ with `path_blocked`. Separately, a symlinked ancestor is refused with
 - CI on macOS and Windows runners with a case-variant result path.
 
 ## Implementation Notes
+
+- 2026-12-24T01:28:08Z: Result-file containment now compares directory identity, plus a search for second mounts on Linux and for other drive or share names on Windows. Reproduced and verified on case-insensitive APFS; Windows is covered only by CI. Follow-ups: T-463, T-464, T-465.
+- 2026-12-24T01:28:08Z: verification pass id a6288985ac44586c69d507e9c75a7abf previous none completion 872879a16d17ea56d495c9f895c9d407

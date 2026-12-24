@@ -75,9 +75,13 @@ func openRootObserved(path string) (*os.File, error) {
 			windows.CloseHandle(handle)
 			return nil, err
 		}
-		if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+		if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
 			windows.CloseHandle(handle)
-			return nil, fmt.Errorf("%w: root component %q is a reparse point or not a directory", ErrInvalidPath, part)
+			return nil, fmt.Errorf("%w: %s is a symbolic link or other reparse point", ErrAlias, current)
+		}
+		if info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+			windows.CloseHandle(handle)
+			return nil, fmt.Errorf("%w: root component %q is not a directory", ErrInvalidPath, part)
 		}
 		if final != 0 {
 			windows.CloseHandle(final)

@@ -193,6 +193,13 @@ Execution keeps child output streaming, so local delivery may use
 one terminal schema-1 envelope. The target must be absent in an existing,
 non-symlinked directory outside the worktree and Git metadata; Taskrail rechecks
 that directory and creates the file without replacement after postflight.
+Once Taskrail has found the repository, it decides "outside" by which directory
+the path reaches: a different letter case on a case-insensitive filesystem or a
+bind mount of a repository directory is still refused with `path_blocked`. The
+check cannot see a bind mount of a directory below one it may not read, or a
+filesystem such as overlayfs that presents a repository directory as a different
+one. A path through a symbolic link is refused too, and the message names the
+link. On macOS, `/tmp` is such a link, so use `/private/tmp`; `/var` is accepted.
 If final publication fails after review operations, Taskrail keeps the nonzero
 `result_file_publish_failed` error and writes the terminal JSON document to stderr
 between `TASKRAIL_LOOP_RESULT_RECOVERY_BEGIN` and

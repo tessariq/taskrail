@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"strings"
+	"slices"
 
 	"github.com/tessariq/taskrail/internal/durablefs"
 )
@@ -50,20 +50,22 @@ func PrepareLoopResultFile(path string) (*LoopResultFile, error) {
 	return &LoopResultFile{path: abs, parent: parent, leaf: leaf, parentIdentity: root.Identity()}, nil
 }
 
-// ValidateOutside rejects destinations that would alter or alias repository
-// inputs. It runs after discovery but before the loop's repository preflight.
+// ValidateLoopResultFile rejects destinations that would alter or alias
+// repository inputs. It runs after discovery but before the loop's repository
+// preflight.
 func (s *Service) ValidateLoopResultFile(result *LoopResultFile) error {
-	for _, root := range []string{s.paths.WorktreeRoot, s.paths.GitDir, s.paths.GitCommonDir, s.paths.ManagedRoot, s.paths.SpecsDir, s.paths.PlanningDir, s.paths.PromptsDir} {
-		if root != "" && loopResultWithin(result.path, root) {
-			return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("result file must be outside repository inputs: %s", result.path))
-		}
+	roots := slices.DeleteFunc([]string{
+		s.paths.WorktreeRoot, s.paths.GitDir, s.paths.GitCommonDir, s.paths.ManagedRoot,
+		s.paths.SpecsDir, s.paths.PlanningDir, s.paths.PromptsDir,
+	}, func(root string) bool { return root == "" })
+	inside, err := durablefs.DirectoryWithinAny(result.parent, roots)
+	if err != nil {
+		return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("compare result-file parent with repository inputs: %w", err))
+	}
+	if inside {
+		return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("result file must be outside repository inputs: %s", result.path))
 	}
 	return nil
-}
-
-func loopResultWithin(path, root string) bool {
-	root = filepath.Clean(root)
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
 }
 
 // Publish reopens the original parent without following substitutions and uses a

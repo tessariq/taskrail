@@ -5,7 +5,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/tessariq/taskrail/internal/durablefs"
 )
@@ -26,8 +28,14 @@ func TestPrepareLoopResultFileClassifiesUnsafeDestinations(t *testing.T) {
 	if err := os.Symlink(parent, alias); err != nil {
 		t.Skipf("create symlink: %v", err)
 	}
-	if _, err := PrepareLoopResultFile(filepath.Join(alias, "result.json")); MachineFailureFor(err).Code != MachineCodePathBlocked {
-		t.Fatalf("aliased parent error = %v", err)
+	if err := os.Mkdir(filepath.Join(parent, "nested"), 0o700); err != nil {
+		t.Fatalf("make nested parent: %v", err)
+	}
+	for _, path := range []string{filepath.Join(alias, "result.json"), filepath.Join(alias, "nested", "result.json")} {
+		_, err := PrepareLoopResultFile(path)
+		if MachineFailureFor(err).Code != MachineCodePathBlocked || !strings.Contains(err.Error(), alias+" is a symbolic link") {
+			t.Fatalf("symlinked ancestor error for %s = %v, want path_blocked naming %s", path, err, alias)
+		}
 	}
 }
 
@@ -133,12 +141,48 @@ func TestLoopResultPublicationAcceptsOnlyCommittedUnsupportedBarrier(t *testing.
 }
 
 func TestLoopResultFileRefusesRepositoryDestinations(t *testing.T) {
-	repo, svc := loopFixture(t)
-	result, err := PrepareLoopResultFile(filepath.Join(repo, "result.json"))
-	if err != nil {
-		t.Fatalf("prepare repository result: %v", err)
+	main, _ := loopFixture(t)
+	parent := t.TempDir()
+	worktree := filepath.Join(parent, "repo")
+	sibling := filepath.Join(parent, "repo-results")
+	runGit(t, main, "worktree", "add", "-b", "linked", worktree)
+	if err := os.Mkdir(sibling, 0o700); err != nil {
+		t.Fatalf("make sibling: %v", err)
 	}
-	if err := svc.ValidateLoopResultFile(result); MachineFailureFor(err).Code != MachineCodePathBlocked {
-		t.Fatalf("repository destination error = %v", err)
+	svc := newTestService(t, worktree, time.Now())
+
+	// T-433: only the parts below the temporary directory change case, because
+	// macOS refuses /VAR as a symlink before containment is ever checked.
+	for _, test := range []struct {
+		name     string
+		dir      string
+		variant  bool
+		accepted bool
+	}{
+		{name: "worktree", dir: worktree},
+		{name: "managed directory", dir: filepath.Join(worktree, "planning")},
+		{name: "Git common directory", dir: filepath.Join(main, ".git")},
+		{name: "Git directory", dir: filepath.Join(main, ".git", "worktrees", "repo")},
+		{name: "sibling sharing the worktree name prefix", dir: sibling, accepted: true},
+		{name: "case variant of worktree", dir: filepath.Join(parent, "REPO"), variant: true},
+		{name: "case variant of Git common directory", dir: filepath.Join(main, ".GIT"), variant: true},
+		{name: "case variant of sibling", dir: filepath.Join(parent, "REPO-RESULTS"), variant: true, accepted: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := os.Stat(test.dir); test.variant && errors.Is(err, fs.ErrNotExist) {
+				t.Skip("case-sensitive filesystem has no case-variant alias")
+			}
+			result, err := PrepareLoopResultFile(filepath.Join(test.dir, "result.json"))
+			if err != nil {
+				t.Fatalf("prepare result: %v", err)
+			}
+			err = svc.ValidateLoopResultFile(result)
+			if test.accepted && err != nil {
+				t.Fatalf("outside destination refused: %v", err)
+			}
+			if !test.accepted && (err == nil || MachineFailureFor(err).Code != MachineCodePathBlocked) {
+				t.Fatalf("repository destination error = %v, want path_blocked", err)
+			}
+		})
 	}
 }

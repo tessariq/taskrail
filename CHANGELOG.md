@@ -36,6 +36,11 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `loop --result-file` now recognizes a repository destination by directory
+  identity, so a different letter case on a case-insensitive filesystem or a
+  bind mount of a repository directory is refused. Before, the file could dirty
+  a worktree already reported clean. The refusal of a path through a symbolic
+  link, such as `/tmp` on macOS, now names the link.
 - Parallel loops now run repository validation on the exact tree of every replayed
   candidate before its integration commit, including one resolved by a conflict
   child. An invalid candidate, or one that leaves planning files, specs, or

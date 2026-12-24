@@ -45,15 +45,24 @@ func openRootObserved(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, part := range strings.Split(strings.TrimPrefix(path, string(filepath.Separator)), string(filepath.Separator)) {
+	current := string(filepath.Separator)
+	for _, part := range strings.Split(strings.TrimPrefix(path, current), string(filepath.Separator)) {
 		if part == "" {
 			continue
 		}
+		current = filepath.Join(current, part)
 		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		unix.Close(fd)
 		if openErr != nil {
+			// The open reports a refused symlink as "not a directory" (T-433).
+			var stat unix.Stat_t
+			statErr := unix.Fstatat(fd, part, &stat, unix.AT_SYMLINK_NOFOLLOW)
+			unix.Close(fd)
+			if statErr == nil && stat.Mode&unix.S_IFMT == unix.S_IFLNK {
+				return nil, fmt.Errorf("%w: %s is a symbolic link", ErrAlias, current)
+			}
 			return nil, fmt.Errorf("open root component %q without following links: %w", part, openErr)
 		}
+		unix.Close(fd)
 		fd = next
 	}
 	return os.NewFile(uintptr(fd), path), nil
