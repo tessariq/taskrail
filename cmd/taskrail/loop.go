@@ -154,6 +154,9 @@ func runLoopWithResultFile(cmd *cobra.Command, input taskrail.LoopInvocation) er
 	}
 	svc, err := serviceFromCmd(cmd)
 	if err != nil {
+		if blockedErr := result.ValidateOutsideUndiscovered("."); blockedErr != nil {
+			return fmt.Errorf("%w (Taskrail also could not load the repository: %v)", blockedErr, err)
+		}
 		if publishErr := publishLoopResultFile(cmd, result, nil, err, nil); publishErr != nil {
 			return publishErr
 		}

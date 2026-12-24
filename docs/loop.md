@@ -214,13 +214,25 @@ Execution keeps child output streaming, so local delivery may use
 one terminal schema-1 envelope. The target must be absent in an existing,
 non-symlinked directory outside the worktree and Git metadata; Taskrail rechecks
 that directory and creates the file without replacement after postflight.
-Once Taskrail has found the repository, it decides "outside" by which directory
-the path reaches: a different letter case on a case-insensitive filesystem or a
-bind mount of a repository directory is still refused with `path_blocked`. The
-check cannot see a bind mount of a directory below one it may not read, or a
-filesystem such as overlayfs that presents a repository directory as a different
-one. A path through a symbolic link is refused too, and the message names the
-link. On macOS, `/tmp` is such a link, so use `/private/tmp`; `/var` is accepted.
+Taskrail decides "outside" by which directory the path reaches: a different
+letter case on a case-insensitive filesystem or a bind mount of a repository
+directory is still refused with `path_blocked`. The check cannot see a bind
+mount of a directory below one it may not read, or a filesystem such as
+overlayfs that presents a repository directory as a different one. A path
+through a symbolic link is refused too, and the message names the link. On
+macOS, `/tmp` is such a link, so use `/private/tmp`; `/var` is accepted.
+
+The check also runs when Taskrail cannot load the repository, for example
+because of an unsupported `layout_version` or a malformed config. It then
+covers the worktree, its Git directories, and the directory that holds
+`.taskrail/config.yml`; managed directories can only be configured inside that
+directory. If `.taskrail` or a managed directory has been replaced by a
+symbolic link, loading fails and the check does not cover the link's target. An
+outside destination still receives the original error. Taskrail refuses every
+destination with `path_blocked` when it cannot tell where the repository, its
+worktree, or its Git directory is, for example because `.git` names a missing
+directory or the loop started inside a bare repository.
+
 In the result file, `validation` describes only the repository. A loop can stop
 with `invalid_postflight` while `validation.valid` is `true`; look for the reasons
 in `mutation_violations` and `process_violations`, and follow `next_action`.

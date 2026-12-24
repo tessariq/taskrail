@@ -58,12 +58,27 @@ func (s *Service) ValidateLoopResultFile(result *LoopResultFile) error {
 		s.paths.WorktreeRoot, s.paths.GitDir, s.paths.GitCommonDir, s.paths.ManagedRoot,
 		s.paths.SpecsDir, s.paths.PlanningDir, s.paths.PromptsDir,
 	}, func(root string) bool { return root == "" })
-	inside, err := durablefs.DirectoryWithinAny(result.parent, roots)
+	return result.refuseWithin(roots)
+}
+
+// ValidateOutsideUndiscovered is the ValidateLoopResultFile of an invocation
+// whose repository discovery from start failed. A repository it cannot locate
+// for certain could hold any destination, so it refuses then too (T-463).
+func (r *LoopResultFile) ValidateOutsideUndiscovered(start string) error {
+	roots, err := locateRepositoryRoots(start)
+	if err != nil {
+		return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("cannot tell whether result file %s is outside the repository: %w", r.path, err))
+	}
+	return r.refuseWithin(roots)
+}
+
+func (r *LoopResultFile) refuseWithin(roots []string) error {
+	inside, err := durablefs.DirectoryWithinAny(r.parent, roots)
 	if err != nil {
 		return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("compare result-file parent with repository inputs: %w", err))
 	}
 	if inside {
-		return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("result file must be outside repository inputs: %s", result.path))
+		return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("result file must be outside repository inputs: %s", r.path))
 	}
 	return nil
 }

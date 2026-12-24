@@ -170,6 +170,17 @@ func resolveGitDir(worktree, entry string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("Git directory marker %s is not a regular file or directory", entry)
 	}
+	dir, err := readGitDirPointer(worktree, entry)
+	if err != nil {
+		return "", err
+	}
+	if err := validateExistingPath(dir, true); err != nil {
+		return "", fmt.Errorf("unsafe Git directory: %w", err)
+	}
+	return dir, nil
+}
+
+func readGitDirPointer(worktree, entry string) (string, error) {
 	data, err := os.ReadFile(entry)
 	if err != nil {
 		return "", fmt.Errorf("read Git directory marker: %w", fsCause(err))
@@ -182,14 +193,22 @@ func resolveGitDir(worktree, entry string) (string, error) {
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(worktree, dir)
 	}
-	dir = filepath.Clean(dir)
-	if err := validateExistingPath(dir, true); err != nil {
-		return "", fmt.Errorf("unsafe Git directory: %w", err)
-	}
-	return dir, nil
+	return filepath.Clean(dir), nil
 }
 
 func resolveGitCommonDir(gitDir string) (string, error) {
+	common, err := readGitCommonDir(gitDir)
+	if err != nil || common == gitDir {
+		return common, err
+	}
+	if err := validateExistingPath(common, true); err != nil {
+		return "", fmt.Errorf("unsafe Git common directory: %w", err)
+	}
+	return common, nil
+}
+
+// readGitCommonDir returns gitDir itself when it names no separate one.
+func readGitCommonDir(gitDir string) (string, error) {
 	commonFile := filepath.Join(gitDir, "commondir")
 	info, err := os.Lstat(commonFile)
 	if errors.Is(err, os.ErrNotExist) {
@@ -212,11 +231,7 @@ func resolveGitCommonDir(gitDir string) (string, error) {
 	if !filepath.IsAbs(value) {
 		value = filepath.Join(gitDir, value)
 	}
-	value = filepath.Clean(value)
-	if err := validateExistingPath(value, true); err != nil {
-		return "", fmt.Errorf("unsafe Git common directory: %w", err)
-	}
-	return value, nil
+	return filepath.Clean(value), nil
 }
 
 func discoverLayout(root string, markerFound, admitFence bool) (LayoutConfig, StorageContext, error) {

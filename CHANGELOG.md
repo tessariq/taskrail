@@ -46,6 +46,12 @@ All notable user-visible changes to Taskrail will be documented in this file.
   bind mount of a repository directory is refused. Before, the file could dirty
   a worktree already reported clean. The refusal of a path through a symbolic
   link, such as `/tmp` on macOS, now names the link.
+- `loop --result-file` now refuses a destination inside the repository even when
+  Taskrail cannot load that repository, for example because of an unsupported
+  `layout_version`. Before, it wrote the error envelope into the worktree or
+  `.git`. An outside destination still receives the original error. If Taskrail
+  cannot tell where the repository or its Git directory is, it refuses every
+  destination.
 - Parallel loops now run repository validation on the exact tree of every replayed
   candidate before its integration commit, including one resolved by a conflict
   child. An invalid candidate, or one that leaves planning files, specs, or
