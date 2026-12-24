@@ -71,6 +71,9 @@ dependencies:
     - T-462-isolate-parallel-candidates-from-leftover-git
     - T-463-check-result-file-containment-when-discovery-fails
     - T-467-stop-counting-unreaped-zombies-as-loop-survivors
+    - T-476-ignore-exported-git-variables-in-parallel-loops
+    - T-471-freeze-the-loop-prompt-source-for-the-whole
+    - T-470-explain-every-stopped-loop-in-the-result-file
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
