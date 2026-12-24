@@ -3,10 +3,10 @@ id: T-480-escape-control-characters-in-cli-errors
 title: Escape control characters in CLI errors
 status: todo
 priority: low
-spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
+spec_ref: specs/v0.6.0.md#human-cli-output
 dependencies:
     - T-473-explain-stopped-loops-in-terminal-output
-updated_at: "2026-12-24T18:19:12Z"
+updated_at: "2026-12-24T21:55:35Z"
 ---
 
 # T-480-escape-control-characters-in-cli-errors Escape control characters in CLI errors
