@@ -36,6 +36,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `loop` now prints why it stopped, what it left behind, and what to do next, even
+  when the result file cannot be written. Before, it printed only the outcome.
 - `loop` now refuses an empty `--result-file` value, for example from an unset
   shell variable. Before, it ran without writing a result file.
 - Parallel loops now ignore exported variables that point Git at a repository,

@@ -271,6 +271,13 @@ func TestLoopExecutionPublishesTerminalResultOutOfBand(t *testing.T) {
 	if after := readAllFiles(t, root); !reflect.DeepEqual(after, before) {
 		t.Fatal("result publication changed repository files")
 	}
+
+	// A refusal has no diagnostic, so stdout must not claim an outcome.
+	writeLoopFixture(t, filepath.Join(root, "dirty"), "x")
+	stdout, _, err = runRootSplit(t, "loop", "--result-file", filepath.Join(t.TempDir(), "refused.json"), "--", "not-run")
+	if err == nil || stdout != "" {
+		t.Fatalf("refused loop: error %v, stdout %q; want an error and no report", err, stdout)
+	}
 }
 
 func TestLoopExecutionPublishesPostflightFailureOutOfBand(t *testing.T) {

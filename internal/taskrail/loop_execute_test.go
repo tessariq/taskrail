@@ -367,3 +367,24 @@ func TestLoopExecuteDeliversLocalLifecycleWithOneProductCommit(t *testing.T) {
 		t.Fatalf("local task lifecycle = %+v, %v", final, err)
 	}
 }
+
+// Each place that can record a process left behind must reach the operator
+// (T-473). The survivor tests cover real integration children, checks, and adapters.
+func TestLoopDiagnosticFindsEveryRemainingProcess(t *testing.T) {
+	child := LoopIterationChild{MayRemain: true}
+	uncontained := LoopCheckEvidence{uncontained: errors.New("held")}
+	for name, diagnostic := range map[string]LoopDiagnostic{
+		"sequential child": {LastIteration: &LoopIteration{Child: child}},
+		"sequential check": {LastIteration: &LoopIteration{Check: &uncontained}},
+		"worker":           {Parallel: &ParallelBatch{Workers: []ParallelWorker{{Child: child}}}},
+		"review adapter":   {Parallel: &ParallelBatch{Delivery: ParallelDelivery{mayRemain: true}}},
+	} {
+		if !diagnostic.ProcessMayRemain() {
+			t.Errorf("%s: remaining process not reported", name)
+		}
+	}
+	contained := ParallelBatch{Workers: []ParallelWorker{{Check: &ParallelCheck{}}}}
+	if (LoopDiagnostic{LastIteration: &LoopIteration{Check: &LoopCheckEvidence{}}, Parallel: &contained}).ProcessMayRemain() {
+		t.Error("reported a remaining process without evidence")
+	}
+}

@@ -245,6 +245,17 @@ destination with `path_blocked` when it cannot tell where the repository, its
 worktree, or its Git directory is, for example because `.git` names a missing
 directory or the loop started inside a bare repository.
 
+When it ends, `loop` prints the same diagnostic for people on stdout, with or
+without a result file: the outcome, repository validation, Git state, the last
+task or every task of the batch, violations, retained workspaces, and the next
+action. It names each unpublished task with the reasons it has, and warns when a
+child, check, or review adapter may have left a process running. A refusal
+before the loop starts prints only its error. Unprintable characters, including
+line breaks, appear escaped, as in `\x1b`. If the result file cannot be
+published, this text still appears and the error stays
+`result_file_publish_failed`. The text is not a stable format; scripts should
+read the result file.
+
 In the result file, `validation` describes only the repository. A loop can stop
 with `invalid_postflight` while `validation.valid` is `true`; look for the reasons
 in `mutation_violations` and `process_violations`, and follow `next_action`.

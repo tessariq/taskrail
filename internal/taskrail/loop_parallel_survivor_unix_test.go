@@ -5,6 +5,7 @@ package taskrail
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,6 +58,9 @@ func TestParallelIntegrationStopsAfterUncontainedProcess(t *testing.T) {
 				!slices.Equal(batch.Integration.AcceptedTasks, accepted) {
 				t.Fatalf("worker outcome = %q, integration = %+v, want nothing after the uncontained process", worker.Outcome, batch.Integration)
 			}
+			if !(LoopDiagnostic{Parallel: &batch}).ProcessMayRemain() {
+				t.Error("diagnostic does not say that a process may remain")
+			}
 		})
 	}
 }
@@ -71,6 +75,9 @@ func TestParallelIntegrationContinuesAfterContainedTimeout(t *testing.T) {
 	if len(violations) != 0 || !batch.Integration.AggregatePass || !batch.Integration.Children[0].Child.TimedOut ||
 		!slices.Equal(batch.Integration.AcceptedTasks, []string{"T-001-ready", "T-003-ready"}) {
 		t.Fatalf("integration = %+v, violations = %+v, want only the timed-out candidate rejected", batch.Integration, violations)
+	}
+	if (LoopDiagnostic{Parallel: &batch}).ProcessMayRemain() {
+		t.Error("diagnostic claims that a contained process may remain")
 	}
 }
 
@@ -101,6 +108,37 @@ func TestParallelAggregateRejectsSurvivors(t *testing.T) {
 			}
 			if passed || !strings.Contains(fmt.Sprint(violations), failed) || !strings.Contains(fmt.Sprint(reasons), "has survivors") {
 				t.Fatalf("aggregate passed = %t, reasons = %+v, want a %s rejected for its survivor", passed, reasons, failed)
+			}
+			if !(LoopDiagnostic{Parallel: &batch}).ProcessMayRemain() {
+				t.Error("diagnostic does not say that a process may remain")
+			}
+		})
+	}
+}
+
+// A review adapter that leaves a process may still be publishing, although its
+// receipt says only that the call failed (T-473).
+func TestReviewAdapterReportsUncontainedProcess(t *testing.T) {
+	enableEscapeHelper(t)
+	clearLoopChildEnvironment(t)
+	shortenLoopChildGrace(t, 100*time.Millisecond)
+	timeout := time.Second
+	invocation := LoopInvocation{Timeout: &timeout}
+	repo, svc := loopFixture(t)
+	for name, call := range map[string]func(*ParallelBatch) error{
+		"capabilities": func(batch *ParallelBatch) error {
+			return svc.negotiateReviewAdapter(context.Background(), invocation, batch, io.Discard)
+		},
+		"operation": func(batch *ParallelBatch) error {
+			_, err := callCheckedReviewAdapter(context.Background(), invocation, batch, ReviewAdapterRequest{Repository: repo}, io.Discard)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			adapter := writeLoopScript(t, filepath.Join(t.TempDir(), "adapter"), escapeWithPipes)
+			batch := ParallelBatch{Plan: ParallelPlan{ReviewAdapter: &adapter}}
+			if err := call(&batch); err == nil || !(LoopDiagnostic{Parallel: &batch}).ProcessMayRemain() {
+				t.Fatalf("adapter error = %v, want a failure that says a process may remain", err)
 			}
 		})
 	}

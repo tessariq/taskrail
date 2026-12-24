@@ -90,6 +90,10 @@ func (w *reviewOutput) Write(data []byte) (int, error) {
 	return w.buffer.Write(data)
 }
 
+// uncontainedAdapterError marks a failed adapter that may have left a process
+// running. It keeps the message, which receipts and violations publish.
+type uncontainedAdapterError struct{ error }
+
 func runReviewDocument(ctx context.Context, adapter, repository string, request any, stderr io.Writer) ([]byte, error) {
 	input, err := json.Marshal(request)
 	if err != nil {
@@ -106,8 +110,12 @@ func runReviewDocument(ctx context.Context, adapter, repository string, request 
 	}
 	if !parallelChildPassed(execution) {
 		child, _ := json.Marshal(loopIterationChild(execution))
-		return nil, fmt.Errorf("adapter did not complete successfully (outcome unknown): %s captured_stdout_sha256=%x: %v", child, sha256.Sum256(stdout.Bytes()),
+		err := fmt.Errorf("adapter did not complete successfully (outcome unknown): %s captured_stdout_sha256=%x: %v", child, sha256.Sum256(stdout.Bytes()),
 			errors.Join(ctx.Err(), execution.SpawnError, execution.StdinError, execution.StdoutError, execution.StderrError, execution.WaitError, execution.CancellationError))
+		if execution.uncontained() != nil {
+			err = uncontainedAdapterError{err}
+		}
+		return nil, err
 	}
 	return stdout.Bytes(), nil
 }

@@ -90,7 +90,11 @@ func newLoopCmd() *cobra.Command {
 					if err != nil {
 						return commandResult{}, err
 					}
-					return commandResult{shape: "LoopDiagnostic", value: report, text: renderLoopDiagnostic(report), gate: loopDiagnosticGate(report)}, nil
+					// runCommand then returns only the recovery error, without the text.
+					if recovery := recordLoopRecovery(&report, svc.CheckRecovery()); recovery != "" {
+						fmt.Fprintln(cmd.OutOrStdout(), renderLoopDiagnostic(report, recovery))
+					}
+					return commandResult{shape: "LoopDiagnostic", value: report, text: renderLoopDiagnostic(report, ""), gate: loopDiagnosticGate(report)}, nil
 				}
 				report, err := svc.LoopDryRun(input)
 				if err != nil {
@@ -191,20 +195,42 @@ func runLoopWithResultFile(cmd *cobra.Command, input taskrail.LoopInvocation) er
 	if executeErr == nil {
 		executeErr = loopDiagnosticGate(report)
 	}
-	if recoveryErr := svc.CheckRecovery(); recoveryErr != nil {
-		if report.LastIteration == nil && report.Parallel == nil {
-			executeErr = recoveryErr
-		} else {
-			report.Outcome = "invalid_postflight"
-			report.NextAction = "Inspect recovery state and the completed child before another loop invocation."
-			executeErr = loopDiagnosticGate(report)
-		}
+	recoveryErr := svc.CheckRecovery()
+	recovery := recordLoopRecovery(&report, recoveryErr)
+	if recovery != "" {
+		executeErr = loopDiagnosticGate(report)
+	} else if recoveryErr != nil {
+		executeErr = recoveryErr
 	}
-	if publishErr := publishLoopResultFile(cmd, result, &report, executeErr, warnings); publishErr != nil {
+	publishErr := publishLoopResultFile(cmd, result, &report, executeErr, warnings)
+	// A refusal has no diagnostic. A failed publication leaves the terminal as
+	// the only place for the one that exists (T-473).
+	if report.Outcome != "" {
+		fmt.Fprintln(cmd.OutOrStdout(), renderLoopDiagnostic(report, recovery))
+	}
+	if publishErr != nil {
 		return publishErr
 	}
-	fmt.Fprintln(cmd.OutOrStdout(), renderLoopDiagnostic(report))
 	return executeErr
+}
+
+// recordLoopRecovery makes a pending recovery the outcome of a loop that has
+// evidence to keep. It returns the outcome and advice it replaced for the human
+// report, which may say not to retry or that work was removed (T-473). Without
+// evidence the recovery alone is the refusal, so it clears the report. A nil
+// recoveryErr changes nothing.
+func recordLoopRecovery(report *taskrail.LoopDiagnostic, recoveryErr error) string {
+	if recoveryErr == nil {
+		return ""
+	}
+	if report.LastIteration == nil && report.Parallel == nil {
+		*report = taskrail.LoopDiagnostic{}
+		return ""
+	}
+	recovery := fmt.Sprintf("%v; the loop itself ended with %s: %s", recoveryErr, report.Outcome, report.NextAction)
+	report.Outcome = "invalid_postflight"
+	report.NextAction = "Inspect recovery state and the completed child before another loop invocation."
+	return recovery
 }
 
 func publishLoopResultFile(cmd *cobra.Command, result *taskrail.LoopResultFile, report *taskrail.LoopDiagnostic, cause error, warnings []taskrail.Warning) error {
@@ -258,13 +284,6 @@ func loopDiagnosticGate(report taskrail.LoopDiagnostic) error {
 		return nil
 	}
 	return taskrail.WithMachineErrorCode(report.Outcome, fmt.Errorf("loop stopped after %s", report.Outcome))
-}
-
-func renderLoopDiagnostic(report taskrail.LoopDiagnostic) string {
-	if report.LastIteration == nil {
-		return fmt.Sprintf("outcome:%s iterations:%d", report.Outcome, report.IterationsCompleted)
-	}
-	return fmt.Sprintf("outcome:%s task:%s iterations:%d", report.Outcome, report.LastIteration.TaskID, report.IterationsCompleted)
 }
 
 func loopDryRunGate(report taskrail.LoopDryRunResult) error {

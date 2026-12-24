@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 
 	"github.com/tessariq/taskrail/internal/repolock"
 )
@@ -28,6 +29,28 @@ type LoopDiagnostic struct {
 	Remote              string              `json:"remote"`
 	NextAction          string              `json:"next_action"`
 	Parallel            *ParallelBatch      `json:"parallel"`
+}
+
+// ProcessMayRemain reports whether a process that this loop started may still be
+// running and writing. A violation may name only the pipe that was closed.
+func (d LoopDiagnostic) ProcessMayRemain() bool {
+	if last := d.LastIteration; last != nil && (last.Child.MayRemain || last.Check != nil && last.Check.uncontained != nil) {
+		return true
+	}
+	if d.Parallel == nil {
+		return false
+	}
+	if d.Parallel.Delivery.mayRemain {
+		return true
+	}
+	for _, worker := range d.Parallel.Workers {
+		if worker.Child.MayRemain || worker.Check != nil && worker.Check.Evidence.uncontained != nil {
+			return true
+		}
+	}
+	integration := d.Parallel.Integration
+	return integration.Check != nil && integration.Check.Evidence.uncontained != nil ||
+		slices.ContainsFunc(integration.Children, func(child ParallelIntegrationChild) bool { return child.Child.MayRemain })
 }
 
 type LoopValidation struct {
@@ -227,6 +250,7 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 		VerificationPreviousIDBefore: task.Frontmatter.LastVerificationPreviousID, Task: finalTask, State: state,
 		Reports: reports, PreflightVerificationIDs: loopFrozenVerificationIDsSet(snapshot.Inputs(), planningDir, verifyDir),
 		VerificationPaths: loopVerificationPathEvidence{Final: paths}, Validation: finalValidation, Child: execution, Policy: selected, Prompt: prompt})
+	iteration.Validation = loopValidation(finalValidation)
 	postInputs, inputErr := loopInputBytes(s.paths)
 	postGit, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
 	rootRefs, refErr := loopRootRefCandidates(s.paths.GitDir, s.paths.GitCommonDir)

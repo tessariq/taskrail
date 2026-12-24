@@ -37,6 +37,9 @@ type ParallelWorker struct {
 	Check            *ParallelCheck     `json:"check"`
 	Workspace        *string            `json:"workspace"`
 	Violations       []MachineViolation `json:"violations"`
+	// Iteration holds the lifecycle, policy and prompt evidence that human output
+	// must report. The contract has no member for it (T-473).
+	Iteration *LoopIteration `json:"-"`
 }
 
 type ParallelCheck struct {
@@ -52,6 +55,8 @@ type ParallelIntegration struct {
 	Check         *ParallelCheck             `json:"check"`
 	Children      []ParallelIntegrationChild `json:"children"`
 	Workspace     *string                    `json:"workspace"`
+	// CleanupFailed says that deleting Workspace failed, perhaps halfway (T-473).
+	CleanupFailed bool `json:"-"`
 	checked       *loopCheckSnapshot
 	scratch       []string // internal clones, deleted under every retention policy
 }
@@ -94,6 +99,7 @@ type ParallelDelivery struct {
 	Capability     *ReviewCapabilityReceipt `json:"capability"`
 	Operations     []ReviewOperationReceipt `json:"operations"`
 	failed         bool
+	mayRemain      bool // an adapter may have left a process running (T-473)
 }
 
 type ParallelBatch struct {
@@ -394,7 +400,7 @@ func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocati
 	if err := ownership.close(); err != nil {
 		mutation = append(mutation, parallelViolation("worker_cleanup_failed", err.Error()))
 	}
-	worker.Outcome, worker.Child = iteration.Outcome, iteration.Child
+	worker.Outcome, worker.Child, worker.Iteration = iteration.Outcome, iteration.Child, &iteration
 	worker.Violations = append(worker.Violations, mutation...)
 	worker.Violations = append(worker.Violations, process...)
 	if worker.Outcome != "completed_pass" || len(worker.Violations) != 0 {
@@ -1028,6 +1034,7 @@ func (s *Service) cleanupParallelWorkspaces(owner parallelWorkspaceOwner, retent
 		if err := removeParallelWorkspace(owner, *batch.Integration.Workspace); err == nil {
 			batch.Integration.Workspace = nil
 		} else {
+			batch.Integration.CleanupFailed = true
 			violations = append(violations, parallelViolation("cleanup_failed", err.Error()))
 		}
 	}

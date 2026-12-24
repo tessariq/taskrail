@@ -27,12 +27,18 @@ type LoopIteration struct {
 	AuditPassObservedCompletionID *string             `json:"audit_pass_observed_completion_id"`
 	Policy                        TaskLoopRow         `json:"policy"`
 	Prompt                        LoopIterationPrompt `json:"prompt"`
+	// Validation describes the repository the child wrote to. A parallel worker's
+	// is its own clone, which the contract does not cover (T-473).
+	Validation LoopValidation `json:"-"`
 }
 
 type LoopIterationChild struct {
 	ExitCode *int    `json:"exit_code"`
 	Signal   *string `json:"signal"`
 	TimedOut bool    `json:"timed_out"`
+	// MayRemain says that a process may have outlived this child. The contract
+	// has no member for it, so only human output shows it (T-473).
+	MayRemain bool `json:"-"`
 }
 
 // LoopIterationPrompt intentionally omits rendered prompt content. Postflight
@@ -186,7 +192,7 @@ func validFreshLoopVerificationPath(evidence loopLifecycleEvidence, verification
 }
 
 func loopIterationChild(execution loopChildExecution) LoopIterationChild {
-	child := LoopIterationChild{TimedOut: execution.TimedOut}
+	child := LoopIterationChild{TimedOut: execution.TimedOut, MayRemain: execution.uncontained() != nil}
 	if execution.Signal != "" {
 		child.Signal = loopOptionalString(execution.Signal)
 		return child

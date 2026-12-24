@@ -2,6 +2,7 @@ package taskrail
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"reflect"
@@ -20,6 +21,7 @@ func (s *Service) negotiateReviewAdapter(ctx context.Context, invocation LoopInv
 	adapterContext, cancel := context.WithTimeout(ctx, *invocation.Timeout)
 	defer cancel()
 	data, err := runReviewDocument(adapterContext, *batch.Plan.ReviewAdapter, request.Repository, request, stderr)
+	batch.Delivery.recordAdapterProcess(err)
 	if err == nil {
 		var result ReviewCapabilityResult
 		err = decodeReviewDocument(data, []string{"schema_version", "request_id", "operation", "target_id", "capabilities", "message"}, nil, &result)
@@ -37,6 +39,12 @@ func (s *Service) negotiateReviewAdapter(ctx context.Context, invocation LoopInv
 	return err
 }
 
+func (d *ParallelDelivery) recordAdapterProcess(err error) {
+	if errors.As(err, new(uncontainedAdapterError)) {
+		d.mayRemain = true
+	}
+}
+
 func callCheckedReviewAdapter(ctx context.Context, invocation LoopInvocation, batch *ParallelBatch, request ReviewAdapterRequest, stderr io.Writer) (ReviewAdapterResult, error) {
 	id, err := randomLoopInvocationID()
 	if err != nil {
@@ -47,6 +55,7 @@ func callCheckedReviewAdapter(ctx context.Context, invocation LoopInvocation, ba
 	adapterContext, cancel := context.WithTimeout(ctx, *invocation.Timeout)
 	defer cancel()
 	result, err := runReviewAdapter(adapterContext, *batch.Plan.ReviewAdapter, request, stderr)
+	batch.Delivery.recordAdapterProcess(err)
 	receipt.Result = result
 	if err != nil {
 		receipt.Error = stringPtr(err.Error())

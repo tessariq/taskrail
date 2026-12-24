@@ -1,11 +1,16 @@
 ---
 id: T-473-explain-stopped-loops-in-terminal-output
 title: Explain stopped loops in terminal output
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-24T07:45:41Z"
+updated_at: "2026-12-24T18:19:28Z"
+completion_id: "187d88b527be6e3e411f7a42b513c4ba"
+last_verification_id: "ecebc6ba0ccde47b3e08c7853790d10a"
+last_verification_result: pass
+last_verified_at: "2026-12-24T18:19:28Z"
+last_verified_completion_id: "187d88b527be6e3e411f7a42b513c4ba"
 ---
 
 # T-473-explain-stopped-loops-in-terminal-output Explain stopped loops in terminal output
@@ -40,3 +45,6 @@ left behind, and what to do next.
 - CLI tests for a failed check, a rejected candidate, a possibly remaining process, and an occupied result file, plus a successful run as control.
 
 ## Implementation Notes
+
+- 2026-12-24T18:19:27Z: loop prints the full post-child diagnostic on stdout, with and without a result file and also when publishing it fails. High-tier review: 7 lanes, 2 challenges, all required findings fixed. Follow-ups: T-480, T-481.
+- 2026-12-24T18:19:28Z: verification pass id ecebc6ba0ccde47b3e08c7853790d10a previous none completion 187d88b527be6e3e411f7a42b513c4ba
