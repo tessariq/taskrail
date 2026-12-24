@@ -56,13 +56,20 @@ func resolveLoopCheck(invocation LoopInvocation) (*LoopCheck, error) {
 	return &LoopCheck{Path: absolute, SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}, nil
 }
 
-func (s *Service) runLoopCheck(ctx context.Context, snapshot LoopPreflightSnapshot) (LoopCheckEvidence, bool) {
+var errLoopCheckFailed = errors.New("check failed")
+
+// runLoopCheck returns no error for a passing check and errLoopInterrupted for
+// one an interrupt stopped. The evidence is nil when the check never started.
+func (s *Service) runLoopCheck(ctx context.Context, snapshot LoopPreflightSnapshot) (*LoopCheckEvidence, error) {
 	check := *snapshot.check
 	evidence := LoopCheckEvidence{Path: check.Path, SHA256: check.SHA256,
 		MutationViolations: []MachineViolation{}, ProcessViolations: []MachineViolation{}}
 	stdout, stderr := sha256.New(), sha256.New()
 	started := time.Now()
 	before, beforeErr := s.loopCheckSnapshot()
+	if beforeErr != nil && loopFailureInterrupted(ctx) {
+		return nil, fmt.Errorf("not started: %w", errLoopInterrupted)
+	}
 	current, executableErr := resolveLoopCheck(LoopInvocation{Check: check.Path})
 	var execution loopChildExecution
 	var launchErr error
@@ -76,6 +83,9 @@ func (s *Service) runLoopCheck(ctx context.Context, snapshot LoopPreflightSnapsh
 			RepositoryRoot: s.paths.WorktreeRoot, Environment: os.Environ(),
 			Stdout: io.MultiWriter(stdout, os.Stderr), Stderr: io.MultiWriter(stderr, os.Stderr),
 		})
+		if errors.Is(launchErr, errLoopInterrupted) {
+			return nil, launchErr
+		}
 	}
 	child := loopIterationChild(execution)
 	evidence.ExitCode, evidence.Signal, evidence.TimedOut = child.ExitCode, child.Signal, child.TimedOut
@@ -83,12 +93,16 @@ func (s *Service) runLoopCheck(ctx context.Context, snapshot LoopPreflightSnapsh
 	evidence.DurationMS = time.Since(started).Milliseconds()
 	evidence.StdoutSHA256, evidence.StderrSHA256 = fmt.Sprintf("%x", stdout.Sum(nil)), fmt.Sprintf("%x", stderr.Sum(nil))
 	evidence.ProcessViolations = loopProcessViolations(execution)
-	processErr := errors.Join(launchErr, execution.SpawnError, execution.StdinError, execution.StdoutError,
-		execution.StderrError, execution.WaitError, execution.CancellationError)
+	processErr := errors.Join(launchErr, execution.SpawnError, execution.StdinError, execution.StdoutError, execution.StderrError)
+	if execution.interrupted() {
+		evidence.ProcessViolations = append(evidence.ProcessViolations, loopInterruptViolation(ctx, "while the check ran"))
+	} else {
+		processErr = errors.Join(processErr, execution.WaitError, execution.CancellationError)
+	}
 	if processErr != nil {
 		evidence.ProcessViolations = append(evidence.ProcessViolations, MachineViolation{Code: "check_process_failed", Message: processErr.Error()})
 	}
-	after, afterErr := s.loopCheckSnapshot()
+	after, afterErr := rereadInterrupted(ctx, s.loopCheckSnapshot)
 	if beforeErr != nil || afterErr != nil {
 		evidence.MutationViolations = append(evidence.MutationViolations, MachineViolation{Code: "check_evidence_missing", Message: fmt.Sprintf("check snapshots unavailable: before=%v after=%v", beforeErr, afterErr)})
 	} else if !reflect.DeepEqual(before, after) {
@@ -96,7 +110,13 @@ func (s *Service) runLoopCheck(ctx context.Context, snapshot LoopPreflightSnapsh
 	}
 	evidence.MutationViolations = sortedByContractKey(evidence.MutationViolations, violationOrderKey)
 	evidence.ProcessViolations = sortedByContractKey(evidence.ProcessViolations, violationOrderKey)
-	return evidence, loopCheckPassed(evidence)
+	switch {
+	case execution.interrupted():
+		return &evidence, errLoopInterrupted
+	case !loopCheckPassed(evidence):
+		return &evidence, errLoopCheckFailed
+	}
+	return &evidence, nil
 }
 
 func loopCheckPassed(evidence LoopCheckEvidence) bool {

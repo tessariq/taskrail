@@ -294,10 +294,10 @@ func (r *loopReport) unpublished(report taskrail.LoopDiagnostic, worker taskrail
 	}
 	if worker.IntegratedCommit != nil && integration.Workspace != nil && !integration.CleanupFailed && loopHasRepository(*integration.Workspace) {
 		r.add("  integrated as %s in the integration workspace", *worker.IntegratedCommit)
-	} else if worker.Workspace == nil {
+	} else if worker.Workspace == nil && (worker.Iteration != nil || !loopViolated(worker.Violations, "interrupted")) {
 		r.add("  workspace removed")
 	}
-	if worker.Outcome == "completed_pass" && len(worker.Violations) == 0 && len(report.MutationViolations) != 0 {
+	if worker.Outcome == "completed_pass" && len(worker.Violations) == 0 && len(report.MutationViolations)+len(report.ProcessViolations) != 0 {
 		r.add("  no failure of its own; the batch violations below apply")
 	}
 }

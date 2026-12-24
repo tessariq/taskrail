@@ -1,6 +1,7 @@
 package taskrail
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -67,14 +68,15 @@ func parallelCheckMutated(worker *ParallelWorker) bool {
 // difference Git still reports, ignored files included, escalates the failure
 // and stops the batch (T-427). Git state it cannot see never reaches the next
 // candidate, which starts from a rebuilt clone (T-462).
-func loopParallelRollbackIntegration(root, head string, worker *ParallelWorker, child *ParallelIntegrationChild, resultErr error) error {
+func loopParallelRollbackIntegration(ctx context.Context, root, head string, worker *ParallelWorker, child *ParallelIntegrationChild, resultErr error) error {
 	if child != nil {
 		child.Outcome = "fail"
 	}
 	// A mutating check or a remaining process stops the batch anyway, so the
-	// untracked files it wrote stay as evidence.
-	keepUntracked := parallelCheckMutated(worker) || errors.Is(resultErr, errParallelProcessMayRemain)
-	if err := restoreParallelClone(root, head, keepUntracked); err != nil {
+	// untracked files it wrote stay as evidence. What an interrupted check had not
+	// cleaned up yet is no such evidence.
+	keepUntracked := parallelCheckMutated(worker) && !errors.Is(resultErr, errLoopInterrupted) || errors.Is(resultErr, errParallelProcessMayRemain)
+	if err := retryInterrupted(ctx, func() error { return restoreParallelClone(root, head, keepUntracked) }); err != nil {
 		return fmt.Errorf("%w: %w: %w", errParallelRollback, err, resultErr)
 	}
 	return resultErr

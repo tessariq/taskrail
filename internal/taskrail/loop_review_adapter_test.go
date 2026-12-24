@@ -154,11 +154,11 @@ func TestRunReviewAdapterRejectsExtraStdout(t *testing.T) {
 	request := ReviewAdapterRequest{SchemaVersion: 2, RequestID: "request-1", Operation: "inspect_change",
 		Repository: t.TempDir(), TargetID: "target", TargetRef: "refs/heads/main", SourceRef: "refs/heads/taskrail/T-001", ChangeID: stringPtr("change-1"),
 		ExpectedTargetHead: "base", CandidateHead: "candidate", Check: &ParallelCheck{Head: "candidate", Evidence: LoopCheckEvidence{ExitCode: &zero}}}
-	if _, err := runReviewAdapter(context.Background(), buildReviewAdapter(t), request, &bytes.Buffer{}); err != nil {
+	if _, err := runReviewAdapter(context.Background(), nil, buildReviewAdapter(t), request, &bytes.Buffer{}); err != nil {
 		t.Fatalf("valid adapter: %v", err)
 	}
 	adapter := buildReviewAdapter(t, "{}")
-	if _, err := runReviewAdapter(context.Background(), adapter, request, &bytes.Buffer{}); err == nil {
+	if _, err := runReviewAdapter(context.Background(), nil, adapter, request, &bytes.Buffer{}); err == nil {
 		t.Fatal("runReviewAdapter accepted multiple stdout documents")
 	}
 }
@@ -166,8 +166,8 @@ func TestRunReviewAdapterRejectsExtraStdout(t *testing.T) {
 func TestCancelledReviewDoesNotLaunchAdapter(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := runReviewDocument(ctx, filepath.Join(t.TempDir(), "must-not-launch"), t.TempDir(), ReviewCapabilityRequest{}, &bytes.Buffer{})
-	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "launch adapter") {
+	_, err := runReviewDocument(ctx, nil, filepath.Join(t.TempDir(), "must-not-launch"), t.TempDir(), ReviewCapabilityRequest{}, &bytes.Buffer{})
+	if !errors.Is(err, errLoopInterrupted) || strings.Contains(err.Error(), "launch adapter") {
 		t.Fatalf("cancelled invocation reached spawn: %v", err)
 	}
 }

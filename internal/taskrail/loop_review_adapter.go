@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"time"
 )
 
 // ReviewAdapterRequest binds a caller-owned operation to the locally checked
@@ -94,24 +95,24 @@ func (w *reviewOutput) Write(data []byte) (int, error) {
 // running. It keeps the message, which receipts and violations publish.
 type uncontainedAdapterError struct{ error }
 
-func runReviewDocument(ctx context.Context, adapter, repository string, request any, stderr io.Writer) ([]byte, error) {
+func runReviewDocument(ctx context.Context, timeout *time.Duration, adapter, repository string, request any, stderr io.Writer) ([]byte, error) {
 	input, err := json.Marshal(request)
 	if err != nil {
 		return nil, err
 	}
 	var stdout reviewOutput
-	if err := ctx.Err(); err != nil {
+	execution, err := launchLoopChild(loopChildLaunch{Command: []string{adapter}, Context: ctx, Timeout: timeout, Prompt: input,
+		RepositoryRoot: repository, Stdout: &stdout, Stderr: stderr})
+	if errors.Is(err, errLoopInterrupted) {
 		return nil, err
 	}
-	execution, err := launchLoopChild(loopChildLaunch{Command: []string{adapter}, Context: ctx, Prompt: input,
-		RepositoryRoot: repository, Stdout: &stdout, Stderr: stderr})
 	if err != nil {
 		return nil, fmt.Errorf("launch adapter: %w", err)
 	}
 	if !parallelChildPassed(execution) {
 		child, _ := json.Marshal(loopIterationChild(execution))
 		err := fmt.Errorf("adapter did not complete successfully (outcome unknown): %s captured_stdout_sha256=%x: %v", child, sha256.Sum256(stdout.Bytes()),
-			errors.Join(ctx.Err(), execution.SpawnError, execution.StdinError, execution.StdoutError, execution.StderrError, execution.WaitError, execution.CancellationError))
+			errors.Join(execution.SpawnError, execution.StdinError, execution.StdoutError, execution.StderrError, execution.WaitError, execution.CancellationError))
 		if execution.uncontained() != nil {
 			err = uncontainedAdapterError{err}
 		}
@@ -120,8 +121,8 @@ func runReviewDocument(ctx context.Context, adapter, repository string, request 
 	return stdout.Bytes(), nil
 }
 
-func runReviewAdapter(ctx context.Context, adapter string, request ReviewAdapterRequest, stderr io.Writer) (*ReviewAdapterResult, error) {
-	data, err := runReviewDocument(ctx, adapter, request.Repository, request, stderr)
+func runReviewAdapter(ctx context.Context, timeout *time.Duration, adapter string, request ReviewAdapterRequest, stderr io.Writer) (*ReviewAdapterResult, error) {
+	data, err := runReviewDocument(ctx, timeout, adapter, request.Repository, request, stderr)
 	if err != nil {
 		return nil, err
 	}

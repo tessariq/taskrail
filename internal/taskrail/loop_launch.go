@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tessariq/taskrail/internal/repolock"
@@ -47,10 +48,20 @@ type loopChildExecution struct {
 	// PipesAbandoned means the coordinator closed pipes still held after the
 	// grace, so a process that escaped containment may still be running and writing.
 	PipesAbandoned bool
+	// ExitedFirst means the child had already exited by itself when its deadline
+	// or an interrupt ended the wait for its output.
+	ExitedFirst bool
 }
 
 func (e loopChildExecution) Failed() bool {
 	return e.ContainmentError != nil || e.CancellationError != nil || e.SpawnError != nil || e.StdinError != nil || e.StdoutError != nil || e.StderrError != nil || e.WaitError != nil
+}
+
+// interrupted reports whether an interrupt, not the program, explains the result:
+// it ended the process or the wait for the output of one that had succeeded.
+func (e loopChildExecution) interrupted() bool {
+	succeeded := e.Signal == "" && e.ExitCode != nil && *e.ExitCode == 0
+	return e.CancellationError != nil && !e.TimedOut && (!e.ExitedFirst || succeeded)
 }
 
 // uncontained says why a process may outlive the child, or returns nil. Known
@@ -109,6 +120,13 @@ func launchLoopChild(input loopChildLaunch) (loopChildExecution, error) {
 		_ = childStdout.Close()
 		return loopChildExecution{}, closeLoopChildContainment(containment, fmt.Errorf("open child stderr: %w", err))
 	}
+	// This is the only place that starts a child, check, or adapter, so testing
+	// here leaves an interrupt the smallest gap to slip through (T-474). One that
+	// does ends the contained process at once.
+	if input.Context != nil && input.Context.Err() != nil {
+		closeLoopChildTransport(stdin, childStdout, childStderr)
+		return loopChildExecution{}, closeLoopChildContainment(containment, fmt.Errorf("not started: %w", errLoopInterrupted))
+	}
 	if err := child.Start(); err != nil {
 		_ = stdin.Close()
 		_ = childStdout.Close()
@@ -135,7 +153,7 @@ func launchLoopChild(input loopChildLaunch) (loopChildExecution, error) {
 		}
 		return execution, nil
 	}
-	supervisor := &loopChildSupervisor{execution: execution, child: child, containment: containment, stdin: stdin, stdout: childStdout, stderr: childStderr}
+	supervisor := &loopChildSupervisor{execution: execution, child: child, containment: containment, stdin: stdin, stdout: childStdout, stderr: childStderr, caller: input.Context}
 	return supervisor.run(input, stdout, stderr), nil
 }
 
@@ -150,6 +168,8 @@ type loopChildSupervisor struct {
 	stderr       io.ReadCloser
 	cleanupDone  bool
 	leaderExited bool
+	caller       context.Context // canceled by an interrupt
+	jobSignal    bool
 }
 
 func (s *loopChildSupervisor) run(input loopChildLaunch, stdout, stderr io.Writer) loopChildExecution {
@@ -180,7 +200,10 @@ func (s *loopChildSupervisor) run(input loopChildLaunch, stdout, stderr io.Write
 			// A closed channel stays ready, so selecting it again would spin.
 			done = nil
 			pipesExpire := loopChildPipeExpiry(contextDone)
-			s.execution.TimedOut = loopChildTimedOut(input, contextDone)
+			// The child may have exited since the last tick.
+			s.observeExit()
+			s.execution.ExitedFirst = s.leaderExited && !s.jobSignal
+			s.execution.TimedOut = loopChildTimedOut(contextDone)
 			s.execution.CancellationError = contextDone.Err()
 			s.cleanup()
 			// Forced termination can use up the whole grace. Its output still
@@ -195,7 +218,20 @@ func (s *loopChildSupervisor) run(input loopChildLaunch, stdout, stderr io.Write
 			s.observeExit()
 		}
 	}
+	if s.execution.CancellationError == nil && s.jobSignal {
+		s.execution.CancellationError = s.caller.Err()
+	}
 	return s.execution
+}
+
+// endedByJobSignal reports whether an interrupt that reached the whole job ended
+// the child before the loop acted on it. On Unix, Ctrl-C reaches a new child until
+// it has its own process group, and a service stop reaches every process. A child
+// that handles the signal conventionally exits with 128 plus its number.
+func (s *loopChildSupervisor) endedByJobSignal() bool {
+	code, signal := *s.execution.ExitCode, s.execution.Signal
+	return (signal == os.Interrupt.String() || signal == syscall.SIGTERM.String() || code == 130 || code == 143) &&
+		s.caller != nil && loopFailureInterrupted(s.caller)
 }
 
 func (s *loopChildSupervisor) cleanupOnError(err error) {
@@ -216,6 +252,7 @@ func (s *loopChildSupervisor) observeExit() {
 	}
 	if exited {
 		s.releaseLeader(exitCode, signal)
+		s.jobSignal = s.endedByJobSignal()
 		s.cleanup()
 	}
 }
@@ -240,18 +277,25 @@ func (s *loopChildSupervisor) cleanup() {
 		return
 	}
 	s.cleanupDone = true
+	// Only an interrupt that precedes the loop's own SIGTERM can explain the exit.
+	interrupted := !s.leaderExited && s.execution.CancellationError == nil && s.caller != nil && loopFailureInterrupted(s.caller)
 	cleanupLoopChildContainment(&s.execution, s.containment)
 	if s.execution.ContainmentError != nil {
 		closeLoopChildTransport(s.stdin, s.stdout, s.stderr)
 	}
 	if s.execution.Containment.leaderReaped {
-		s.releaseLeader(s.execution.Containment.leaderExitCode, s.execution.Containment.leaderSignal)
+		if !s.leaderExited {
+			s.releaseLeader(s.execution.Containment.leaderExitCode, s.execution.Containment.leaderSignal)
+			s.jobSignal = interrupted && s.endedByJobSignal()
+		}
 	} else if !s.leaderExited {
 		s.execution.ContainmentError = errors.Join(s.execution.ContainmentError,
 			errors.New("leader termination was not observed during containment cleanup"), s.child.Process.Release())
 		closeLoopChildTransport(s.stdin, s.stdout, s.stderr)
 	}
 }
+
+var errLoopChildTimeout = errors.New("per-child timeout")
 
 func loopChildContext(input loopChildLaunch) (context.Context, context.CancelFunc) {
 	parent := input.Context
@@ -261,7 +305,7 @@ func loopChildContext(input loopChildLaunch) (context.Context, context.CancelFun
 	if input.Timeout == nil {
 		return parent, func() {}
 	}
-	return context.WithTimeout(parent, *input.Timeout)
+	return context.WithTimeoutCause(parent, *input.Timeout, errLoopChildTimeout)
 }
 
 // loopChildPipeExpiry counts from a passed deadline itself, because a cleanup
@@ -274,9 +318,10 @@ func loopChildPipeExpiry(ctx context.Context) time.Time {
 	return start.Add(loopChildTerminationGrace)
 }
 
-func loopChildTimedOut(input loopChildLaunch, ctx context.Context) bool {
-	return input.Timeout != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) &&
-		(input.Context == nil || input.Context.Err() == nil)
+// loopChildTimedOut asks what ended ctx first, because an interrupt can follow
+// the deadline before anyone looks.
+func loopChildTimedOut(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errLoopChildTimeout)
 }
 
 func resolveLoopChildCommand(command []string) ([]string, error) {

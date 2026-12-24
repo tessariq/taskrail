@@ -359,7 +359,7 @@ func TestFinishParallelDeliveryRefusesUnattestedAggregateHead(t *testing.T) {
 	diagnostic := LoopDiagnostic{}
 	batch := ParallelBatch{Integration: ParallelIntegration{AggregatePass: true, Head: &target, Workspace: &integration}}
 
-	svc.finishParallelDelivery(snapshot, &diagnostic, &batch)
+	svc.finishParallelDelivery(context.Background(), snapshot, &diagnostic, &batch)
 
 	if !hasLoopIntegrityCode(diagnostic.MutationViolations, "aggregate_unattested") {
 		t.Fatalf("delivery violations = %+v, want aggregate attestation refusal", diagnostic.MutationViolations)
@@ -404,7 +404,7 @@ func TestFinishParallelDeliveryRefusesSourceDriftAfterFetch(t *testing.T) {
 		Check:    &ParallelCheck{Head: target, Evidence: LoopCheckEvidence{ExitCode: new(int)}},
 		Children: []ParallelIntegrationChild{{Role: "aggregate_gate", BoundHead: target, Outcome: "pass"}}}}
 
-	svc.finishParallelDelivery(snapshot, &diagnostic, &batch)
+	svc.finishParallelDelivery(context.Background(), snapshot, &diagnostic, &batch)
 
 	if !hasLoopIntegrityCode(diagnostic.MutationViolations, "source_drift") {
 		t.Fatalf("delivery violations = %+v, want source drift refusal", diagnostic.MutationViolations)
@@ -432,7 +432,7 @@ func TestParallelObservedGitDiagnosticOfRewrittenDetachedSource(t *testing.T) {
 	runGit(t, repo, "commit", "--quiet", "--amend", "-m", "rewritten")
 	git, _ := svc.parallelSourceObservation(snapshot)
 	var diagnostic LoopDiagnostic
-	svc.parallelObservedGitDiagnostic(snapshot, &diagnostic, git)
+	svc.parallelObservedGitDiagnostic(context.Background(), snapshot, &diagnostic, git)
 	got := diagnostic.Git
 	if got.Ref != snapshot.Git().Ref || got.HeadAfter == got.HeadBefore || got.Descendant || got.Commits == nil || len(got.Commits) != 0 {
 		t.Fatalf("rewritten source evidence = %+v", got)
@@ -472,7 +472,7 @@ func TestFinishParallelDeliveryReportsInterruptedFastForwardForConservativeRecov
 		Check:    &ParallelCheck{Head: target, Evidence: LoopCheckEvidence{ExitCode: new(int)}},
 		Children: []ParallelIntegrationChild{{Role: "aggregate_gate", BoundHead: target, Outcome: "pass"}}}}
 
-	svc.finishParallelDelivery(snapshot, &diagnostic, &batch)
+	svc.finishParallelDelivery(context.Background(), snapshot, &diagnostic, &batch)
 
 	if !hasLoopIntegrityCode(diagnostic.MutationViolations, "publish_interrupted") || !strings.Contains(diagnostic.NextAction, "Do not retry") {
 		t.Fatalf("interrupted publication diagnostic = %+v", diagnostic)
@@ -521,7 +521,7 @@ func TestFinishParallelDeliveryTreatsDirtyBaseHeadAsInterrupted(t *testing.T) {
 		Check:    &ParallelCheck{Head: target, Evidence: LoopCheckEvidence{ExitCode: new(int)}},
 		Children: []ParallelIntegrationChild{{Role: "aggregate_gate", BoundHead: target, Outcome: "pass"}}}}
 
-	svc.finishParallelDelivery(snapshot, &diagnostic, &batch)
+	svc.finishParallelDelivery(context.Background(), snapshot, &diagnostic, &batch)
 
 	if !hasLoopIntegrityCode(diagnostic.MutationViolations, "publish_interrupted") || !strings.Contains(diagnostic.NextAction, "Do not retry") {
 		t.Fatalf("base-head interruption diagnostic = %+v", diagnostic)

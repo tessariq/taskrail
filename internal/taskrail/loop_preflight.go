@@ -510,7 +510,12 @@ func loopGitSnapshot(root, gitDir string) (LoopGitSnapshot, error) {
 	if err != nil || strings.TrimSpace(head) == "" {
 		return LoopGitSnapshot{}, WithMachineErrorCode(MachineCodeGitState, errors.New("loop requires a non-unborn HEAD"))
 	}
-	ref := gitNullable(root, "symbolic-ref", "--quiet", "HEAD")
+	ref, err := gitCommand(root, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil && gitExitCode(err) != 1 {
+		// Only exit code 1 means detached. A killed read is no evidence of that.
+		return LoopGitSnapshot{}, WithMachineErrorCode(MachineCodeGitState, fmt.Errorf("read Git branch: %w", err))
+	}
+	ref = strings.TrimSpace(ref)
 	status, err := gitCommand(root, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return LoopGitSnapshot{}, WithMachineErrorCode(MachineCodeGitState, fmt.Errorf("read Git status: %w", err))
@@ -524,11 +529,11 @@ func loopGitSnapshot(root, gitDir string) (LoopGitSnapshot, error) {
 		return LoopGitSnapshot{}, WithMachineErrorCode(MachineCodeGitState, fmt.Errorf("snapshot Git index: %w", err))
 	}
 	snapshot := LoopGitSnapshot{Head: strings.TrimSpace(head), Clean: status == "", Status: status, Refs: refs, Index: index}
-	if ref == nil {
+	if ref == "" {
 		snapshot.Detached = true
 	} else {
-		snapshot.Ref = *ref
-		snapshot.Branch = strings.TrimPrefix(*ref, "refs/heads/")
+		snapshot.Ref = ref
+		snapshot.Branch = strings.TrimPrefix(ref, "refs/heads/")
 	}
 	return snapshot, nil
 }

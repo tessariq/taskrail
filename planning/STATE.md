@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T18:19:28Z"
+updated_at: "2026-12-24T21:49:12Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-473-explain-stopped-loops-in-terminal-output at 2026-12-24T18:19:28Z id ecebc6ba0ccde47b3e08c7853790d10a
-last_verification_id: ecebc6ba0ccde47b3e08c7853790d10a
-last_verified_completion_id: 187d88b527be6e3e411f7a42b513c4ba
+last_verification_result: pass for T-474-report-loop-interrupts-as-interrupts at 2026-12-24T21:49:12Z id 0dc865dc8ce4d653aab089d2e0d4e897
+last_verification_id: 0dc865dc8ce4d653aab089d2e0d4e897
+last_verified_completion_id: 70b433a93cddf25ce3a1c67e5333523e
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-473-explain-stopped-loops-in-terminal-output at 2026-12-24T18:19:28Z id ecebc6ba0ccde47b3e08c7853790d10a
+- pass for T-474-report-loop-interrupts-as-interrupts at 2026-12-24T21:49:12Z id 0dc865dc8ce4d653aab089d2e0d4e897
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 83
 - in_progress: 0
-- completed: 397
+- completed: 398
 - blocked: 0
 - cancelled: 0

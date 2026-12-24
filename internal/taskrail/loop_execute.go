@@ -92,7 +92,16 @@ func (s *Service) LoopExecuteWithPreparedResultFile(ctx context.Context, invocat
 	return s.loopExecute(ctx, invocation, true)
 }
 
+// loopExecute returns an error only for a refusal, before any child has started.
 func (s *Service) loopExecute(ctx context.Context, invocation LoopInvocation, preparedResultFile bool) (LoopDiagnostic, error) {
+	report, err := s.runLoop(ctx, invocation, preparedResultFile)
+	if err != nil && loopFailureInterrupted(ctx) {
+		err = fmt.Errorf("the loop was interrupted before any task started: %w; preflight ended with: %w", context.Cause(ctx), err)
+	}
+	return report, err
+}
+
+func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, preparedResultFile bool) (LoopDiagnostic, error) {
 	if invocation.DryRun {
 		return LoopDiagnostic{}, invalidArgumentsf("loop execution does not accept --dry-run")
 	}
@@ -137,6 +146,12 @@ func (s *Service) loopExecute(ctx context.Context, invocation LoopInvocation, pr
 
 	for {
 		iteration, completed, mutation, process := s.runLoopIteration(ctx, snapshot, ownership, *selection.SelectedTask)
+		if completed == 0 && loopViolationReported(process, loopInterruptedCode) {
+			// No child ran, so the last iteration stays the one before.
+			diagnostic.RemainingTask = selection.SelectedTask
+			diagnostic.interrupt(process[0], "Start a new loop invocation to continue with "+iteration.TaskID+".")
+			return diagnostic, nil
+		}
 		diagnostic.LastIteration = &iteration
 		diagnostic.IterationsCompleted += completed
 		diagnostic.MutationViolations = mutation
@@ -144,11 +159,11 @@ func (s *Service) loopExecute(ctx context.Context, invocation LoopInvocation, pr
 		diagnostic.Validation = loopValidation(s.loopPostflightValidation())
 		// Capture delivery before the read-only gate, which may move refs or
 		// dirty the tree. A failed check must not replace these observations.
-		diagnostic.Git = s.loopPostflightDelivery(snapshot, iteration, mutation)
+		diagnostic.Git = s.loopPostflightDelivery(ctx, snapshot, iteration, mutation)
+		var checkErr error
 		if iteration.Outcome == "completed_pass" && snapshot.check != nil {
-			evidence, passed := s.runLoopCheck(ctx, snapshot)
-			iteration.Check = &evidence
-			if !passed {
+			iteration.Check, checkErr = s.runLoopCheck(ctx, snapshot)
+			if errors.Is(checkErr, errLoopCheckFailed) {
 				iteration.Outcome = "check_failed"
 			}
 		}
@@ -157,9 +172,13 @@ func (s *Service) loopExecute(ctx context.Context, invocation LoopInvocation, pr
 			diagnostic.NextAction = loopNextAction(iteration.Outcome, iteration.TaskID)
 			return diagnostic, nil
 		}
+		if ctx.Err() != nil {
+			diagnostic.interruptDelivered(ctx, checkErr)
+			return diagnostic, nil
+		}
 
 		var done bool
-		selection, snapshot, done = s.loopExecuteAdvance(&diagnostic, invocation, snapshot)
+		selection, snapshot, done = s.loopExecuteAdvance(ctx, &diagnostic, invocation, snapshot)
 		if done {
 			return diagnostic, nil
 		}
@@ -169,8 +188,8 @@ func (s *Service) loopExecute(ctx context.Context, invocation LoopInvocation, pr
 // loopExecuteAdvance reselects after a passing iteration and refreezes the
 // snapshot for the next one. When it reports done, diagnostic holds the final
 // outcome and the returned selection and snapshot must not be used.
-func (s *Service) loopExecuteAdvance(diagnostic *LoopDiagnostic, invocation LoopInvocation, snapshot LoopPreflightSnapshot) (TaskLoopSelectionResult, LoopPreflightSnapshot, bool) {
-	selection, err := s.TaskLoopSelect()
+func (s *Service) loopExecuteAdvance(ctx context.Context, diagnostic *LoopDiagnostic, invocation LoopInvocation, snapshot LoopPreflightSnapshot) (TaskLoopSelectionResult, LoopPreflightSnapshot, bool) {
+	selection, err := rereadInterrupted(ctx, s.TaskLoopSelect)
 	if err != nil {
 		diagnostic.Outcome = "invalid_postflight"
 		diagnostic.NextAction = "Inspect repository selection evidence before another loop invocation."
@@ -192,7 +211,7 @@ func (s *Service) loopExecuteAdvance(diagnostic *LoopDiagnostic, invocation Loop
 		diagnostic.NextAction = "Review the remaining allowed task and start a new loop invocation with an explicit iteration budget."
 		return selection, snapshot, true
 	}
-	next, err := s.nextLoopIterationSnapshot(snapshot)
+	next, err := rereadInterrupted(ctx, func() (LoopPreflightSnapshot, error) { return s.nextLoopIterationSnapshot(snapshot) })
 	if err != nil {
 		diagnostic.Outcome = "invalid_postflight"
 		diagnostic.NextAction = "Inspect repository postflight evidence before another loop invocation."
@@ -240,7 +259,11 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 	}
 	execution, launchErr := launchLoopChild(loopChildLaunch{Command: snapshot.Invocation().Child, Context: ctx, Timeout: snapshot.Invocation().Timeout, Prompt: []byte(prompt.Content), RepositoryRoot: s.paths.WorktreeRoot, Identity: identity, Stdout: stdout, Stderr: stderr})
 	if launchErr != nil {
-		return LoopIteration{TaskID: selected.TaskID, Outcome: "child_failed", Child: loopIterationChild(execution), Policy: selected, Prompt: loopIterationPrompt(prompt)}, 0, []MachineViolation{}, []MachineViolation{{Code: "launch_failed", Message: launchErr.Error()}}
+		violation := MachineViolation{Code: "launch_failed", Message: launchErr.Error()}
+		if errors.Is(launchErr, errLoopInterrupted) {
+			violation = loopInterruptViolation(ctx, "before the child for "+selected.TaskID+" started")
+		}
+		return LoopIteration{TaskID: selected.TaskID, Outcome: "child_failed", Child: loopIterationChild(execution), Policy: selected, Prompt: loopIterationPrompt(prompt)}, 0, []MachineViolation{}, []MachineViolation{violation}
 	}
 	planningDir, verifyDir := s.loopManagedInputPaths()
 	finalValidation := s.loopPostflightValidation()
@@ -251,27 +274,22 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 		Reports: reports, PreflightVerificationIDs: loopFrozenVerificationIDsSet(snapshot.Inputs(), planningDir, verifyDir),
 		VerificationPaths: loopVerificationPathEvidence{Final: paths}, Validation: finalValidation, Child: execution, Policy: selected, Prompt: prompt})
 	iteration.Validation = loopValidation(finalValidation)
-	postInputs, inputErr := loopInputBytes(s.paths)
-	postGit, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
-	rootRefs, refErr := loopRootRefCandidates(s.paths.GitDir, s.paths.GitCommonDir)
-	gitConfig, configErr := loopGitConfigSnapshot(s.paths.GitDir, s.paths.GitCommonDir)
-	mutation := []MachineViolation{}
-	if inputErr != nil || gitErr != nil || refErr != nil || configErr != nil {
-		mutation = append(mutation, MachineViolation{Code: "postflight_evidence_missing", Message: fmt.Sprintf("could not collect postflight repository evidence: inputs=%v git=%v root_refs=%v git_config=%v", inputErr, gitErr, refErr, configErr)})
-	} else {
-		mutation = checkLoopIntegrity(loopIntegrityEvidence{Preflight: snapshot, SelectedTask: selected.TaskID, PlanningDir: planningDir,
-			VerifyDir: verifyDir, Inputs: postInputs, Git: postGit, RootRefs: rootRefs,
-			GitConfig: gitConfig,
-			Storage:   loopStoragePointer(s.paths), Review: loopReviewPointer(snapshot), Prompt: &prompt, ExpectedPrompt: &prompt, Executable: &identity, ExpectedExecutable: &identity})
-		_, deliveryViolations := validateLoopDelivery(loopDeliveryEvidence{Root: s.paths.WorktreeRoot, Preflight: snapshot, Postflight: postGit,
-			PostflightInputs: postInputs, PlanningDir: planningDir, VerifyDir: verifyDir,
-			SelectedTask: selected.TaskID, LifecycleCandidate: valueOrEmpty(iteration.LifecycleCandidate), IntegrityViolations: mutation, ChildFailed: iteration.Outcome == "child_failed"})
-		mutation = append(mutation, deliveryViolations...)
-	}
+	var mutation []MachineViolation
+	retryInterruptedUntil(ctx, func() bool {
+		mutation = s.loopPostflightMutations(snapshot, iteration, prompt, identity)
+		return len(mutation) == 0
+	})
 	if len(mutation) != 0 {
 		iteration.Outcome = "invalid_postflight"
 	}
 	process := append(loopProcessViolations(execution), loopChildStartViolations(execution)...)
+	switch {
+	case execution.interrupted() && !execution.ExitedFirst:
+		process = append(process, loopInterruptViolation(ctx, "while the child for "+selected.TaskID+" ran"))
+	case execution.interrupted() && len(sequence) != 0:
+		// T-470 owns the reason for a sequential child in this state.
+		process = append(process, loopInterruptViolation(ctx, "after the child for "+selected.TaskID+" exited but before its output ended"))
+	}
 	if len(process) != 0 && iteration.Outcome == "completed_pass" {
 		iteration.Outcome = "child_failed"
 	}
@@ -280,6 +298,27 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 		completed = 1
 	}
 	return iteration, completed, mutation, process
+}
+
+// loopPostflightMutations compares the repository a child left with its frozen
+// preflight and the delivery its lifecycle claims.
+func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iteration LoopIteration, prompt LoopPromptExecution, identity loopChildIdentity) []MachineViolation {
+	postInputs, inputErr := loopInputBytes(s.paths)
+	postGit, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
+	rootRefs, refErr := loopRootRefCandidates(s.paths.GitDir, s.paths.GitCommonDir)
+	gitConfig, configErr := loopGitConfigSnapshot(s.paths.GitDir, s.paths.GitCommonDir)
+	planningDir, verifyDir := s.loopManagedInputPaths()
+	if inputErr != nil || gitErr != nil || refErr != nil || configErr != nil {
+		return []MachineViolation{{Code: "postflight_evidence_missing", Message: fmt.Sprintf("could not collect postflight repository evidence: inputs=%v git=%v root_refs=%v git_config=%v", inputErr, gitErr, refErr, configErr)}}
+	}
+	mutation := checkLoopIntegrity(loopIntegrityEvidence{Preflight: snapshot, SelectedTask: iteration.TaskID, PlanningDir: planningDir,
+		VerifyDir: verifyDir, Inputs: postInputs, Git: postGit, RootRefs: rootRefs,
+		GitConfig: gitConfig,
+		Storage:   loopStoragePointer(s.paths), Review: loopReviewPointer(snapshot), Prompt: &prompt, ExpectedPrompt: &prompt, Executable: &identity, ExpectedExecutable: &identity})
+	_, deliveryViolations := validateLoopDelivery(loopDeliveryEvidence{Root: s.paths.WorktreeRoot, Preflight: snapshot, Postflight: postGit,
+		PostflightInputs: postInputs, PlanningDir: planningDir, VerifyDir: verifyDir,
+		SelectedTask: iteration.TaskID, LifecycleCandidate: valueOrEmpty(iteration.LifecycleCandidate), IntegrityViolations: mutation, ChildFailed: iteration.Outcome == "child_failed"})
+	return append(mutation, deliveryViolations...)
 }
 
 func (s *Service) loopPostflightValidation() ValidationResult {
@@ -305,8 +344,8 @@ func (s *Service) loopPostflightLifecycle(taskID string) (*Task, *State, map[str
 	return task, state, reports, paths
 }
 
-func (s *Service) loopPostflightDelivery(snapshot LoopPreflightSnapshot, iteration LoopIteration, integrity []MachineViolation) LoopGitDiagnostic {
-	postflight, err := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
+func (s *Service) loopPostflightDelivery(ctx context.Context, snapshot LoopPreflightSnapshot, iteration LoopIteration, integrity []MachineViolation) LoopGitDiagnostic {
+	postflight, err := s.rereadLoopGitSnapshot(ctx)
 	if err != nil {
 		// The contract has no value for an unobserved HEAD, so this repeats the
 		// last observed one and claims neither a clean tree nor a descendant.
@@ -317,6 +356,9 @@ func (s *Service) loopPostflightDelivery(snapshot LoopPreflightSnapshot, iterati
 	delivery, _ := validateLoopDelivery(loopDeliveryEvidence{Root: s.paths.WorktreeRoot, Preflight: snapshot, Postflight: postflight,
 		PostflightInputs: inputs, PlanningDir: planningDir, VerifyDir: verifyDir,
 		SelectedTask: iteration.TaskID, LifecycleCandidate: valueOrEmpty(iteration.LifecycleCandidate), IntegrityViolations: integrity, ChildFailed: iteration.Outcome == "child_failed"})
+	if !delivery.Descendant {
+		delivery.Descendant, delivery.Commits = s.rereadLoopHistory(ctx, delivery.HeadBefore, delivery.HeadAfter)
+	}
 	return loopGitDiagnostic(delivery)
 }
 
@@ -424,8 +466,8 @@ func loopProcessViolations(execution loopChildExecution) []MachineViolation {
 }
 
 // loopChildStartViolations explains failed launches and prompt or output
-// transport. A child that exits nonzero or times out without reading its prompt
-// also breaks the pipe, but its exit already explains the failure.
+// transport. A child that fails, times out, or is interrupted before it reads its prompt
+// also breaks the pipe, but its end already explains the failure.
 func loopChildStartViolations(execution loopChildExecution) []MachineViolation {
 	violations := []MachineViolation{}
 	if execution.SpawnError != nil {
@@ -433,7 +475,7 @@ func loopChildStartViolations(execution loopChildExecution) []MachineViolation {
 	}
 	stdinErr := execution.StdinError
 	exitedNonzero := execution.Signal == "" && execution.ExitCode != nil && *execution.ExitCode != 0
-	if execution.TimedOut || exitedNonzero {
+	if execution.TimedOut || execution.interrupted() || exitedNonzero {
 		stdinErr = nil
 	}
 	if err := errors.Join(stdinErr, execution.StdoutError, execution.StderrError); err != nil {

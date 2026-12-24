@@ -152,7 +152,7 @@ func TestLoopExecuteAdvanceRefusesChangedPrompt(t *testing.T) {
 	writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", "task-implementation.md"), "Unauthorized {{TASK_ID}}.\n")
 
 	report := LoopDiagnostic{IterationsCompleted: 1}
-	_, _, done := svc.loopExecuteAdvance(&report, invocation, snapshot)
+	_, _, done := svc.loopExecuteAdvance(context.Background(), &report, invocation, snapshot)
 	if !done || report.Outcome != "invalid_postflight" || !hasLoopIntegrityCode(report.MutationViolations, "prompt_changed") {
 		t.Fatalf("advance = done:%t %+v, want a refused prompt", done, report)
 	}

@@ -269,6 +269,42 @@ but cannot guarantee a retained copy. Late repository recovery fences preserve
 parallel receipts inside an `invalid_postflight` diagnostic rather than claiming
 success or undoing external effects.
 
+## Interrupting a loop
+
+Press Ctrl-C once, or send the coordinator `SIGINT` or `SIGTERM`. It ends the
+running child, check, or review adapter, starts nothing new, finishes any
+rollback, and then reports. Later signals do not make it stop sooner.
+
+A loop that stops early usually ends as `child_failed`, and an `interrupted` entry
+in `process_violations` names the signal and the step it stopped. These cases
+differ:
+
+- `invalid_postflight` takes precedence when an interrupted sequential child left
+  the repository in a state that breaks the loop's rules.
+- An interrupt that arrives once publication has begun does not undo it. If
+  publication completes, the batch keeps its outcome and names no interrupt.
+- If the interrupt only ends the wait for the output of a child or check that had
+  already exited, the entry can be missing.
+- If a service stop signals every process of the job, a child or check may exit
+  before the loop acts on the signal. It then counts as interrupted only if the
+  signal ended it or it exited with 130 or 143, the usual codes for `SIGINT` and
+  `SIGTERM`. Any other nonzero code counts as its own failure.
+
+What the interrupt leaves behind:
+
+- A task that already passed keeps `completed_pass`. In a sequential loop it is
+  delivered, even if its check did not run or finish.
+- With local delivery, a parallel batch publishes nothing unless its fast-forward
+  had already started. If that stopped halfway, `publish_interrupted` says to
+  inspect the source before any retry.
+- With review delivery, a branch or change that the adapter already created stays.
+  An operation that was changing something when it was interrupted has an unknown
+  effect. The result file keeps the receipts.
+- Workspaces follow `--keep-workspaces`, as after any other failure.
+
+An interrupt during preflight is a refusal that names it. A child or check that
+reaches its `--timeout` keeps its own outcome.
+
 ## What happens when the coordinator is killed
 
 A coordinator killed with `SIGKILL` cannot drain its child or run postflight.

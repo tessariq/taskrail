@@ -114,7 +114,7 @@ func TestParallelRollbackRefusesReplacedClone(t *testing.T) {
 	if err := os.Symlink(outside, link); err != nil {
 		t.Skipf("replace clone with a symlink: %v", err)
 	}
-	err = loopParallelRollbackIntegration(link, strings.TrimSpace(head), &ParallelWorker{}, nil, errors.New("candidate failed"))
+	err = loopParallelRollbackIntegration(context.Background(), link, strings.TrimSpace(head), &ParallelWorker{}, nil, errors.New("candidate failed"))
 	if !errors.Is(err, errParallelRollback) || !fileExists(victim) {
 		t.Fatalf("rollback through a replaced clone = %v, victim kept = %t", err, fileExists(victim))
 	}
@@ -176,7 +176,7 @@ func TestParallelRollbackRemovesHiddenLeftovers(t *testing.T) {
 	runGit(t, root, "update-index", "--skip-worktree", "specs/v0.1.0.md")
 	writeFile(t, spec, "rejected\n")
 	failure := errors.New("candidate failed")
-	if err := loopParallelRollbackIntegration(root, strings.TrimSpace(head), &ParallelWorker{}, nil, failure); err != failure {
+	if err := loopParallelRollbackIntegration(context.Background(), root, strings.TrimSpace(head), &ParallelWorker{}, nil, failure); err != failure {
 		t.Fatalf("rollback = %v, want the verified candidate failure", err)
 	}
 	if fileExists(leftover) || readFileString(t, spec) == "rejected\n" {
@@ -195,7 +195,7 @@ func TestParallelRollbackKeepsRemainingProcessEvidence(t *testing.T) {
 	evidence, spec := filepath.Join(root, "evidence.txt"), filepath.Join(root, "specs", "v0.1.0.md")
 	writeFile(t, evidence, "written\n")
 	writeFile(t, spec, "rejected\n")
-	err = loopParallelRollbackIntegration(root, strings.TrimSpace(head), &ParallelWorker{}, nil, errParallelProcessMayRemain)
+	err = loopParallelRollbackIntegration(context.Background(), root, strings.TrimSpace(head), &ParallelWorker{}, nil, errParallelProcessMayRemain)
 	if !errors.Is(err, errParallelProcessMayRemain) || !fileExists(evidence) || readFileString(t, spec) == "rejected\n" {
 		t.Fatalf("rollback = %v, evidence kept = %t, want tracked files reset only", err, fileExists(evidence))
 	}

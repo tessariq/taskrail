@@ -18,9 +18,7 @@ func (s *Service) negotiateReviewAdapter(ctx context.Context, invocation LoopInv
 		TargetRef: batch.Plan.BaseRef, Timeout: stringPtr(invocation.Timeout.String())}
 	receipt := &ReviewCapabilityReceipt{Request: request}
 	batch.Delivery.Capability = receipt
-	adapterContext, cancel := context.WithTimeout(ctx, *invocation.Timeout)
-	defer cancel()
-	data, err := runReviewDocument(adapterContext, *batch.Plan.ReviewAdapter, request.Repository, request, stderr)
+	data, err := runReviewDocument(ctx, invocation.Timeout, *batch.Plan.ReviewAdapter, request.Repository, request, stderr)
 	batch.Delivery.recordAdapterProcess(err)
 	if err == nil {
 		var result ReviewCapabilityResult
@@ -52,9 +50,11 @@ func callCheckedReviewAdapter(ctx context.Context, invocation LoopInvocation, ba
 	}
 	request.RequestID = id
 	receipt := ReviewOperationReceipt{Request: request, Outcome: "unknown"}
-	adapterContext, cancel := context.WithTimeout(ctx, *invocation.Timeout)
-	defer cancel()
-	result, err := runReviewAdapter(adapterContext, *batch.Plan.ReviewAdapter, request, stderr)
+	result, err := runReviewAdapter(ctx, invocation.Timeout, *batch.Plan.ReviewAdapter, request, stderr)
+	if errors.Is(err, errLoopInterrupted) {
+		// The adapter never started, so there is no operation to report.
+		return ReviewAdapterResult{}, err
+	}
 	batch.Delivery.recordAdapterProcess(err)
 	receipt.Result = result
 	if err != nil {
@@ -97,19 +97,24 @@ func (s *Service) deliverParallelReviews(ctx context.Context, invocation LoopInv
 		ExpectedTargetHead: batch.Plan.BaseHead, CandidateHead: checked.Git.Head, Check: batch.Integration.Check,
 		Timeout: stringPtr(invocation.Timeout.String())}
 	for _, operation := range []string{"publish_branch", "open_change", "inspect_change", "inspect_change", "merge_change"} {
-		if err := s.reviewPublicationBinding(snapshot, sourceBefore, integration, checked); err != nil {
+		if err := s.reviewPublicationBinding(ctx, snapshot, sourceBefore, integration, checked); err != nil {
 			return reviewDeliveryRefusal(batch, err)
 		}
-		if err := ctx.Err(); err != nil {
-			return reviewDeliveryRefusal(batch, err)
+		if batch.interrupted(ctx, "before the review adapter's "+operation, nil) {
+			batch.Delivery.refuse()
+			return nil
 		}
 		request.Operation = operation
 		result, callErr := callCheckedReviewAdapter(ctx, invocation, batch, request, stderr)
 		if callErr != nil || result.State != "applied" {
 			// An inspection cannot change publication; a failed mutating call may
 			// have applied even when its result is absent or untrustworthy.
-			if operation != "inspect_change" && (callErr != nil || result.State == "unknown") {
+			if operation != "inspect_change" && (callErr != nil || result.State == "unknown") && !errors.Is(callErr, errLoopInterrupted) {
 				batch.Delivery.Publication = "unknown"
+			}
+			if callErr != nil && batch.interrupted(ctx, "during the review adapter's "+operation, callErr) {
+				batch.Delivery.refuse()
+				return nil
 			}
 			if callErr == nil {
 				callErr = fmt.Errorf("adapter %s: %s: %s", operation, result.State, result.Message)
@@ -129,22 +134,28 @@ func (s *Service) deliverParallelReviews(ctx context.Context, invocation LoopInv
 			batch.Delivery.HeadAfter = result.MergeHead
 			batch.Delivery.PublishedTasks = append(batch.Delivery.PublishedTasks, batch.Integration.AcceptedTasks...)
 		}
-		if err := s.reviewPublicationBinding(snapshot, sourceBefore, integration, checked); err != nil {
+		if err := s.reviewPublicationBinding(ctx, snapshot, sourceBefore, integration, checked); err != nil {
 			return reviewDeliveryRefusal(batch, err)
 		}
 	}
 	return nil
 }
 
-func reviewDeliveryRefusal(batch *ParallelBatch, err error) []MachineViolation {
-	if batch.Delivery.Publication == "not_attempted" {
-		batch.Delivery.Publication = "refused"
+// refuse records a stop before merge_change, unless an operation whose effect
+// is unknown came first.
+func (d *ParallelDelivery) refuse() {
+	if d.Publication == "not_attempted" {
+		d.Publication = "refused"
 	}
+}
+
+func reviewDeliveryRefusal(batch *ParallelBatch, err error) []MachineViolation {
+	batch.Delivery.refuse()
 	return []MachineViolation{parallelViolation("adapter_failed", err.Error())}
 }
 
-func (s *Service) reviewPublicationBinding(snapshot LoopPreflightSnapshot, sourceBefore loopCheckSnapshot, integration *Service, checked loopCheckSnapshot) error {
-	sourceAfter, err := s.loopCheckSnapshot()
+func (s *Service) reviewPublicationBinding(ctx context.Context, snapshot LoopPreflightSnapshot, sourceBefore loopCheckSnapshot, integration *Service, checked loopCheckSnapshot) error {
+	sourceAfter, err := rereadInterrupted(ctx, s.loopCheckSnapshot)
 	if err != nil || !reflect.DeepEqual(sourceBefore, sourceAfter) {
 		return fmt.Errorf("source repository changed before/during review publication: %v", err)
 	}
@@ -153,7 +164,7 @@ func (s *Service) reviewPublicationBinding(snapshot LoopPreflightSnapshot, sourc
 		return fmt.Errorf("source repository no longer matches frozen preflight")
 	}
 	if integration != nil {
-		after, err := integration.loopCheckSnapshot()
+		after, err := rereadInterrupted(ctx, integration.loopCheckSnapshot)
 		if err != nil || !reflect.DeepEqual(checked, after) {
 			return fmt.Errorf("checked integration repository changed before/during review publication: %v", err)
 		}

@@ -45,7 +45,7 @@ func TestParallelIntegrationStopsAfterUncontainedProcess(t *testing.T) {
 				invocation.Check = writeLoopScript(t, path, tc.script)
 			}
 
-			batch, violations := integrateConflictThenValid(t, invocation)
+			batch, violations := integrateConflictThenValid(t, context.Background(), invocation)
 
 			worker := batch.Workers[failed]
 			for owner, reported := range map[string][]MachineViolation{"worker": worker.Violations, "batch": violations} {
@@ -70,7 +70,7 @@ func TestParallelIntegrationStopsAfterUncontainedProcess(t *testing.T) {
 func TestParallelIntegrationContinuesAfterContainedTimeout(t *testing.T) {
 	timeout := time.Second
 	script := `cat >/dev/null; [ -e "$0.done" ] || { : >"$0.done"; sleep 5 & wait; }`
-	batch, violations := integrateConflictThenValid(t, LoopInvocation{MaxIterations: 1, Timeout: &timeout,
+	batch, violations := integrateConflictThenValid(t, context.Background(), LoopInvocation{MaxIterations: 1, Timeout: &timeout,
 		Child: []string{"/bin/sh", "-c", script, filepath.Join(t.TempDir(), "child")}})
 	if len(violations) != 0 || !batch.Integration.AggregatePass || !batch.Integration.Children[0].Child.TimedOut ||
 		!slices.Equal(batch.Integration.AcceptedTasks, []string{"T-001-ready", "T-003-ready"}) {
@@ -170,9 +170,9 @@ func writeLoopScript(t *testing.T, path, script string) string {
 
 // integrateConflictThenValid integrates three candidates: the second conflicts
 // with the first, and the third is valid on its own.
-func integrateConflictThenValid(t *testing.T, invocation LoopInvocation) (ParallelBatch, []MachineViolation) {
+func integrateConflictThenValid(t *testing.T, ctx context.Context, invocation LoopInvocation) (ParallelBatch, []MachineViolation) {
 	t.Helper()
-	return integrateParallelFixtures(t, invocation, []parallelFixture{
+	return integrateParallelFixtures(t, ctx, invocation, []parallelFixture{
 		{"T-001-ready", map[string]string{"shared.txt": "T-001-ready\n"}},
 		{"T-002-ready", map[string]string{"shared.txt": "T-002-ready\n"}},
 		{"T-003-ready", map[string]string{"independent.txt": "T-003-ready\n"}},
@@ -185,7 +185,7 @@ type parallelFixture struct {
 }
 
 // integrateParallelFixtures integrates one candidate commit per fixture, in order.
-func integrateParallelFixtures(t *testing.T, invocation LoopInvocation, fixtures []parallelFixture) (ParallelBatch, []MachineViolation) {
+func integrateParallelFixtures(t *testing.T, ctx context.Context, invocation LoopInvocation, fixtures []parallelFixture) (ParallelBatch, []MachineViolation) {
 	t.Helper()
 	clearLoopChildEnvironment(t)
 	repo, svc := loopFixture(t)
@@ -209,7 +209,7 @@ func integrateParallelFixtures(t *testing.T, invocation LoopInvocation, fixtures
 	}
 	plan := ParallelPlan{BaseRef: snapshot.Git().Ref, BaseHead: snapshot.Git().Head}
 	batch.Integration.BaseHead = plan.BaseHead
-	violations := svc.integrateParallelWorkers(context.Background(), invocation, snapshot, plan, root, &batch, nil, nil)
+	violations := svc.integrateParallelWorkers(ctx, invocation, snapshot, plan, root, &batch, nil, nil)
 	return batch, violations
 }
 

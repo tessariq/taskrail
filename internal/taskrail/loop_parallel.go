@@ -107,6 +107,7 @@ type ParallelBatch struct {
 	Workers     []ParallelWorker    `json:"workers"`
 	Integration ParallelIntegration `json:"integration"`
 	Delivery    ParallelDelivery    `json:"delivery"`
+	interrupt   *MachineViolation   // the interrupt that stopped the batch (T-474)
 }
 
 var testHookBeforeParallelAggregate func()
@@ -218,16 +219,17 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 	s.loopParallelRunWorkers(ctx, invocation, plan, maximum, implementationPromptSource, root, &batch, stdout, stderr)
 
 	integrationRoot := filepath.Join(root, "integration")
-	if hasParallelCandidate(batch.Workers) {
+	if !batch.interrupted(ctx, "before its workers finished", nil) && hasParallelCandidate(batch.Workers) {
 		batch.Integration.Workspace = stringPtr(integrationRoot)
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, s.integrateParallelWorkers(ctx, invocation, snapshot, plan, integrationRoot, &batch, stdout, stderr)...)
 	}
 	if invocation.Delivery == "review" {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, s.deliverParallelReviews(ctx, invocation, snapshot, &batch, sourceBefore, stderr)...)
-		s.loopParallelFinishReview(snapshot, &diagnostic, &batch)
+		s.loopParallelFinishReview(ctx, snapshot, &diagnostic, &batch)
 	} else {
-		s.finishParallelDelivery(snapshot, &diagnostic, &batch)
+		s.finishParallelDelivery(ctx, snapshot, &diagnostic, &batch)
 	}
+	loopParallelFinishInterrupt(&diagnostic, &batch)
 	diagnostic.Validation = loopValidation(s.loopPostflightValidation())
 	if cleanup := s.cleanupParallelWorkspaces(owner, invocation.KeepWorkspaces, &batch); len(cleanup) != 0 {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, cleanup...)
@@ -269,11 +271,11 @@ func (s *Service) loopParallelReviewPreflight(ctx context.Context, invocation Lo
 	if err != nil {
 		return loopCheckSnapshot{}, false, err
 	}
-	bindingErr := s.reviewPublicationBinding(snapshot, sourceBefore, nil, loopCheckSnapshot{})
+	bindingErr := s.reviewPublicationBinding(ctx, snapshot, sourceBefore, nil, loopCheckSnapshot{})
 	var negotiationErr error
 	if bindingErr == nil {
 		negotiationErr = s.negotiateReviewAdapter(ctx, invocation, batch, os.Stderr)
-		bindingErr = s.reviewPublicationBinding(snapshot, sourceBefore, nil, loopCheckSnapshot{})
+		bindingErr = s.reviewPublicationBinding(ctx, snapshot, sourceBefore, nil, loopCheckSnapshot{})
 	}
 	if negotiationErr == nil && bindingErr == nil {
 		return sourceBefore, false, nil
@@ -281,11 +283,17 @@ func (s *Service) loopParallelReviewPreflight(ctx context.Context, invocation Lo
 	diagnostic.Outcome = "batch_failed"
 	diagnostic.NextAction = "Review delivery is unsupported or its read-only capability probe failed; inspect the retained receipt before another invocation."
 	diagnostic.Validation = loopValidation(s.loopPostflightValidation())
-	diagnostic.MutationViolations = reviewDeliveryRefusal(batch, errors.Join(negotiationErr, bindingErr))
+	refusal := errors.Join(negotiationErr, bindingErr)
+	if negotiationErr != nil && batch.interrupted(ctx, "while it asked the review adapter for its capabilities", refusal) {
+		batch.Delivery.Publication = "refused"
+	} else {
+		diagnostic.MutationViolations = reviewDeliveryRefusal(batch, refusal)
+	}
 	for _, item := range plan.Frontier {
 		batch.Delivery.PendingTasks = append(batch.Delivery.PendingTasks, item.Task.TaskID)
 	}
 	batch.Workers = []ParallelWorker{}
+	loopParallelFinishInterrupt(diagnostic, batch)
 	return sourceBefore, true, nil
 }
 
@@ -320,14 +328,14 @@ func loopParallelWorkspaceOwner(parent string) (parallelWorkspaceOwner, error) {
 
 // loopParallelFinishReview records source drift caused during review delivery
 // and downgrades the outcome when any mutation violation was observed.
-func (s *Service) loopParallelFinishReview(snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch) {
+func (s *Service) loopParallelFinishReview(ctx context.Context, snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch) {
 	reported := len(diagnostic.MutationViolations)
 	if inputs, inputErr := loopInputBytes(s.paths); inputErr != nil || !reflect.DeepEqual(inputs, snapshot.Inputs()) {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository inputs changed during review delivery"))
-	} else if git, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir); gitErr != nil || !reflect.DeepEqual(git, snapshot.Git()) {
+	} else if git, gitErr := s.rereadLoopGitSnapshot(ctx); gitErr != nil || !reflect.DeepEqual(git, snapshot.Git()) {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository Git state changed during review delivery"))
 		if gitErr == nil {
-			s.parallelObservedGitDiagnostic(snapshot, diagnostic, git)
+			s.parallelObservedGitDiagnostic(ctx, snapshot, diagnostic, git)
 		}
 	} else if configs, configErr := loopGitConfigSnapshot(s.paths.GitDir, s.paths.GitCommonDir); configErr != nil || !reflect.DeepEqual(configs, snapshot.GitConfig()) {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository Git configuration changed during review delivery"))
@@ -363,18 +371,19 @@ func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocati
 		worker.Violations = append(worker.Violations, parallelViolation("workspace_missing", "worker workspace is missing"))
 		return worker
 	}
+	if ctx.Err() != nil {
+		return worker.notStarted(ctx, loopInterruptedCode, ctx.Err())
+	}
 	depth := 0
 	if plan.Workspace.CloneDepth != nil {
 		depth = *plan.Workspace.CloneDepth
 	}
 	if err := parallelClone(s.paths.WorktreeRoot, *worker.Workspace, plan.BaseRef, plan.BaseHead, depth); err != nil {
-		worker.Violations = append(worker.Violations, parallelViolation("clone_failed", err.Error()))
-		return worker
+		return worker.notStarted(ctx, "clone_failed", err)
 	}
 	service, err := NewService(*worker.Workspace)
 	if err != nil {
-		worker.Violations = append(worker.Violations, parallelViolation("worker_preflight_failed", err.Error()))
-		return worker
+		return worker.notStarted(ctx, "worker_preflight_failed", err)
 	}
 	cloneInvocation := invocation
 	cloneInvocation.Parallel = 1
@@ -387,13 +396,11 @@ func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocati
 	}
 	snapshot, err := service.LoopPreflight(cloneInvocation)
 	if err != nil {
-		worker.Violations = append(worker.Violations, parallelViolation("worker_preflight_failed", err.Error()))
-		return worker
+		return worker.notStarted(ctx, "worker_preflight_failed", err)
 	}
 	ownership, err := service.beginLoopOwnership(ctx)
 	if err != nil {
-		worker.Violations = append(worker.Violations, parallelViolation("worker_lock_failed", err.Error()))
-		return worker
+		return worker.notStarted(ctx, "worker_lock_failed", err)
 	}
 	sequence := &repolock.FollowupSequence{Maximum: maximum, Width: len(plan.Frontier), Rank: worker.Rank}
 	iteration, _, mutation, process := service.runLoopIterationTo(ctx, snapshot, ownership, worker.Task, stdout, stderr, sequence)
@@ -406,7 +413,7 @@ func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocati
 	if worker.Outcome != "completed_pass" || len(worker.Violations) != 0 {
 		return worker
 	}
-	head, err := gitCommand(*worker.Workspace, "rev-parse", "HEAD")
+	head, err := rereadInterrupted(ctx, func() (string, error) { return gitCommand(*worker.Workspace, "rev-parse", "HEAD") })
 	if err != nil || strings.TrimSpace(head) == plan.BaseHead {
 		worker.Outcome = "invalid_postflight"
 		worker.Violations = append(worker.Violations, parallelViolation("candidate_missing", "worker did not produce a direct candidate commit"))
@@ -415,6 +422,19 @@ func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocati
 	head = strings.TrimSpace(head)
 	worker.CandidateHead, worker.CandidateCommit = &head, &head
 	return worker
+}
+
+// notStarted reports why a worker launched no child.
+func (w ParallelWorker) notStarted(ctx context.Context, code string, err error) ParallelWorker {
+	violation := parallelViolation(code, err.Error())
+	if loopFailureInterrupted(ctx) {
+		violation = loopStepInterruptViolation(ctx, "before the child for "+w.Task.TaskID+" started", err)
+		if !dirExists(*w.Workspace) {
+			w.Workspace = nil
+		}
+	}
+	w.Violations = append(w.Violations, violation)
+	return w
 }
 
 func hasParallelCandidate(workers []ParallelWorker) bool {
@@ -429,21 +449,40 @@ func hasParallelCandidate(workers []ParallelWorker) bool {
 func (s *Service) integrateParallelWorkers(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot, plan ParallelPlan, root string, batch *ParallelBatch, stdout, stderr io.Writer) []MachineViolation {
 	violations := []MachineViolation{}
 	clone, err := newParallelIntegrationClone(s.paths.WorktreeRoot, root, plan)
-	defer func() { batch.Integration.scratch = clone.scratch() }()
+	defer func() {
+		batch.Integration.scratch = clone.scratch()
+		if batch.interrupt != nil && !dirExists(root) {
+			batch.Integration.Workspace = nil
+		}
+	}()
 	if err != nil {
-		batch.Integration.AggregatePass = false
-		return append(violations, parallelViolation("integration_failed", "create integration clone: "+err.Error()))
+		err = fmt.Errorf("create integration clone: %w", err)
+		if batch.interrupted(ctx, "before integration started", err) {
+			return violations
+		}
+		return append(violations, parallelViolation("integration_failed", err.Error()))
 	}
 	for i := range batch.Workers {
 		worker := &batch.Workers[i]
 		if worker.Outcome != "completed_pass" || worker.CandidateCommit == nil || worker.Workspace == nil {
 			continue
 		}
+		id := worker.Task.TaskID
+		if batch.interrupted(ctx, "before "+id+" was integrated", nil) {
+			return violations
+		}
 		child, err := s.integrateParallelCandidate(ctx, invocation, snapshot, clone, worker, stdout, stderr)
 		if child != nil {
 			batch.Integration.Children = append(batch.Integration.Children, *child)
 		}
 		if err != nil {
+			rejected := errors.As(err, new(parallelRejection))
+			if !rejected || errors.Is(err, errParallelRollback) || errors.Is(err, errParallelProcessMayRemain) {
+				interrupted := batch.interrupted(ctx, "while "+id+" was being integrated", err)
+				if interrupted && !rejected && !errors.Is(err, errLoopGitConfigChanged) {
+					return violations
+				}
+			}
 			failure, stop := recordParallelIntegrationFailure(worker, err)
 			violations = append(violations, failure...)
 			if stop {
@@ -458,7 +497,13 @@ func (s *Service) integrateParallelWorkers(ctx context.Context, invocation LoopI
 		batch.Integration.AggregatePass = false
 		return violations
 	}
+	if batch.interrupted(ctx, "before the aggregate child started", nil) {
+		return violations
+	}
 	if err := clone.rebuild(); err != nil {
+		if batch.interrupted(ctx, "before the aggregate child started", err) {
+			return violations
+		}
 		return append(violations, parallelViolation("integration_failed", err.Error()))
 	}
 	aggregatePass, aggregateViolations := s.runParallelAggregateChild(ctx, invocation, snapshot, clone, batch, stdout, stderr)
@@ -480,7 +525,7 @@ func (s *Service) integrateParallelCandidate(ctx context.Context, invocation Loo
 	}
 	defer func() {
 		if resultErr != nil {
-			resultErr = loopParallelRollbackIntegration(root, head, worker, child, resultErr)
+			resultErr = loopParallelRollbackIntegration(ctx, root, head, worker, child, resultErr)
 		}
 	}()
 	if output, err := exec.Command("git", "-C", root, "cherry-pick", "--no-commit", commit).CombinedOutput(); err != nil {
@@ -506,17 +551,34 @@ func (s *Service) integrateParallelCandidate(ctx context.Context, invocation Loo
 		return child, fmt.Errorf("keep integration commit: %w", err)
 	}
 	if snapshot.check != nil {
-		evidence, passed := service.runLoopCheck(ctx, snapshot)
-		worker.Check = &ParallelCheck{Head: integrated, Evidence: evidence}
-		if evidence.uncontained != nil {
-			return child, fmt.Errorf("integration check on %s: %w: %w", integrated, errParallelProcessMayRemain, evidence.uncontained)
-		}
-		if !passed {
-			return child, fmt.Errorf("integration check failed on %s", integrated)
+		if err := service.checkParallelCandidate(ctx, snapshot, integrated, worker); err != nil {
+			return child, err
 		}
 	}
 	clone.head = integrated
 	return child, nil
+}
+
+// checkParallelCandidate runs the caller's check on an integrated candidate. A
+// check that failed by itself rejects it, whatever arrives afterwards.
+func (s *Service) checkParallelCandidate(ctx context.Context, snapshot LoopPreflightSnapshot, integrated string, worker *ParallelWorker) error {
+	evidence, err := s.runLoopCheck(ctx, snapshot)
+	failed := errors.Is(err, errLoopCheckFailed)
+	if evidence != nil {
+		worker.Check = &ParallelCheck{Head: integrated, Evidence: *evidence}
+	}
+	switch {
+	case evidence != nil && evidence.uncontained != nil:
+		err = fmt.Errorf("integration check on %s: %w: %w", integrated, errParallelProcessMayRemain, evidence.uncontained)
+	case failed:
+		err = fmt.Errorf("integration check failed on %s", integrated)
+	case err != nil:
+		return fmt.Errorf("integration check on %s: %w", integrated, err)
+	}
+	if failed {
+		return parallelRejection{err}
+	}
+	return err
 }
 
 // loopParallelResolveReplayConflict hands a semantic cherry-pick conflict to an
@@ -537,11 +599,18 @@ func (s *Service) loopParallelResolveReplayConflict(ctx context.Context, invocat
 		return child, childErr
 	}
 	currentHead, headErr := gitCommand(root, "rev-parse", "HEAD")
-	if headErr != nil || strings.TrimSpace(currentHead) != head {
-		return child, fmt.Errorf("conflict child changed bound integration head %s", head)
+	if headErr != nil {
+		return child, fmt.Errorf("read integration head after conflict child: %w", headErr)
 	}
-	if child.Outcome != "pass" || parallelUnmerged(root) {
-		return child, fmt.Errorf("replay candidate %s: %w: %s", commit, replayErr, strings.TrimSpace(string(replayOutput)))
+	if strings.TrimSpace(currentHead) != head {
+		return child, parallelRejection{fmt.Errorf("conflict child changed bound integration head %s", head)}
+	}
+	unresolved := fmt.Errorf("replay candidate %s: %w: %s", commit, replayErr, strings.TrimSpace(string(replayOutput)))
+	if child.Outcome != "pass" || parallelUnmergedPaths(root) != "" {
+		return child, parallelRejection{unresolved}
+	}
+	if parallelUnmerged(root) {
+		return child, unresolved
 	}
 	if _, err := prepareParallelCandidateCommit(root); err != nil {
 		return child, err
@@ -551,7 +620,8 @@ func (s *Service) loopParallelResolveReplayConflict(ctx context.Context, invocat
 
 var errLoopGitConfigChanged = errors.New("Git configuration changed")
 
-// runParallelIntegrationChild returns no child when its prompt cannot be rendered.
+// runParallelIntegrationChild returns no child when its prompt cannot be rendered
+// or an interrupt kept it from starting.
 func (s *Service) runParallelIntegrationChild(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot, root string, worker *ParallelWorker, binding parallelIntegrationBinding, stdout, stderr io.Writer) (*ParallelIntegrationChild, error) {
 	prompt, err := s.loopIntegrationPrompt(snapshot, binding)
 	if err != nil {
@@ -572,21 +642,30 @@ func (s *Service) runParallelIntegrationChild(ctx context.Context, invocation Lo
 		return child, err
 	}
 	execution, err := launchLoopChild(loopChildLaunch{Command: invocation.Child, Context: ctx, Timeout: invocation.Timeout, Prompt: []byte(prompt.Content), RepositoryRoot: root, Stdout: stdout, Stderr: stderr})
+	if errors.Is(err, errLoopInterrupted) {
+		return nil, err
+	}
 	if err = errors.Join(err, execution.SpawnError); err != nil {
 		return child, fmt.Errorf("launch integration child: %w", err)
 	}
 	child.Child = loopIterationChild(execution)
 	postConfigs, configErr := loopGitConfigSnapshot(service.paths.GitDir, service.paths.GitCommonDir)
 	configChanged := configErr != nil || !reflect.DeepEqual(configs, postConfigs)
+	if execution.interrupted() {
+		err = errLoopInterrupted
+	}
 	if reason := execution.uncontained(); reason != nil {
-		err := fmt.Errorf("%w: %w", errParallelProcessMayRemain, reason)
-		if configChanged {
-			err = errors.Join(err, errLoopGitConfigChanged)
+		remains := fmt.Errorf("%w: %w", errParallelProcessMayRemain, reason)
+		if err == nil {
+			remains = parallelRejection{remains}
 		}
-		return child, err
+		err = errors.Join(err, remains)
 	}
 	if configChanged {
-		return child, errLoopGitConfigChanged
+		err = errors.Join(err, errLoopGitConfigChanged)
+	}
+	if err != nil {
+		return child, err
 	}
 	if !parallelChildPassed(execution) {
 		return child, nil
@@ -792,131 +871,6 @@ func repairParallelStateConflict(root string) error {
 	return nil
 }
 
-func (s *Service) finishParallelDelivery(snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch) {
-	defer func() {
-		for _, worker := range batch.Workers {
-			if !slices.Contains(batch.Delivery.PublishedTasks, worker.Task.TaskID) {
-				batch.Delivery.PendingTasks = append(batch.Delivery.PendingTasks, worker.Task.TaskID)
-			}
-		}
-	}()
-	if !batch.Integration.AggregatePass || batch.Integration.Head == nil {
-		parallelOutcome(diagnostic, batch)
-		return
-	}
-	if !parallelAggregateAttested(batch.Integration) {
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("aggregate_unattested", "parallel publication requires a passing aggregate gate bound to the exact integration head"))
-		parallelOutcome(diagnostic, batch)
-		return
-	}
-	if git, matches := s.parallelSourceObservation(snapshot); !matches {
-		s.parallelObservedGitDiagnostic(snapshot, diagnostic, git)
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository changed before parallel publication"))
-		parallelOutcome(diagnostic, batch)
-		return
-	}
-	if batch.Integration.Workspace == nil {
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("publish_failed", "integration workspace is unavailable"))
-		parallelOutcome(diagnostic, batch)
-		return
-	}
-	if output, err := exec.Command("git", "-C", s.paths.WorktreeRoot, "fetch", "--no-tags", "--no-write-fetch-head", parallelFileURL(*batch.Integration.Workspace), *batch.Integration.Head).CombinedOutput(); err != nil {
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("publish_failed", fmt.Sprintf("fetch integration head: %v: %s", err, strings.TrimSpace(string(output)))))
-		parallelOutcome(diagnostic, batch)
-		return
-	}
-	if testHookParallelPublishAfterFetch != nil {
-		testHookParallelPublishAfterFetch()
-	}
-	if git, matches := s.parallelSourceObservation(snapshot); !matches {
-		s.parallelObservedGitDiagnostic(snapshot, diagnostic, git)
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository changed after fetch and before parallel publication"))
-		parallelOutcome(diagnostic, batch)
-		return
-	}
-	if testHookParallelPublishBeforeFastForward != nil {
-		if err := testHookParallelPublishBeforeFastForward(); err != nil {
-			s.parallelPublicationFailure(snapshot, diagnostic, err.Error())
-			parallelOutcome(diagnostic, batch)
-			return
-		}
-	}
-	if output, err := exec.Command("git", "-C", s.paths.WorktreeRoot, "merge", "--ff-only", *batch.Integration.Head).CombinedOutput(); err != nil {
-		s.parallelPublicationFailure(snapshot, diagnostic, fmt.Sprintf("fast-forward: %v: %s", err, strings.TrimSpace(string(output))))
-		parallelOutcome(diagnostic, batch)
-		return
-	}
-	if testHookParallelPublishAfterFastForward != nil {
-		if err := testHookParallelPublishAfterFastForward(); err != nil {
-			s.parallelPublicationFailure(snapshot, diagnostic, err.Error())
-			parallelOutcome(diagnostic, batch)
-			return
-		}
-	}
-	git, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
-	if gitErr != nil || git.Head != *batch.Integration.Head || git.Ref != snapshot.Git().Ref || !git.Clean {
-		s.parallelPublicationFailure(snapshot, diagnostic, "fast-forward postflight did not prove the exact clean target head")
-		parallelOutcome(diagnostic, batch)
-		return
-	}
-	head := *batch.Integration.Head
-	batch.Delivery.HeadAfter = &head
-	for _, worker := range batch.Workers {
-		if worker.Integrated {
-			batch.Delivery.PublishedTasks = append(batch.Delivery.PublishedTasks, worker.Task.TaskID)
-		}
-	}
-	diagnostic.Git = LoopGitDiagnostic{Ref: snapshot.Git().Ref, HeadBefore: snapshot.Git().Head, HeadAfter: head, Clean: true, Descendant: true, Commits: parallelIntegratedCommits(batch.Workers)}
-	parallelOutcome(diagnostic, batch)
-}
-
-func parallelAggregateAttested(integration ParallelIntegration) bool {
-	if !integration.AggregatePass || integration.Head == nil {
-		return false
-	}
-	if integration.Check == nil || integration.Check.Head != *integration.Head || !loopCheckPassed(integration.Check.Evidence) {
-		return false
-	}
-	for _, child := range integration.Children {
-		if child.Role == "aggregate_gate" && child.Outcome == "pass" && child.BoundHead == *integration.Head {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *Service) parallelSourceObservation(snapshot LoopPreflightSnapshot) (LoopGitSnapshot, bool) {
-	inputs, inputErr := loopInputBytes(s.paths)
-	git, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
-	configs, configErr := loopGitConfigSnapshot(s.paths.GitDir, s.paths.GitCommonDir)
-	matches := inputErr == nil && gitErr == nil && configErr == nil && reflect.DeepEqual(inputs, snapshot.Inputs()) &&
-		reflect.DeepEqual(git, snapshot.Git()) && reflect.DeepEqual(configs, snapshot.GitConfig())
-	return git, matches
-}
-
-func (s *Service) parallelPublicationFailure(snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, detail string) {
-	git, matches := s.parallelSourceObservation(snapshot)
-	s.parallelObservedGitDiagnostic(snapshot, diagnostic, git)
-	if !matches {
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("publish_interrupted", detail))
-		diagnostic.NextAction = "Do not retry. Inspect the source branch, index, and worktree; preserve source drift and recover manually before a new invocation."
-		return
-	}
-	diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("publish_failed", detail))
-}
-
-func (s *Service) parallelObservedGitDiagnostic(snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, git LoopGitSnapshot) {
-	if git.Head == "" {
-		return
-	}
-	ref := git.Ref
-	if git.Detached { // name the frozen ref, as sequential diagnostics do
-		ref = snapshot.Git().Ref
-	}
-	descendant, commits := loopDeliveryHistory(s.paths.WorktreeRoot, snapshot.Git().Head, git.Head)
-	diagnostic.Git = LoopGitDiagnostic{Ref: ref, HeadBefore: snapshot.Git().Head, HeadAfter: git.Head, Clean: git.Clean, Descendant: descendant, Commits: commits}
-}
-
 func parallelWorktreeDigest(root string) (string, error) {
 	files := []string{}
 	if err := filepath.WalkDir(root, func(file string, entry fs.DirEntry, walkErr error) error {
@@ -979,39 +933,6 @@ func parallelWorktreeDigest(root string) (string, error) {
 		hash.Write([]byte{0})
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
-}
-
-func parallelIntegratedCommits(workers []ParallelWorker) []string {
-	commits := make([]string, 0, len(workers))
-	for _, worker := range workers {
-		if worker.IntegratedCommit != nil {
-			commits = append(commits, *worker.IntegratedCommit)
-		}
-	}
-	return commits
-}
-
-func parallelOutcome(diagnostic *LoopDiagnostic, batch *ParallelBatch) {
-	nextAction := diagnostic.NextAction
-	if len(batch.Delivery.PublishedTasks) == len(batch.Workers) && len(batch.Workers) != 0 &&
-		batch.Delivery.HeadAfter != nil && batch.Integration.AggregatePass {
-		diagnostic.Outcome = "batch_pass"
-		if nextAction == "" {
-			diagnostic.NextAction = "All selected parallel tasks were integrated and published."
-		}
-		return
-	}
-	if len(batch.Delivery.PublishedTasks) != 0 {
-		diagnostic.Outcome = "batch_partial"
-		if nextAction == "" {
-			diagnostic.NextAction = "Inspect retained failed worker or integration workspaces before a new invocation."
-		}
-		return
-	}
-	diagnostic.Outcome = "batch_failed"
-	if nextAction == "" {
-		diagnostic.NextAction = "Inspect failed worker and integration diagnostics before a new invocation."
-	}
 }
 
 func (s *Service) cleanupParallelWorkspaces(owner parallelWorkspaceOwner, retention string, batch *ParallelBatch) []MachineViolation {

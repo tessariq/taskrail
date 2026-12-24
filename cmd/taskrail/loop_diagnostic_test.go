@@ -22,6 +22,7 @@ func TestMain(m *testing.M) {
 	case os.Getenv("LOOP_TEST_REJECT") == "":
 		os.Exit(m.Run())
 	case len(os.Args) == 1:
+		recordLoopTestStart("check")
 		if _, err := os.Stat(os.Getenv("LOOP_TEST_REJECT")); err == nil {
 			os.Exit(9)
 		}
@@ -40,9 +41,11 @@ func TestMain(m *testing.M) {
 func runLoopTestChild() error {
 	first, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	if !strings.HasPrefix(first, "Implement the selected task ") {
+		recordLoopTestStart("integration child")
 		return nil
 	}
 	id := strings.TrimSuffix(strings.Fields(first)[4], ".")
+	recordLoopTestStart(id)
 	if err := os.WriteFile(id+".txt", []byte(id), 0o644); err != nil {
 		return err
 	}
@@ -136,16 +139,7 @@ func TestLoopTerminalOutputExplainsRun(t *testing.T) {
 			}
 			args := []string{"loop", "--check", helper}
 			if test.parallel {
-				// Windows refuses an explicit --workspace-root, and its Git limits path
-				// length, which rules out t.TempDir.
-				workspaces, err := os.MkdirTemp("", "lt")
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = os.RemoveAll(workspaces) })
-				for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
-					t.Setenv(name, workspaces)
-				}
+				useLoopWorkspaces(t)
 				args = append(args, "--parallel", "2", "--max-iterations", "2")
 			}
 			resultFile := filepath.Join(t.TempDir(), "result.json")
@@ -249,6 +243,21 @@ func setupLoopRun(t *testing.T, ids ...string) {
 	}
 	runLoopGit(t, root, "add", ".")
 	runLoopGit(t, root, "commit", "-m", "allow loop tasks")
+}
+
+// useLoopWorkspaces gives parallel workspaces a private parent. Windows refuses an
+// explicit --workspace-root, and its Git limits path length, which rules out
+// t.TempDir.
+func useLoopWorkspaces(t *testing.T) {
+	t.Helper()
+	workspaces, err := os.MkdirTemp("", "lt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(workspaces) })
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, workspaces)
+	}
 }
 
 func loopErrorCode(err error) string {

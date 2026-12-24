@@ -263,6 +263,20 @@ func TestLoopLaunchChildDoesNotRelabelCallerDeadline(t *testing.T) {
 	}
 }
 
+// T-474: cleanup can delay the look at a passed deadline until after an interrupt.
+func TestLoopChildTimeoutOutlastsLaterInterrupt(t *testing.T) {
+	parent, interrupt := context.WithCancel(context.Background())
+	defer interrupt()
+	timeout := time.Nanosecond
+	ctx, stop := loopChildContext(loopChildLaunch{Context: parent, Timeout: &timeout})
+	defer stop()
+	<-ctx.Done()
+	interrupt()
+	if !loopChildTimedOut(ctx) {
+		t.Fatal("an interrupt after the deadline hid the timeout")
+	}
+}
+
 type failingLoopWriter struct{}
 
 func (failingLoopWriter) Write([]byte) (int, error) { return 0, fmt.Errorf("stream failed") }

@@ -78,7 +78,7 @@ func requireStagedParallelInputs(service *Service) error {
 		}
 	}
 	if len(unstaged) != 0 {
-		return fmt.Errorf("planning inputs are not staged: %s", strings.Join(unstaged, ", "))
+		return parallelRejection{fmt.Errorf("planning inputs are not staged: %s", strings.Join(unstaged, ", "))}
 	}
 	return nil
 }
@@ -128,7 +128,7 @@ func requireValidParallelRepository(service *Service) error {
 		return fmt.Errorf("validate integration repository: %w", err)
 	}
 	if !validation.Valid {
-		return fmt.Errorf("repository validation failed: %s", strings.Join(validation.Violations, "; "))
+		return parallelRejection{fmt.Errorf("repository validation failed: %s", strings.Join(validation.Violations, "; "))}
 	}
 	return nil
 }
@@ -156,9 +156,16 @@ func (s *Service) runParallelAggregateChild(ctx context.Context, invocation Loop
 	reject := func(code, message string) (bool, []MachineViolation) {
 		return false, []MachineViolation{parallelViolation(code, message)}
 	}
+	// stop is for errors that an interrupt can cause.
+	stop := func(when, prefix string, err error) (bool, []MachineViolation) {
+		if batch.interrupted(ctx, when, err) {
+			return false, nil
+		}
+		return reject("integration_failed", prefix+err.Error())
+	}
 	service, before, err := parallelAggregateBaseline(clone.root)
 	if err != nil {
-		return reject("integration_failed", "aggregate pre-check: "+err.Error())
+		return stop("before the aggregate child started", "aggregate pre-check: ", err)
 	}
 	head := before.Git.Head
 	binding := parallelIntegrationBinding{role: "aggregate_gate", boundHead: head, affectedChecks: []string{"aggregate_validation"}}
@@ -166,12 +173,19 @@ func (s *Service) runParallelAggregateChild(ctx context.Context, invocation Loop
 	if child != nil {
 		batch.Integration.Children = append(batch.Integration.Children, *child)
 	}
-	after, afterErr := service.loopCheckSnapshot()
+	after, afterErr := rereadInterrupted(ctx, service.loopCheckSnapshot)
+	aggregateStep := "while the aggregate child ran"
+	if child == nil {
+		aggregateStep = "before the aggregate child started"
+	}
+	if errors.Is(childErr, errLoopInterrupted) {
+		batch.interrupted(ctx, aggregateStep, childErr)
+	}
 	switch {
 	case errors.Is(childErr, errLoopGitConfigChanged), childErr == nil && !reflect.DeepEqual(before.GitConfig, after.GitConfig):
 		return reject("git_config_changed", "parallel aggregate child changed Git configuration")
 	case childErr != nil:
-		return reject("integration_failed", "aggregate child: "+childErr.Error())
+		return stop(aggregateStep, "aggregate child: ", childErr)
 	case afterErr != nil:
 		return reject("integration_failed", "snapshot after aggregate child: "+afterErr.Error())
 	case !reflect.DeepEqual(before.Inputs, after.Inputs) || !reflect.DeepEqual(before.Git, after.Git) || before.Worktree != after.Worktree:
@@ -186,17 +200,23 @@ func (s *Service) runParallelAggregateChild(ctx context.Context, invocation Loop
 	// The check judges a clone the aggregate child never touched, and publication
 	// reads one the check never touched.
 	if err := clone.rebuild(); err != nil {
-		return reject("integration_failed", "before the final check: "+err.Error())
+		return stop("before the final check started", "before the final check: ", err)
 	}
-	evidence, passed := service.runLoopCheck(ctx, snapshot)
-	batch.Integration.Check = &ParallelCheck{Head: head, Evidence: evidence}
-	if !passed {
+	evidence, err := service.runLoopCheck(ctx, snapshot)
+	if evidence == nil {
+		return stop("before the final check started", "final check: ", err)
+	}
+	batch.Integration.Check = &ParallelCheck{Head: head, Evidence: *evidence}
+	if errors.Is(err, errLoopCheckFailed) {
 		return reject("integration_failed", "final check failed on "+head)
 	}
-	if err := clone.rebuild(); err != nil {
-		return reject("integration_failed", "after the final check: "+err.Error())
+	if err != nil {
+		return stop("while the final check ran", "final check: ", err)
 	}
-	checked, err := service.loopCheckSnapshot()
+	if err := clone.rebuild(); err != nil {
+		return stop("after the final check", "after the final check: ", err)
+	}
+	checked, err := rereadInterrupted(ctx, service.loopCheckSnapshot)
 	if err != nil {
 		return reject("integration_failed", "snapshot after final check: "+err.Error())
 	}

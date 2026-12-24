@@ -40,6 +40,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   the check exits without reading its standard input.
 - `loop` now prints why it stopped, what it left behind, and what to do next, even
   when the result file cannot be written. Before, it printed only the outcome.
+- An interrupted `loop` now starts nothing new and says that it was interrupted.
+  Before, it could still launch the next child or check, publish a batch, and
+  report finished tasks, the check, or the aggregate child as failed.
 - `loop` now refuses an empty `--result-file` value, for example from an unset
   shell variable. Before, it ran without writing a result file.
 - Parallel loops now ignore exported variables that point Git at a repository,

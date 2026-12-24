@@ -3,6 +3,7 @@
 package taskrail
 
 import (
+	"context"
 	"maps"
 	"os"
 	"os/exec"
@@ -60,7 +61,7 @@ func TestParallelIntegrationIgnoresLeftoverGitState(t *testing.T) {
 			writeFile(t, config, "[user]\n\tname = Test\n\temail = test@example.com\n")
 			t.Setenv("GIT_CONFIG_GLOBAL", config)
 			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-			batch, violations := integrateParallelFixtures(t, invocation, fixtures)
+			batch, violations := integrateParallelFixtures(t, context.Background(), invocation, fixtures)
 			t.Cleanup(func() { _ = exec.Command("chmod", "-R", "u+w", filepath.Dir(*batch.Integration.Workspace)).Run() })
 
 			accepted := []string{"T-001-ready", "T-002-ready", "T-003-ready", "T-004-ready"}
@@ -129,7 +130,7 @@ func TestParallelIntegrationRejectsCommitChangedByCallerHook(t *testing.T) {
 			config := filepath.Join(t.TempDir(), "gitconfig")
 			writeFile(t, config, "[core]\n\thooksPath = "+hooks+"\n[user]\n\tname = Test\n\temail = test@example.com\n")
 			t.Setenv("GIT_CONFIG_GLOBAL", config)
-			batch, violations := integrateParallelFixtures(t, LoopInvocation{MaxIterations: 1, Child: []string{"/bin/sh", "-c", "cat >/dev/null"}},
+			batch, violations := integrateParallelFixtures(t, context.Background(), LoopInvocation{MaxIterations: 1, Child: []string{"/bin/sh", "-c", "cat >/dev/null"}},
 				[]parallelFixture{{"T-001-ready", map[string]string{"first.txt": "T-001\n"}}})
 			worker := batch.Workers[0]
 			if len(violations) != 0 || worker.Outcome != "integration_failed" || len(worker.Violations) != 1 ||
