@@ -68,6 +68,9 @@ dependencies:
     - T-459-rekey-active-next-action-on-rename
     - T-460-refuse-remaining-direct-writers-under-a-delegated
     - T-461-stop-parallel-batches-after-surviving-children
+    - T-462-isolate-parallel-candidates-from-leftover-git
+    - T-463-check-result-file-containment-when-discovery-fails
+    - T-467-stop-counting-unreaped-zombies-as-loop-survivors
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
