@@ -1,11 +1,16 @@
 ---
 id: T-427-validate-each-replayed-parallel-candidate
 title: Validate each replayed parallel candidate before committing
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#parallel-isolated-clone-batches
 dependencies: []
-updated_at: "2026-10-31T11:39:09Z"
+updated_at: "2026-12-24T00:30:11Z"
+completion_id: "c6c898dc6543cbc95ffef3cac6e2a273"
+last_verification_id: "3bc7da55a3e779686245c6c369f3e808"
+last_verification_result: pass
+last_verified_at: "2026-12-24T00:30:11Z"
+last_verified_completion_id: "c6c898dc6543cbc95ffef3cac6e2a273"
 ---
 
 # T-427-validate-each-replayed-parallel-candidate Validate each replayed parallel candidate before committing
@@ -37,3 +42,6 @@ aggregate child happens to run the build. Found in the 2026-10-31 critical revie
 - Unit tests for the coded violations on clone and aggregate pre-check failures.
 
 ## Implementation Notes
+
+- 2026-12-24T00:30:10Z: Each replayed candidate is validated in the worktree and as the exact tree to commit; clone, aggregate, and rollback failures carry a coded violation. Remaining Git-directory isolation is T-462.
+- 2026-12-24T00:30:11Z: verification pass id 3bc7da55a3e779686245c6c369f3e808 previous none completion c6c898dc6543cbc95ffef3cac6e2a273

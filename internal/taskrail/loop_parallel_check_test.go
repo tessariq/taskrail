@@ -174,7 +174,7 @@ func TestParallelChecksGateIntegrationAndPublication(t *testing.T) {
 					t.Fatalf("failure workspace removed: %v", err)
 				}
 				if mode == "final-fail" {
-					if batch.Integration.Check == nil || batch.Integration.Check.Evidence.ExitCode == nil || *batch.Integration.Check.Evidence.ExitCode != 7 || len(strings.Fields(readBytes(t, record))) != 4 {
+					if batch.Integration.Check == nil || batch.Integration.Check.Evidence.ExitCode == nil || *batch.Integration.Check.Evidence.ExitCode != 7 || len(strings.Fields(readBytes(t, record))) != 4 || !hasLoopIntegrityCode(report.MutationViolations, "integration_failed") {
 						t.Fatalf("final gate: %s", data)
 					}
 				} else if batch.Workers[0].Check == nil || len(batch.Workers[0].Check.Evidence.MutationViolations) == 0 {

@@ -44,8 +44,6 @@ type ParallelCheck struct {
 	Evidence LoopCheckEvidence `json:"evidence"`
 }
 
-var errParallelCheckRollback = errors.New("integration check rollback could not be verified")
-
 type ParallelIntegration struct {
 	BaseHead      string                     `json:"base_head"`
 	Head          *string                    `json:"head"`
@@ -312,6 +310,7 @@ func loopParallelWorkspaceOwner(parent string) (parallelWorkspaceOwner, error) {
 // loopParallelFinishReview records source drift caused during review delivery
 // and downgrades the outcome when any mutation violation was observed.
 func (s *Service) loopParallelFinishReview(snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch) {
+	reported := len(diagnostic.MutationViolations)
 	if inputs, inputErr := loopInputBytes(s.paths); inputErr != nil || !reflect.DeepEqual(inputs, snapshot.Inputs()) {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository inputs changed during review delivery"))
 	} else if git, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir); gitErr != nil || !reflect.DeepEqual(git, snapshot.Git()) {
@@ -329,6 +328,11 @@ func (s *Service) loopParallelFinishReview(snapshot LoopPreflightSnapshot, diagn
 			diagnostic.Outcome = "batch_failed"
 		} else {
 			diagnostic.Outcome = "batch_partial"
+		}
+		// Without a passing aggregate nothing was sent for publication, so there
+		// is no remote state to reconcile unless the source itself drifted.
+		if !batch.Integration.AggregatePass && len(diagnostic.MutationViolations) == reported {
+			return
 		}
 		diagnostic.NextAction = "Preserve receipts and inspect/reconcile adapter outcomes and source drift before another invocation; do not retry uncertain operations."
 	}
@@ -419,7 +423,7 @@ func (s *Service) integrateParallelWorkers(ctx context.Context, invocation LoopI
 	}
 	if err := parallelClone(s.paths.WorktreeRoot, root, plan.BaseRef, plan.BaseHead, depth); err != nil {
 		batch.Integration.AggregatePass = false
-		return violations
+		return append(violations, parallelViolation("integration_failed", "create integration clone: "+err.Error()))
 	}
 	for i := range batch.Workers {
 		worker := &batch.Workers[i]
@@ -489,15 +493,9 @@ func (s *Service) integrateParallelCandidate(ctx context.Context, invocation Loo
 			}
 		}
 	}
-	service, err := NewService(root)
+	service, err := prepareParallelCandidateCommit(root)
 	if err != nil {
-		return child, fmt.Errorf("open integration repository: %w", err)
-	}
-	if _, err := service.Repair(RepairInput{Apply: true}); err != nil {
-		return child, fmt.Errorf("reproject integration state: %w", err)
-	}
-	if output, err := exec.Command("git", "--literal-pathspecs", "-C", root, "add", "--", service.paths.StateFile).CombinedOutput(); err != nil {
-		return child, fmt.Errorf("stage reprojected integration state: %w: %s", err, strings.TrimSpace(string(output)))
+		return child, err
 	}
 	commitEnvironment, err := parallelCandidateCommitEnvironment(root)
 	if err != nil {
@@ -523,24 +521,6 @@ func (s *Service) integrateParallelCandidate(ctx context.Context, invocation Loo
 		}
 	}
 	return child, nil
-}
-
-// loopParallelRollbackIntegration resets a failed integration to its bound
-// head. A checked candidate must leave a provably clean head, otherwise the
-// failure is escalated so the batch stops integrating.
-func loopParallelRollbackIntegration(root, head string, worker *ParallelWorker, child *ParallelIntegrationChild, resultErr error) error {
-	parallelResetIntegration(root, head)
-	if worker.Check != nil {
-		observed, err := gitCommand(root, "rev-parse", "HEAD")
-		status, statusErr := gitCommand(root, "status", "--porcelain=v1", "--untracked-files=all")
-		if err != nil || statusErr != nil || strings.TrimSpace(observed) != head || strings.TrimSpace(status) != "" {
-			resultErr = fmt.Errorf("%w: %v", errParallelCheckRollback, resultErr)
-		}
-	}
-	if child != nil {
-		child.Outcome = "fail"
-	}
-	return resultErr
 }
 
 // loopParallelResolveReplayConflict hands a semantic cherry-pick conflict to an
@@ -633,74 +613,6 @@ func (s *Service) runParallelIntegrationChild(ctx context.Context, invocation Lo
 	}
 	child.Outcome = "pass"
 	return child, nil
-}
-
-func (s *Service) runParallelAggregateChild(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot, root string, batch *ParallelBatch, stdout, stderr io.Writer) (bool, []MachineViolation) {
-	if testHookBeforeParallelAggregate != nil {
-		testHookBeforeParallelAggregate()
-	}
-	head, headErr := gitCommand(root, "rev-parse", "HEAD")
-	if headErr != nil {
-		return false, nil
-	}
-	binding := parallelIntegrationBinding{role: "aggregate_gate", boundHead: strings.TrimSpace(head), affectedChecks: []string{"aggregate_validation"}}
-	validation, err := NewService(root)
-	if err != nil {
-		return false, nil
-	}
-	attested, err := validation.loopCheckSnapshot()
-	if err != nil {
-		return false, nil
-	}
-	inputs, err := loopInputBytes(validation.paths)
-	if err != nil {
-		return false, nil
-	}
-	before, err := loopGitSnapshot(root, validation.paths.GitDir)
-	if err != nil {
-		return false, nil
-	}
-	configs, err := loopGitConfigSnapshot(validation.paths.GitDir, validation.paths.GitCommonDir)
-	if err != nil {
-		return false, nil
-	}
-	worktree, err := parallelWorktreeDigest(root)
-	if err != nil {
-		return false, nil
-	}
-	result, err := validation.Validate()
-	if err != nil || !result.Valid {
-		return false, nil
-	}
-	child, childErr := s.runParallelIntegrationChild(ctx, invocation, snapshot, root, nil, binding, stdout, stderr)
-	batch.Integration.Children = append(batch.Integration.Children, child)
-	if childErr != nil {
-		if errors.Is(childErr, errLoopGitConfigChanged) {
-			return false, []MachineViolation{parallelViolation("git_config_changed", "parallel aggregate child changed Git configuration")}
-		}
-		return false, nil
-	}
-	afterInputs, inputErr := loopInputBytes(validation.paths)
-	after, err := loopGitSnapshot(root, validation.paths.GitDir)
-	postConfigs, configErr := loopGitConfigSnapshot(validation.paths.GitDir, validation.paths.GitCommonDir)
-	afterWorktree, worktreeErr := parallelWorktreeDigest(root)
-	if configErr != nil || !reflect.DeepEqual(configs, postConfigs) {
-		return false, []MachineViolation{parallelViolation("git_config_changed", "parallel aggregate child changed Git configuration")}
-	}
-	if inputErr != nil || err != nil || worktreeErr != nil || !reflect.DeepEqual(inputs, afterInputs) || !reflect.DeepEqual(before, after) || worktree != afterWorktree || child.Outcome != "pass" {
-		return false, nil
-	}
-	value := child.BoundHead
-	batch.Integration.Head = &value
-	if snapshot.check != nil {
-		evidence, passed := validation.runLoopCheck(ctx, snapshot)
-		batch.Integration.Check = &ParallelCheck{Head: value, Evidence: evidence}
-		if passed {
-			batch.Integration.checked = &attested
-		}
-		return passed, nil
-	}
-	return true, nil
 }
 
 func (s *Service) loopIntegrationPrompt(snapshot LoopPreflightSnapshot, binding parallelIntegrationBinding) (LoopPromptExecution, error) {
@@ -874,11 +786,6 @@ func prepareParallelSemanticConflict(root string) error {
 		}
 	}
 	return nil
-}
-
-func parallelResetIntegration(root, head string) {
-	_ = exec.Command("git", "-C", root, "cherry-pick", "--abort").Run()
-	_ = exec.Command("git", "-C", root, "reset", "--hard", head).Run()
 }
 
 // repairParallelStateConflict accepts only the generated aggregate projection;

@@ -80,7 +80,8 @@ and verify multiple tasks in one invocation, with or without a check.
 Effective parallel widths above one require `--check`: each replayed integration
 commit must pass, and the aggregate child is followed by a final check on the
 same head before local publication. Failed candidate checks roll back without
-blocking later independent work; mutation stops publication fail-closed.
+blocking later independent work; mutation or an unverified rollback stops
+publication fail-closed.
 Parallel `--delivery review` refuses `unsupported` before any adapter call by
 default. Explicit `--review-protocol checked-combined-v1` with `--timeout` opts
 into a cooperating schema-2 adapter: one combined change preserves per-task
@@ -93,9 +94,11 @@ accepted so far, rather than the last worker's isolated counts.
 If publication refuses after integration passes, the default `failure` retention
 keeps the integration workspace and reports unpublished tasks as pending.
 `--keep-workspaces never` removes it and warns that unpublished work may be lost.
-Conflict-resolution children must leave HEAD unchanged and resolve every unmerged
-path. Otherwise that candidate is rejected and rolled back to the prior
-integration head; earlier and later independent successes can still publish.
+Every replayed candidate must pass repository validation before its integration
+commit. Conflict-resolution children must also leave HEAD unchanged, resolve
+every unmerged path, and stage their planning, spec, and config changes.
+Otherwise that candidate is rejected and rolled back to the prior integration
+head; earlier and later independent successes can still publish.
 
 An abruptly killed coordinator's staged binary no longer blocks later runs with
 the same executable. See [guarded loop recovery](docs/loop.md#recovering-an-abruptly-killed-coordinator)

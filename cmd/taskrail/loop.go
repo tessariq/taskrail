@@ -22,9 +22,11 @@ const loopLongHelp = "Select tracked work deterministically and execute it: the 
 	"once with no arguments or shell, using --timeout and the caller " +
 	"environment. Failure stops without resetting the delivered commit.\n\n" +
 	"Effective parallel widths above one require --check. Each replayed " +
-	"integration commit is checked, and a final check follows the aggregate " +
+	"candidate must pass repository validation before its integration commit " +
+	"and the check after it, and a final check follows the aggregate " +
 	"child on the same head before local publication. Failed candidates " +
-	"roll back; mutating checks stop the batch fail-closed. Effective width " +
+	"roll back; mutating checks and unverified rollbacks stop the batch " +
+	"fail-closed. Effective width " +
 	"is min(--parallel, --max-iterations), not eligible-frontier size. " +
 	"Parallel --delivery review is unsupported unless explicitly enabled " +
 	"with --review-protocol checked-combined-v1. That protocol requires a " +

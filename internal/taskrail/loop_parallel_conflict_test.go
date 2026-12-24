@@ -14,7 +14,7 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 	previous := loopExecutablePath
 	loopExecutablePath = func() (string, error) { return binary, nil }
 	t.Cleanup(func() { loopExecutablePath = previous })
-	for _, mode := range []string{"commit", "move-head", "unmerged", "missing-fetch-head", "resolve"} {
+	for _, mode := range []string{"commit", "move-head", "unmerged", "missing-fetch-head", "invalid", "unstaged", "resolve"} {
 		t.Run(mode, func(t *testing.T) {
 			clearLoopChildEnvironment(t)
 			t.Setenv("GO_WANT_LOOP_CHILD", "1")
@@ -26,6 +26,9 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 			// Preserve exact fixture bytes regardless of the host's checkout conversion.
 			writeFile(t, filepath.Join(repo, ".gitattributes"), "shared.txt text eol=lf\nindependent.txt text eol=lf\n")
 			writeFile(t, filepath.Join(repo, "shared.txt"), "base\n")
+			// Mode "invalid" leaves an ignored file that also invalidates T-003
+			// unless rollback removes it.
+			writeFile(t, filepath.Join(repo, ".gitignore"), "*.tsv\n")
 			runGit(t, repo, "add", ".")
 			runGit(t, repo, "commit", "-m", "prepare conflict batch")
 			helper, err := os.Executable()
@@ -68,6 +71,11 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 			}
 			if mode == "missing-fetch-head" && !strings.Contains(string(encoded), "read candidate commit metadata") {
 				t.Fatalf("expected downstream metadata failure: %s", encoded)
+			}
+			if reason := map[string]string{"invalid": "AUTONOMY.tsv", "unstaged": "not staged: planning/tasks/T-003-ready.md, specs/unstaged.md"}[mode]; reason != "" {
+				if rejected := batch.Workers[1].Violations; len(rejected) != 1 || rejected[0].Code != "integration_failed" || !strings.Contains(rejected[0].Message, reason) {
+					t.Fatalf("rejected candidate lacks %q: %s", reason, encoded)
+				}
 			}
 			for _, root := range []string{repo, *batch.Integration.Workspace} {
 				data, err := os.ReadFile(filepath.Join(root, "shared.txt"))

@@ -222,6 +222,9 @@ func TestCheckedCombinedReviewPublication(t *testing.T) {
 				if batch.Integration.Check == nil || batch.Integration.Check.Evidence.ExitCode == nil || *batch.Integration.Check.Evidence.ExitCode != 7 {
 					t.Fatalf("final-check receipt: %s", data)
 				}
+				if strings.Contains(report.NextAction, "adapter") {
+					t.Fatalf("no adapter operation ran, but next action = %q", report.NextAction)
+				}
 			}
 			for i, receipt := range batch.Delivery.Operations {
 				want := []string{"publish_branch", "open_change", "inspect_change", "inspect_change", "merge_change"}[i]

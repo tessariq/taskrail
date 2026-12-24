@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-23T21:34:51Z"
+updated_at: "2026-12-24T00:30:11Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-431-bound-loop-child-timeout-when-descendant-holds-output at 2026-12-23T21:27:32Z id 604a295e89670ea4ce192ea7ae1e37a1
-last_verification_id: 604a295e89670ea4ce192ea7ae1e37a1
-last_verified_completion_id: fa9ba2d5b5c83f535e8d94ee319349bb
+last_verification_result: pass for T-427-validate-each-replayed-parallel-candidate at 2026-12-24T00:30:11Z id 3bc7da55a3e779686245c6c369f3e808
+last_verification_id: 3bc7da55a3e779686245c6c369f3e808
+last_verified_completion_id: c6c898dc6543cbc95ffef3cac6e2a273
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-431-bound-loop-child-timeout-when-descendant-holds-output at 2026-12-23T21:27:32Z id 604a295e89670ea4ce192ea7ae1e37a1
+- pass for T-427-validate-each-replayed-parallel-candidate at 2026-12-24T00:30:11Z id 3bc7da55a3e779686245c6c369f3e808
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 74
 - in_progress: 0
-- completed: 386
+- completed: 387
 - blocked: 0
 - cancelled: 0

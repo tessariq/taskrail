@@ -36,6 +36,19 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- Parallel loops now run repository validation on the exact tree of every replayed
+  candidate before its integration commit, including one resolved by a conflict
+  child. An invalid candidate, or one that leaves planning files, specs, or
+  config unstaged, becomes `integration_failed` with the reason. Before, such a
+  candidate could be committed.
+- Parallel rollback now rebuilds the integration clone's worktree, so ignored and
+  other untracked files of a rejected candidate no longer reach the next one, and
+  it never follows a redirected worktree or replaced clone path. Later candidates
+  are still considered, unless the rollback cannot be verified or a conflict
+  child changed Git configuration; then the batch stops without publication.
+- A parallel batch that fails because of its integration clone, an aggregate
+  pre-check, the aggregate child, or the final check now reports a coded
+  violation. Before, it could end as `batch_failed` with no reason.
 - `validate`, `task loop list`, and `loop --dry-run` now accept a task
   completed after an earlier verification. The earlier result stays in
   repository history without verifying the new completion.

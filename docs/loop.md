@@ -59,14 +59,24 @@ checks refuse before a child launches. Dry-run resolves and hashes without
 running the check. Effective parallel widths above one require `--check`, even
 when only one task is eligible. Each replayed integration commit is checked;
 failure rejects and rolls back that candidate while later independent candidates
-can proceed. A mutating check stops the batch without publication rather than
+can proceed. Before each integration commit, Taskrail also runs repository
+validation on the exact tree it is about to commit, including one resolved by a
+conflict child. No planning file, spec, or Taskrail config change may be left
+unstaged, and ignored files there count too; untracked files under
+`planning/artifacts/` may stay unstaged but must still pass validation. A
+candidate that fails either rule is `integration_failed`. Before considering
+another candidate, Taskrail rebuilds the worktree of the integration clone at
+the prior head, so no file of the rejected one remains. If it cannot verify that
+rollback, or a conflict child changed Git configuration, the batch stops without
+publication. A mutating check stops the batch without publication rather than
 trusting reset to restore arbitrary files, refs, or configuration. The batch
-also stops without publication when a conflict child or candidate check still has
-open output pipes about 10 seconds after its deadline or an interrupt, because a
-process that escaped it may still be writing to the integration clone. After the
-aggregate child passes, the final check must pass on the same unchanged head
-before local fast-forward publication. Candidate and final diagnostics retain
-the checked head and process evidence, including after rollback.
+also stops without publication when a conflict child or candidate check still
+has open output pipes about 10 seconds after its deadline or an interrupt,
+because a process that escaped it may still be writing to the integration clone.
+After the aggregate child passes, the final check must pass on the same
+unchanged head before local fast-forward publication. Candidate and final
+diagnostics retain the checked head and process evidence, including after
+rollback.
 
 Effective width is `min(--parallel, --max-iterations)`, not frontier size.
 Parallel `--delivery review` still refuses `unsupported` before workspaces,
@@ -106,6 +116,19 @@ With a width above one, execution runs that frozen frontier in private
 separate integration clone, and fast-forwards the source branch only after
 aggregate validation. `--clone-depth full` opts out of the shallow boundary;
 `--keep-workspaces` retains failed workspaces by default.
+
+**Repository validation covers Taskrail's planning files and specs, not your
+product.** Two candidates can replay cleanly and still conflict in meaning, for
+example when one renames a function and the other adds a caller of the old name.
+Finding that depends on the `--check` you supply and on what your child command
+runs as the aggregate child. If neither builds or tests the product, Taskrail
+publishes the conflict.
+
+When integration fails, the diagnostic says why with a coded violation. The
+rejected task lists its own under `parallel.workers[].violations`. A failed
+integration clone, aggregate pre-check, aggregate child, or final check adds
+`integration_failed` to `mutation_violations`, or `git_config_changed` when the
+aggregate child changed Git configuration.
 
 Aggregate validation is read-only and binds the exact integration commit eligible
 for publication. The source is rechecked after fetch before its guarded

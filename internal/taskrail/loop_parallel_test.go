@@ -262,42 +262,31 @@ func TestParallelAggregateRejectsGitConfigurationMutation(t *testing.T) {
 	}
 }
 
-func TestParallelAggregateRejectsWorktreeMutation(t *testing.T) {
+func TestParallelAggregateCodesChildRejections(t *testing.T) {
 	clearLoopChildEnvironment(t)
 	t.Setenv("GO_WANT_LOOP_CHILD", "1")
-	repo, svc := loopFixture(t)
-	helper, err := os.Executable()
-	if err != nil {
-		t.Fatalf("resolve test helper: %v", err)
+	helper := func(mode string) []string {
+		return []string{os.Args[0], "-test.run=^TestLoopLaunchChildHelper$", "--", mode, filepath.Join(t.TempDir(), "record")}
 	}
-	snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
-	if err != nil {
-		t.Fatalf("preflight: %v", err)
-	}
-	accepted, _ := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "mutate-worktree", filepath.Join(t.TempDir(), "record")}}, snapshot, repo, &ParallelBatch{}, nil, nil)
-	if accepted {
-		t.Fatal("parallel aggregate accepted worktree mutation")
-	}
-}
-
-func TestParallelAggregateRejectsIgnoredWorktreeMutation(t *testing.T) {
-	clearLoopChildEnvironment(t)
-	t.Setenv("GO_WANT_LOOP_CHILD", "1")
-	repo, svc := loopFixture(t)
-	writeFile(t, filepath.Join(repo, ".gitignore"), "aggregate-ignored.txt\n")
-	runGit(t, repo, "add", ".gitignore")
-	runGit(t, repo, "commit", "-m", "ignore aggregate evidence")
-	helper, err := os.Executable()
-	if err != nil {
-		t.Fatalf("resolve test helper: %v", err)
-	}
-	snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
-	if err != nil {
-		t.Fatalf("preflight: %v", err)
-	}
-	accepted, _ := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "mutate-ignored-worktree", filepath.Join(t.TempDir(), "record")}}, snapshot, repo, &ParallelBatch{}, nil, nil)
-	if accepted {
-		t.Fatal("parallel aggregate accepted ignored worktree mutation")
+	for name, child := range map[string][]string{
+		"worktree mutation":         helper("mutate-worktree"),
+		"ignored worktree mutation": helper("mutate-ignored-worktree"),
+		"failed child":              {"git", "not-a-command"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, svc := loopFixture(t)
+			writeFile(t, filepath.Join(repo, ".gitignore"), "aggregate-ignored.txt\n")
+			runGit(t, repo, "add", ".gitignore")
+			runGit(t, repo, "commit", "-m", "ignore aggregate evidence")
+			snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
+			if err != nil {
+				t.Fatalf("preflight: %v", err)
+			}
+			accepted, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: child}, snapshot, repo, &ParallelBatch{}, nil, nil)
+			if accepted || !hasLoopIntegrityCode(violations, "integration_failed") {
+				t.Fatalf("parallel aggregate = accepted:%t violations:%+v, want coded rejection", accepted, violations)
+			}
+		})
 	}
 }
 
@@ -734,6 +723,25 @@ func buildTaskrailExecutable(t *testing.T) string {
 	return binary
 }
 
+// writeParallelConflictLeftovers leaves files beside a staged resolution.
+func writeParallelConflictLeftovers(conflictMode string) error {
+	switch conflictMode {
+	case "invalid":
+		return os.WriteFile(filepath.Join("planning", "AUTONOMY.tsv"), []byte("legacy\n"), 0o600)
+	case "resolve":
+		artifacts := filepath.Join("planning", "artifacts")
+		return errors.Join(os.MkdirAll(artifacts, 0o700), os.WriteFile(filepath.Join(artifacts, "local.tsv"), []byte("local\n"), 0o600))
+	case "unstaged":
+		// The flag hides this edit from Git status and from a plain reset.
+		hidden := filepath.Join("planning", "tasks", "T-003-ready.md")
+		data, err := os.ReadFile(hidden)
+		return errors.Join(err, os.WriteFile(hidden, append(data, "\nNot staged.\n"...), 0o600),
+			exec.Command("git", "update-index", "--skip-worktree", hidden).Run(),
+			os.WriteFile(filepath.Join("specs", "unstaged.md"), []byte("not staged\n"), 0o600))
+	}
+	return nil
+}
+
 func runParallelLoopChild(conflictMode string) int {
 	prompt, err := io.ReadAll(os.Stdin)
 	if err != nil {
@@ -765,6 +773,10 @@ func runParallelLoopChild(conflictMode string) int {
 				_, _ = fmt.Fprintf(os.Stderr, "%v: %v\n%s", args, err, output)
 				return 95
 			}
+		}
+		if err := writeParallelConflictLeftovers(conflictMode); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			return 95
 		}
 		if conflictMode == "missing-fetch-head" {
 			if err := os.Remove(filepath.Join(".git", "FETCH_HEAD")); err != nil {
