@@ -56,6 +56,16 @@ All notable user-visible changes to Taskrail will be documented in this file.
   it never follows a redirected worktree or replaced clone path. Later candidates
   are still considered, unless the rollback cannot be verified or a conflict
   child changed Git configuration; then the batch stops without publication.
+- Parallel loops now recreate the integration clone, including its `.git`
+  directory, for every candidate, the aggregate child, the final check, and
+  publication. Before, state left there by a conflict child or check could change
+  later commits: a replace ref could drop an accepted candidate's change,
+  `.git/info/attributes` could merge a conflict silently, a hook could add files
+  after validation, and a changed `FETCH_HEAD` gave a commit the wrong author and
+  message. An integration commit whose tree or metadata differs from what was
+  validated is now `integration_failed`, including when your own global Git hook
+  changes it. Only what a conflict child staged is kept, and the batch stops
+  without publication if the clone cannot be recreated.
 - A parallel batch that fails because of its integration clone, an aggregate
   pre-check, the aggregate child, or the final check now reports a coded
   violation. Before, it could end as `batch_failed` with no reason.

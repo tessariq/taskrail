@@ -45,6 +45,15 @@ func TestLoopParallelRetainsUnpublishedIntegration(t *testing.T) {
 					t.Fatalf("resolve integration path: %v", err)
 				}
 				writeFile(t, filepath.Join(repo, "source-drift.txt"), "caller-owned drift\n")
+				if retention == "failure" {
+					// Cleanup refuses a clone that is no longer a directory. That must
+					// not make an unpublished batch look partly published.
+					base := filepath.Join(filepath.Dir(integrationPath), "base")
+					if err := os.RemoveAll(base); err != nil {
+						t.Fatal(err)
+					}
+					writeFile(t, base, "replaced\n")
+				}
 			}
 			t.Cleanup(func() { testHookParallelPublishAfterFetch = nil })
 			child := []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "parallel-worker", filepath.Join(t.TempDir(), "unused")}
@@ -57,6 +66,10 @@ func TestLoopParallelRetainsUnpublishedIntegration(t *testing.T) {
 			if report.Outcome != "batch_failed" || batch == nil || !batch.Integration.AggregatePass || integrationPath == "" ||
 				!hasLoopIntegrityCode(report.MutationViolations, "source_drift") || len(batch.Delivery.PublishedTasks) != 0 {
 				t.Fatalf("publication refusal = %+v", report)
+			}
+			if cleanupFailed := hasLoopIntegrityCode(report.MutationViolations, "cleanup_failed"); cleanupFailed != (retention == "failure") ||
+				cleanupFailed != strings.Contains(report.NextAction, "cleanup") {
+				t.Errorf("cleanup failure = %t, next action = %q", cleanupFailed, report.NextAction)
 			}
 			if got := strings.Join(batch.Delivery.PendingTasks, ","); got != "T-001-ready,T-002-ready" {
 				t.Errorf("pending tasks = %q", got)

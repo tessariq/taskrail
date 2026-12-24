@@ -14,7 +14,7 @@ import (
 
 // prepareParallelCandidateCommit reprojects state over the replayed candidate,
 // then requires both the worktree and the tree about to be committed to be valid
-// repositories: later pre-checks read the first, and operators receive the
+// repositories: state is projected from the first, and operators receive the
 // second. Repair cannot decide that: it reports remaining violations without
 // failing, and its applied path skips the verification-evidence rules.
 func prepareParallelCandidateCommit(root string) (*Service, error) {
@@ -149,20 +149,20 @@ func parallelAggregateBaseline(root string) (*Service, loopCheckSnapshot, error)
 
 // runParallelAggregateChild gates the final integration head. A rejection
 // discards every accepted candidate, so it always says why (T-427).
-func (s *Service) runParallelAggregateChild(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot, root string, batch *ParallelBatch, stdout, stderr io.Writer) (bool, []MachineViolation) {
+func (s *Service) runParallelAggregateChild(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot, clone *parallelIntegrationClone, batch *ParallelBatch, stdout, stderr io.Writer) (bool, []MachineViolation) {
 	if testHookBeforeParallelAggregate != nil {
 		testHookBeforeParallelAggregate()
 	}
 	reject := func(code, message string) (bool, []MachineViolation) {
 		return false, []MachineViolation{parallelViolation(code, message)}
 	}
-	service, before, err := parallelAggregateBaseline(root)
+	service, before, err := parallelAggregateBaseline(clone.root)
 	if err != nil {
 		return reject("integration_failed", "aggregate pre-check: "+err.Error())
 	}
 	head := before.Git.Head
 	binding := parallelIntegrationBinding{role: "aggregate_gate", boundHead: head, affectedChecks: []string{"aggregate_validation"}}
-	child, childErr := s.runParallelIntegrationChild(ctx, invocation, snapshot, root, nil, binding, stdout, stderr)
+	child, childErr := s.runParallelIntegrationChild(ctx, invocation, snapshot, clone.root, nil, binding, stdout, stderr)
 	if child != nil {
 		batch.Integration.Children = append(batch.Integration.Children, *child)
 	}
@@ -183,11 +183,23 @@ func (s *Service) runParallelAggregateChild(ctx context.Context, invocation Loop
 	if snapshot.check == nil {
 		return true, nil
 	}
+	// The check judges a clone the aggregate child never touched, and publication
+	// reads one the check never touched.
+	if err := clone.rebuild(); err != nil {
+		return reject("integration_failed", "before the final check: "+err.Error())
+	}
 	evidence, passed := service.runLoopCheck(ctx, snapshot)
 	batch.Integration.Check = &ParallelCheck{Head: head, Evidence: evidence}
 	if !passed {
 		return reject("integration_failed", "final check failed on "+head)
 	}
-	batch.Integration.checked = &before
+	if err := clone.rebuild(); err != nil {
+		return reject("integration_failed", "after the final check: "+err.Error())
+	}
+	checked, err := service.loopCheckSnapshot()
+	if err != nil {
+		return reject("integration_failed", "snapshot after final check: "+err.Error())
+	}
+	batch.Integration.checked = &checked
 	return true, nil
 }

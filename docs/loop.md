@@ -64,12 +64,27 @@ validation on the exact tree it is about to commit, including one resolved by a
 conflict child. No planning file, spec, or Taskrail config change may be left
 unstaged, and ignored files there count too; untracked files under
 `planning/artifacts/` may stay unstaged but must still pass validation. A
-candidate that fails either rule is `integration_failed`. Before considering
-another candidate, Taskrail rebuilds the worktree of the integration clone at
-the prior head, so no file of the rejected one remains. If it cannot verify that
-rollback, or a conflict child changed Git configuration, the batch stops without
-publication. A mutating check stops the batch without publication rather than
-trusting reset to restore arbitrary files, refs, or configuration. The batch
+candidate that fails either rule is `integration_failed`. The integration commit
+must then have exactly that validated tree and the author, committer, and message
+of the worker's commit, apart from blank lines around the message. Your own
+global Git hooks still run, and a candidate whose commit they change is
+`integration_failed` too.
+
+Taskrail recreates the integration clone, including its `.git` directory, from a
+private copy in which no child or check runs. It does so before each candidate,
+after a conflict child, before the aggregate child, and before and after the final
+check. A conflict child therefore passes on only what it staged. Its unstaged
+output, and any hook, replace ref, attributes file, or other state that it or a
+check leaves in `.git`, never reaches a commit, a later candidate, or publication.
+This includes Git LFS objects: a resolution that stages a new LFS file is
+rejected unless Git LFS can download that object.
+If the clone cannot be recreated, the batch stops without publication and keeps
+the previous clone, with the commits accepted so far, as its workspace unless
+`--keep-workspaces never` removes it.
+
+If Taskrail cannot verify the rollback of a rejected candidate, or a conflict
+child changed Git configuration, the batch stops without publication. A mutating
+check stops it too, because a check must be read-only. The batch
 also stops without publication when a conflict child or candidate check may have
 left a process running, because that process may still be writing to the
 integration clone: its processes survived termination, Taskrail could not

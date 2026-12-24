@@ -1,7 +1,6 @@
 package taskrail
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,11 +45,15 @@ func TestParallelIntegrationStagesOnlyLiteralStatePath(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			runGit(t, repo, "fetch", workerRoot, strings.TrimSpace(candidate))
+			runGit(t, repo, "cherry-pick", "--no-commit", strings.TrimSpace(candidate))
 			// Conflict children may leave output unstaged; state staging must not adopt it.
 			collateral := "plan1/STATE.md"
 			writeFile(t, filepath.Join(repo, collateral), "unrelated child output\n")
-			worker := ParallelWorker{Workspace: &workerRoot, CandidateCommit: stringPtr(strings.TrimSpace(candidate))}
-			if _, err := svc.integrateParallelCandidate(context.Background(), LoopInvocation{}, LoopPreflightSnapshot{}, repo, &worker, nil, nil); err != nil {
+			if _, err := prepareParallelCandidateCommit(repo); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := commitParallelCandidate(repo, gitOutput(t, repo, "rev-parse", "HEAD"), strings.TrimSpace(candidate)); err != nil {
 				t.Fatal(err)
 			}
 			if paths, err := gitCommand(repo, "ls-files", "--", collateral); err != nil || paths != "" {

@@ -1,12 +1,17 @@
 ---
 id: T-462-isolate-parallel-candidates-from-leftover-git
 title: Isolate parallel candidates from leftover Git state
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#parallel-isolated-clone-batches
 dependencies:
     - T-427-validate-each-replayed-parallel-candidate
-updated_at: "2026-12-24T00:29:56Z"
+updated_at: "2026-12-24T11:09:03Z"
+completion_id: "970c23a81c3ef0561162c74e949949ad"
+last_verification_id: "48dd42efc8651f39114c3c192d2a8de1"
+last_verification_result: pass
+last_verified_at: "2026-12-24T11:09:03Z"
+last_verified_completion_id: "970c23a81c3ef0561162c74e949949ad"
 ---
 
 # T-462-isolate-parallel-candidates-from-leftover-git Isolate parallel candidates from leftover Git state
@@ -46,3 +51,13 @@ A process that is still running is T-461, not this task.
 - `TestLoopExecuteParallelConflictBoundary/missing-fetch-head` expects today's failure and needs a new expectation.
 
 ## Implementation Notes
+
+- Taskrail does not look for leftover state. It recreates the integration clone from a sibling clone (`base`) in which only Git object transfer runs. From a conflict child only the staged tree crosses over.
+- The previous clone is renamed before it is deleted and returns if the rebuild fails, because it can hold the only copy of accepted commits. Undeletable files, such as a Go module cache, no longer stop the batch.
+- Commits still use `git commit -C`, so the caller's own hooks and signing apply. Tree, parent, author, committer, and message are compared afterwards.
+- A failed rebuild is a new batch stop. The third acceptance criterion allows it; the spec does not name it.
+- A changed Git configuration still stops the batch, although the rebuild would discard the change.
+- The `git-state` conflict mode and the changed `FETCH_HEAD` case replace `missing-fetch-head`: nothing reads that file any more.
+- The maintainer approved both spec additions. Independent findings became T-476 and T-477.
+- 2026-12-24T11:09:02Z: Parallel loops recreate the integration clone from an untouched copy, and every integration commit is compared with its validated tree, parent, and frozen candidate metadata.
+- 2026-12-24T11:09:03Z: verification pass id 48dd42efc8651f39114c3c192d2a8de1 previous none completion 970c23a81c3ef0561162c74e949949ad

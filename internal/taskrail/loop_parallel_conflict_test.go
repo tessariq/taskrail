@@ -14,7 +14,7 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 	previous := loopExecutablePath
 	loopExecutablePath = func() (string, error) { return binary, nil }
 	t.Cleanup(func() { loopExecutablePath = previous })
-	for _, mode := range []string{"commit", "move-head", "unmerged", "missing-fetch-head", "invalid", "unstaged", "resolve"} {
+	for _, mode := range []string{"commit", "move-head", "unmerged", "invalid", "unstaged", "git-state", "resolve"} {
 		t.Run(mode, func(t *testing.T) {
 			clearLoopChildEnvironment(t)
 			t.Setenv("GO_WANT_LOOP_CHILD", "1")
@@ -49,7 +49,8 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 			encoded, _ := json.MarshalIndent(report, "", "  ")
 			wantOutcome, wantChild, wantShared := "batch_partial", "fail", "T-001-ready\n"
 			wantTasks := "T-001-ready,T-003-ready"
-			if mode == "resolve" {
+			resolved := mode == "resolve" || mode == "git-state"
+			if resolved {
 				wantOutcome, wantChild, wantShared = "batch_pass", "pass", "T-002-ready\n"
 				wantTasks = "T-001-ready,T-002-ready,T-003-ready"
 			}
@@ -68,9 +69,6 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 				if child.Child.ExitCode == nil || *child.Child.ExitCode != 0 {
 					t.Fatalf("expected successful subprocess, got %+v", child)
 				}
-			}
-			if mode == "missing-fetch-head" && !strings.Contains(string(encoded), "read candidate commit metadata") {
-				t.Fatalf("expected downstream metadata failure: %s", encoded)
 			}
 			if reason := map[string]string{"invalid": "AUTONOMY.tsv", "unstaged": "not staged: planning/tasks/T-003-ready.md, specs/unstaged.md"}[mode]; reason != "" {
 				if rejected := batch.Workers[1].Violations; len(rejected) != 1 || rejected[0].Code != "integration_failed" || !strings.Contains(rejected[0].Message, reason) {
@@ -100,14 +98,23 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 			}
 			for _, task := range tasks {
 				want := "completed"
-				if task.Frontmatter.ID == "T-002-ready" && mode != "resolve" {
+				if task.Frontmatter.ID == "T-002-ready" && !resolved {
 					want = "todo"
 				}
 				if task.Frontmatter.Status != want {
 					t.Fatalf("task %s status = %s, want %s", task.Frontmatter.ID, task.Frontmatter.Status, want)
 				}
 			}
-			if mode != "resolve" {
+			if resolved {
+				for i, worker := range batch.Workers {
+					if subject := gitOutput(t, repo, "show", "-s", "--format=%s", *worker.IntegratedCommit); subject != "complete "+worker.Task.TaskID {
+						t.Fatalf("commit %d subject = %q", i, subject)
+					}
+				}
+				if fileExists(filepath.Join(repo, "hooked.txt")) {
+					t.Fatalf("a child's hook changed the published tree: %s", encoded)
+				}
+			} else {
 				parent, err := gitCommand(repo, "rev-parse", *batch.Workers[2].IntegratedCommit+"^")
 				if err != nil || strings.TrimSpace(parent) != children[0].BoundHead {
 					t.Fatalf("later parent %q != rollback head %s: %v", parent, children[0].BoundHead, err)

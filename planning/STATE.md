@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T07:45:49Z"
+updated_at: "2026-12-24T11:09:03Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-432-make-loop-result-file-diagnostics-match-schema at 2026-12-24T07:40:31Z id 332a86646b331c32a157b1e3ed55d95c
-last_verification_id: 332a86646b331c32a157b1e3ed55d95c
-last_verified_completion_id: 028c806acb8509383fe027e9209cb77d
+last_verification_result: pass for T-462-isolate-parallel-candidates-from-leftover-git at 2026-12-24T11:09:03Z id 48dd42efc8651f39114c3c192d2a8de1
+last_verification_id: 48dd42efc8651f39114c3c192d2a8de1
+last_verified_completion_id: 970c23a81c3ef0561162c74e949949ad
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-432-make-loop-result-file-diagnostics-match-schema at 2026-12-24T07:40:31Z id 332a86646b331c32a157b1e3ed55d95c
+- pass for T-462-isolate-parallel-candidates-from-leftover-git at 2026-12-24T11:09:03Z id 48dd42efc8651f39114c3c192d2a8de1
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 83
+- todo: 84
 - in_progress: 0
-- completed: 391
+- completed: 392
 - blocked: 0
 - cancelled: 0

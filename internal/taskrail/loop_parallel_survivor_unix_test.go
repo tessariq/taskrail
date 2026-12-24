@@ -94,7 +94,7 @@ func TestParallelAggregateRejectsSurvivors(t *testing.T) {
 				t.Fatal(err)
 			}
 			batch := ParallelBatch{}
-			passed, violations := svc.runParallelAggregateChild(context.Background(), invocation, snapshot, root, &batch, nil, nil)
+			passed, violations := svc.runParallelAggregateChild(context.Background(), invocation, snapshot, parallelCloneOf(t, root), &batch, nil, nil)
 			reasons := violations
 			if check := batch.Integration.Check; check != nil {
 				reasons = append(reasons, check.Evidence.ProcessViolations...)
@@ -134,19 +134,35 @@ func writeLoopScript(t *testing.T, path, script string) string {
 // with the first, and the third is valid on its own.
 func integrateConflictThenValid(t *testing.T, invocation LoopInvocation) (ParallelBatch, []MachineViolation) {
 	t.Helper()
+	return integrateParallelFixtures(t, invocation, []parallelFixture{
+		{"T-001-ready", map[string]string{"shared.txt": "T-001-ready\n"}},
+		{"T-002-ready", map[string]string{"shared.txt": "T-002-ready\n"}},
+		{"T-003-ready", map[string]string{"independent.txt": "T-003-ready\n"}},
+	})
+}
+
+type parallelFixture struct {
+	id    string
+	files map[string]string
+}
+
+// integrateParallelFixtures integrates one candidate commit per fixture, in order.
+func integrateParallelFixtures(t *testing.T, invocation LoopInvocation, fixtures []parallelFixture) (ParallelBatch, []MachineViolation) {
+	t.Helper()
 	clearLoopChildEnvironment(t)
 	repo, svc := loopFixture(t)
-	for _, id := range []string{"T-001-ready", "T-002-ready", "T-003-ready"} {
-		writeTask(t, repo, id, id, "todo", "high", "specs/v0.1.0.md#summary", nil)
+	for _, fixture := range fixtures {
+		writeTask(t, repo, fixture.id, fixture.id, "todo", "high", "specs/v0.1.0.md#summary", nil)
 	}
 	runGit(t, repo, "add", ".")
 	runGit(t, repo, "commit", "-m", "prepare batch")
-	batch := ParallelBatch{Integration: ParallelIntegration{AcceptedTasks: []string{}}}
-	for _, candidate := range []struct{ id, file string }{
-		{"T-001-ready", "shared.txt"}, {"T-002-ready", "shared.txt"}, {"T-003-ready", "independent.txt"},
-	} {
-		batch.Workers = append(batch.Workers, parallelCandidateFixture(t, repo, candidate.id, func(root string) {
-			writeFile(t, filepath.Join(root, candidate.file), candidate.id+"\n")
+	root := filepath.Join(t.TempDir(), "integration")
+	batch := ParallelBatch{Integration: ParallelIntegration{AcceptedTasks: []string{}, Workspace: &root}}
+	for _, fixture := range fixtures {
+		batch.Workers = append(batch.Workers, parallelCandidateFixture(t, repo, fixture.id, func(root string) {
+			for file, content := range fixture.files {
+				writeFile(t, filepath.Join(root, file), content)
+			}
 		}))
 	}
 	snapshot, err := svc.LoopPreflight(invocation)
@@ -154,7 +170,8 @@ func integrateConflictThenValid(t *testing.T, invocation LoopInvocation) (Parall
 		t.Fatal(err)
 	}
 	plan := ParallelPlan{BaseRef: snapshot.Git().Ref, BaseHead: snapshot.Git().Head}
-	violations := svc.integrateParallelWorkers(context.Background(), invocation, snapshot, plan, filepath.Join(t.TempDir(), "integration"), &batch, nil, nil)
+	batch.Integration.BaseHead = plan.BaseHead
+	violations := svc.integrateParallelWorkers(context.Background(), invocation, snapshot, plan, root, &batch, nil, nil)
 	return batch, violations
 }
 

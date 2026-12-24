@@ -17,7 +17,7 @@ var errParallelProcessMayRemain = errors.New("a process may still be writing to 
 var errParallelRollback = errors.New("integration rollback could not be verified")
 
 // recordParallelIntegrationFailure records why a candidate was not integrated.
-// It returns the batch violations and whether the clone is unsafe to reuse.
+// It returns the batch violations and whether the batch must stop.
 func recordParallelIntegrationFailure(worker *ParallelWorker, err error) ([]MachineViolation, bool) {
 	batch := []MachineViolation{}
 	mayRemain := errors.Is(err, errParallelProcessMayRemain)
@@ -26,8 +26,8 @@ func recordParallelIntegrationFailure(worker *ParallelWorker, err error) ([]Mach
 		worker.Violations = append(worker.Violations, violation)
 		batch = append(batch, violation)
 		if !mayRemain {
-			// Rollback does not restore configuration, which could aim the next
-			// candidate's Git commands outside the clone.
+			// The rebuilt clone would drop the change, but a child that redirects
+			// Git is not trusted with another candidate.
 			worker.Outcome = "invalid_postflight"
 			return batch, true
 		}
@@ -42,14 +42,19 @@ func recordParallelIntegrationFailure(worker *ParallelWorker, err error) ([]Mach
 		if evidence := worker.Check.Evidence.MutationViolations[0]; evidence.Code != "check_mutation" {
 			return append(batch, parallelViolation("integration_failed", "batch stopped: "+evidence.Message)), true
 		}
-		// A reset cannot restore arbitrary untracked files, refs, or Git
-		// configuration. Do not assess another candidate on these inputs.
+		// A check must be read-only. One that is not cannot judge another
+		// candidate, even in a rebuilt clone.
 		return append(batch, parallelViolation("check_mutation", "integration check mutated repository state; batch stopped after rollback")), true
 	}
-	if !mayRemain && errors.Is(err, errParallelRollback) {
+	switch {
+	case mayRemain:
+		return batch, true
+	case errors.Is(err, errParallelRebuild):
+		return append(batch, parallelViolation("integration_failed", "batch stopped: "+err.Error())), true
+	case errors.Is(err, errParallelRollback):
 		return append(batch, parallelViolation("integration_failed", "batch stopped: "+errParallelRollback.Error())), true
 	}
-	return batch, mayRemain
+	return batch, false
 }
 
 // parallelCheckMutated also covers a check whose snapshots are missing, since
@@ -58,10 +63,10 @@ func parallelCheckMutated(worker *ParallelWorker) bool {
 	return worker.Check != nil && len(worker.Check.Evidence.MutationViolations) != 0
 }
 
-// loopParallelRollbackIntegration returns the clone to its bound head. The next
-// candidate is replayed and checked in the same worktree, so any difference Git
-// still reports, ignored files included, escalates the failure and stops the
-// batch (T-427).
+// loopParallelRollbackIntegration returns the clone to its bound head. Any
+// difference Git still reports, ignored files included, escalates the failure
+// and stops the batch (T-427). Git state it cannot see never reaches the next
+// candidate, which starts from a rebuilt clone (T-462).
 func loopParallelRollbackIntegration(root, head string, worker *ParallelWorker, child *ParallelIntegrationChild, resultErr error) error {
 	if child != nil {
 		child.Outcome = "fail"
@@ -87,9 +92,10 @@ func restoreParallelClone(root, head string, keepUntracked bool) error {
 	if _, err := os.Lstat(filepath.Join(gitDir, "commondir")); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%s now shares another repository", gitDir)
 	}
-	// Explicit paths override a core.worktree the child may have set.
+	// Explicit paths override a core.worktree the child may have set. Submodule
+	// recursion would fail as in populate.
 	restore := func(args ...string) {
-		pinned := []string{"-C", root, "--git-dir=" + gitDir, "--work-tree=" + root}
+		pinned := []string{"-C", root, "--git-dir=" + gitDir, "--work-tree=" + root, "-c", "submodule.recurse=false"}
 		_ = exec.Command("git", append(pinned, args...)...).Run()
 	}
 	restore("cherry-pick", "--abort")
@@ -117,8 +123,7 @@ func restoreParallelClone(root, head string, keepUntracked bool) error {
 
 // emptyParallelClone removes the worktree and index so that a reset rebuilds
 // both. Git clean and status overlook files in submodule directories, special
-// files, and edits flagged skip-worktree, all of which a later candidate's
-// check could read.
+// files, and edits flagged skip-worktree, which would pass for a clean rollback.
 func emptyParallelClone(root, gitDir string) error {
 	entries, err := os.ReadDir(root)
 	if err != nil {

@@ -256,7 +256,7 @@ func TestParallelAggregateRejectsGitConfigurationMutation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preflight: %v", err)
 	}
-	accepted, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "mutate-git-config", filepath.Join(t.TempDir(), "record")}}, snapshot, repo, &ParallelBatch{}, nil, nil)
+	accepted, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "mutate-git-config", filepath.Join(t.TempDir(), "record")}}, snapshot, parallelCloneOf(t, repo), &ParallelBatch{}, nil, nil)
 	if accepted || !hasLoopIntegrityCode(violations, "git_config_changed") {
 		t.Fatalf("parallel aggregate = accepted:%t violations:%+v, want Git configuration rejection", accepted, violations)
 	}
@@ -294,7 +294,7 @@ func TestParallelAggregateCodesChildRejections(t *testing.T) {
 				t.Fatalf("preflight: %v", err)
 			}
 			var batch ParallelBatch
-			accepted, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: tc.child}, snapshot, repo, &batch, nil, nil)
+			accepted, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: tc.child}, snapshot, parallelCloneOf(t, repo), &batch, nil, nil)
 			if accepted || !hasLoopIntegrityCode(violations, "integration_failed") || !strings.Contains(violations[0].Message, tc.reason) {
 				t.Fatalf("parallel aggregate = accepted:%t violations:%+v, want coded rejection naming %q", accepted, violations, tc.reason)
 			}
@@ -324,7 +324,7 @@ func TestParallelAggregateAllowsTrackedSymlink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preflight: %v", err)
 	}
-	accepted, _ := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "observe", filepath.Join(t.TempDir(), "record")}}, snapshot, repo, &ParallelBatch{}, nil, nil)
+	accepted, _ := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "observe", filepath.Join(t.TempDir(), "record")}}, snapshot, parallelCloneOf(t, repo), &ParallelBatch{}, nil, nil)
 	if !accepted {
 		t.Fatal("parallel aggregate rejected unchanged tracked symlink")
 	}
@@ -761,6 +761,12 @@ func buildTaskrailExecutable(t *testing.T) string {
 // writeParallelConflictLeftovers leaves files beside a staged resolution.
 func writeParallelConflictLeftovers(conflictMode string) error {
 	switch conflictMode {
+	case "git-state":
+		hook := []byte("#!/bin/sh\necho hooked >hooked.txt; git add hooked.txt\n")
+		return errors.Join(os.MkdirAll(filepath.Join(".git", "hooks"), 0o700),
+			os.WriteFile(filepath.Join(".git", "hooks", "pre-commit"), hook, 0o700),
+			exec.Command("git", "fetch", "--quiet", ".", "HEAD").Run(),
+			exec.Command("git", "replace", "HEAD", "HEAD^").Run())
 	case "invalid":
 		return os.WriteFile(filepath.Join("planning", "AUTONOMY.tsv"), []byte("legacy\n"), 0o600)
 	case "resolve":
@@ -812,11 +818,6 @@ func runParallelLoopChild(conflictMode string) int {
 		if err := writeParallelConflictLeftovers(conflictMode); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
 			return 95
-		}
-		if conflictMode == "missing-fetch-head" {
-			if err := os.Remove(filepath.Join(".git", "FETCH_HEAD")); err != nil {
-				return 95
-			}
 		}
 		return 0
 	}

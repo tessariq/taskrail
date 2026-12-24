@@ -142,6 +142,7 @@ func TestParallelFailureStopsWithItsOwnReason(t *testing.T) {
 		"remaining process with mutation":  {mutated, survivor, "integration_failed,check_mutation", "has survivors"},
 		"remaining process changed config": {nil, errors.Join(errLoopGitConfigChanged, survivor), "git_config_changed,integration_failed", "has survivors"},
 		"check without snapshots":          {missing, errors.New("check failed"), "integration_failed", "snapshots unavailable"},
+		"clone cannot be rebuilt":          {nil, fmt.Errorf("%w: disk full", errParallelRebuild), "integration_failed", "disk full"},
 		"configuration change":             {nil, errLoopGitConfigChanged, "git_config_changed", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -298,12 +299,20 @@ func TestParallelAggregateCodesPreCheckFailures(t *testing.T) {
 				t.Fatal(err)
 			}
 			batch := ParallelBatch{}
-			passed, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{}, LoopPreflightSnapshot{}, root, &batch, nil, nil)
+			passed, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{}, LoopPreflightSnapshot{}, &parallelIntegrationClone{root: root}, &batch, nil, nil)
 			if passed || len(batch.Integration.Children) != 0 || !hasLoopIntegrityCode(violations, "integration_failed") {
 				t.Fatalf("aggregate = passed:%t children:%+v violations:%+v", passed, batch.Integration.Children, violations)
 			}
 		})
 	}
+}
+
+// parallelCloneOf treats a fixture as the integration clone at its current head.
+func parallelCloneOf(t *testing.T, repo string) *parallelIntegrationClone {
+	t.Helper()
+	pristine := filepath.Join(t.TempDir(), "base")
+	runGit(t, repo, "clone", "--no-local", "--no-checkout", repo, pristine)
+	return &parallelIntegrationClone{root: repo, pristine: pristine, head: gitOutput(t, repo, "rev-parse", "HEAD")}
 }
 
 // parallelCandidateFixture commits one edit on a clone of repo, as a worker does.
