@@ -374,6 +374,10 @@ func closeLoopChildTransport(stdin io.WriteCloser, streams ...io.ReadCloser) {
 }
 
 func writeLoopChildPrompt(stdin io.WriteCloser, prompt []byte) error {
+	// On macOS even an empty write fails once the child has closed stdin.
+	if len(prompt) == 0 {
+		return stdin.Close()
+	}
 	written, writeErr := stdin.Write(prompt)
 	if writeErr == nil && written != len(prompt) {
 		writeErr = io.ErrShortWrite

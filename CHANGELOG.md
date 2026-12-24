@@ -36,6 +36,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- On macOS, `loop` no longer sometimes reports a passing `--check` as failed when
+  the check exits without reading its standard input.
 - `loop` now prints why it stopped, what it left behind, and what to do next, even
   when the result file cannot be written. Before, it printed only the outcome.
 - `loop` now refuses an empty `--result-file` value, for example from an unset

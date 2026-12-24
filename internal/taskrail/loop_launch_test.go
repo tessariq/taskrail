@@ -191,6 +191,16 @@ func TestLoopLaunchChildReportsExecutionFailures(t *testing.T) {
 	})
 }
 
+// A check gets no prompt and may exit before stdin is served. macOS then refuses
+// even an empty write, as io.Pipe does on every platform.
+func TestLoopChildWithoutPromptMayIgnoreStdin(t *testing.T) {
+	reader, writer := io.Pipe()
+	_ = reader.Close()
+	if err := writeLoopChildPrompt(writer, nil); err != nil {
+		t.Fatalf("empty prompt to a child that closed stdin: %v", err)
+	}
+}
+
 func TestLoopLaunchChildDrainsBothStreamsConcurrently(t *testing.T) {
 	input := loopHelperLaunch(t, "duplex", nil)
 	var stdout, stderr bytes.Buffer
