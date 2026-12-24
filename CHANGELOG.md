@@ -43,6 +43,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - An interrupted `loop` now starts nothing new and says that it was interrupted.
   Before, it could still launch the next child or check, publish a batch, and
   report finished tasks, the check, or the aggregate child as failed.
+- Parallel loops now count each worker child that ran in `iterations_completed` and
+  in the terminal report, whether or not its task was published. Before, both
+  always showed 0.
 - `loop` now refuses an empty `--result-file` value, for example from an unset
   shell variable. Before, it ran without writing a result file.
 - Parallel loops now ignore exported variables that point Git at a repository,

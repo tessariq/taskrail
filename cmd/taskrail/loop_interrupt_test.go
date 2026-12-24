@@ -107,7 +107,7 @@ func TestLoopReportsInterrupts(t *testing.T) {
 				workers := r.Parallel.Workers
 				return workers[0].Outcome == "completed_pass" && len(workers[0].Violations) == 0 && workers[0].Workspace != nil &&
 					workers[1].Outcome == "child_failed" && len(workers[1].Violations) == 1 && workers[1].Violations[0].Code == "interrupted" &&
-					len(r.Parallel.Integration.Children) == 0 && len(r.Parallel.Delivery.PendingTasks) == 2
+					len(r.Parallel.Integration.Children) == 0 && len(r.Parallel.Delivery.PendingTasks) == 2 && r.IterationsCompleted == 2
 			}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T21:55:35Z"
+updated_at: "2026-12-24T22:25:04Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-474-report-loop-interrupts-as-interrupts at 2026-12-24T21:49:12Z id 0dc865dc8ce4d653aab089d2e0d4e897
-last_verification_id: 0dc865dc8ce4d653aab089d2e0d4e897
-last_verified_completion_id: 70b433a93cddf25ce3a1c67e5333523e
+last_verification_result: pass for T-475-count-parallel-iterations-completed at 2026-12-24T22:25:04Z id de11ba7f2752a71b5467a70c11e44c4a
+last_verification_id: de11ba7f2752a71b5467a70c11e44c4a
+last_verified_completion_id: c7065140dc9701970702e6268dd6846c
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-474-report-loop-interrupts-as-interrupts at 2026-12-24T21:49:12Z id 0dc865dc8ce4d653aab089d2e0d4e897
+- pass for T-475-count-parallel-iterations-completed at 2026-12-24T22:25:04Z id de11ba7f2752a71b5467a70c11e44c4a
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 83
+- todo: 82
 - in_progress: 0
-- completed: 398
+- completed: 399
 - blocked: 0
 - cancelled: 0

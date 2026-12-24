@@ -1,11 +1,16 @@
 ---
 id: T-475-count-parallel-iterations-completed
 title: Count parallel workers in iterations_completed
-status: todo
+status: completed
 priority: low
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-24T07:45:44Z"
+updated_at: "2026-12-24T22:25:04Z"
+completion_id: "c7065140dc9701970702e6268dd6846c"
+last_verification_id: "de11ba7f2752a71b5467a70c11e44c4a"
+last_verification_result: pass
+last_verified_at: "2026-12-24T22:25:04Z"
+last_verified_completion_id: "c7065140dc9701970702e6268dd6846c"
 ---
 
 # T-475-count-parallel-iterations-completed Count parallel workers in iterations_completed
@@ -33,3 +38,6 @@ sequential run.
 - Cases for `batch_pass`, `batch_partial`, and a worker that cannot launch, with counts derived from the scenario; include them in the contract test in `loop_result_contract_test.go`.
 
 ## Implementation Notes
+
+- 2026-12-24T22:25:03Z: A parallel batch now sums the per-child count that the sequential loop already used. Launched workers count whether or not their task was published; workers that never launched, conflict and aggregate children, checks, and review adapters do not. The worker functions moved unchanged to loop_parallel_worker.go because loop_parallel.go is over the size limit.
+- 2026-12-24T22:25:04Z: verification pass id de11ba7f2752a71b5467a70c11e44c4a previous none completion c7065140dc9701970702e6268dd6846c

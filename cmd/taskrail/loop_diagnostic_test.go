@@ -197,7 +197,7 @@ func requireLoopReportFields(t *testing.T, stdout, resultFile string) {
 	if report == nil {
 		report = envelope.Error.Details
 	}
-	want := []string{"outcome:" + report.Outcome, report.Git.Ref, report.Git.HeadBefore, report.Git.HeadAfter,
+	want := []string{"outcome:" + report.Outcome, fmt.Sprintf(" iterations:%d\n", report.IterationsCompleted), report.Git.Ref, report.Git.HeadBefore, report.Git.HeadAfter,
 		report.Storage.Mode + " at " + report.Storage.Root, "from " + report.Review.Source, "next: " + report.NextAction}
 	if last := report.LastIteration; last != nil {
 		want = append(want, *last.CompletionIDAfter, *last.VerificationIDAfter, last.Policy.Reason, last.Prompt.TemplateSHA256, last.Prompt.RenderedSHA256)

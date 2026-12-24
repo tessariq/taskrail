@@ -320,7 +320,7 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 	template := "Replacement prompt for {{TASK_ID}}.\n"
 	for _, tc := range []struct {
 		name, outcome, checkMode string
-		tasks                    int
+		tasks, iterations        int // iterations counts the children the scenario starts for tasks
 		flags, child             []string
 		replacePrompt            bool
 		verify                   func(LoopDiagnostic) bool
@@ -333,27 +333,33 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 			verify: func(r LoopDiagnostic) bool {
 				return r.LastIteration.Child == LoopIterationChild{} && hasLoopIntegrityCode(r.ProcessViolations, "launch_failed")
 			}},
-		{name: "sequential success", outcome: "iteration_limit", checkMode: "pass", tasks: 2, flags: []string{"--timeout", "1m"}, child: helper("parallel-worker", "unused"),
+		{name: "sequential success", outcome: "iteration_limit", checkMode: "pass", tasks: 2, iterations: 1, flags: []string{"--timeout", "1m"}, child: helper("parallel-worker", "unused"),
 			verify: func(r LoopDiagnostic) bool { return r.RemainingTask != nil && r.LastIteration.Check != nil }},
-		{name: "child failure", outcome: "child_failed", tasks: 1, child: helper("nonzero", record), replacePrompt: true,
+		{name: "child failure", outcome: "child_failed", tasks: 1, iterations: 1, child: helper("nonzero", record), replacePrompt: true,
 			verify: func(r LoopDiagnostic) bool {
 				return r.Validation.Valid && r.LastIteration.Prompt.Source == "replacement" && r.LastIteration.Prompt.OverrideAuthorized
 			}},
-		{name: "mutation in valid repository", outcome: "invalid_postflight", tasks: 1, child: helper("mutate-git-config", record),
+		{name: "mutation in valid repository", outcome: "invalid_postflight", tasks: 1, iterations: 1, child: helper("mutate-git-config", record),
 			verify: func(r LoopDiagnostic) bool {
 				return r.Validation.Valid && hasLoopIntegrityCode(r.MutationViolations, "git_config_changed") && hasLoopIntegrityCode(r.MutationViolations, "integrity_violation")
 			}},
-		{name: "invalid repository", outcome: "invalid_postflight", tasks: 1, child: []string{"git", "rm", "--quiet", "planning/STATE.md"},
+		{name: "invalid repository", outcome: "invalid_postflight", tasks: 1, iterations: 1, child: []string{"git", "rm", "--quiet", "planning/STATE.md"},
 			verify: func(r LoopDiagnostic) bool { return !r.Validation.Valid }},
-		{name: "unreadable HEAD", outcome: "invalid_postflight", tasks: 1, child: []string{"git", "update-ref", "-d", "HEAD"},
+		{name: "unreadable HEAD", outcome: "invalid_postflight", tasks: 1, iterations: 1, child: []string{"git", "update-ref", "-d", "HEAD"},
 			verify: func(r LoopDiagnostic) bool {
 				return r.Validation.Valid && !r.Git.Clean && !r.Git.Descendant && hasLoopIntegrityCode(r.MutationViolations, "postflight_evidence_missing")
 			}},
-		{name: "parallel failed candidate", outcome: "batch_partial", checkMode: "build", tasks: 3, flags: []string{"--max-iterations", "3", "--parallel", "3"}, child: helper("parallel-conflict-worker", "semantic"),
+		{name: "parallel success", outcome: "batch_pass", checkMode: "pass", tasks: 2, iterations: 2, flags: []string{"--max-iterations", "3", "--parallel", "3"}, child: helper("parallel-worker", "unused"),
+			verify: func(r LoopDiagnostic) bool { return len(r.Parallel.Integration.Children) == 1 }},
+		{name: "parallel missing child", outcome: "batch_failed", checkMode: "pass", tasks: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"./missing-child"},
+			verify: func(r LoopDiagnostic) bool {
+				return hasLoopIntegrityCode(r.Parallel.Workers[0].Violations, "launch_failed") && hasLoopIntegrityCode(r.Parallel.Workers[1].Violations, "launch_failed")
+			}},
+		{name: "parallel failed candidate", outcome: "batch_partial", checkMode: "build", tasks: 3, iterations: 3, flags: []string{"--max-iterations", "3", "--parallel", "3"}, child: helper("parallel-conflict-worker", "semantic"),
 			verify: func(r LoopDiagnostic) bool {
 				return len(r.Parallel.Workers[1].Violations) != 0 && r.Parallel.Workers[1].Check != nil
 			}},
-		{name: "parallel child breaks source", outcome: "batch_failed", checkMode: "pass", tasks: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"git", "-C", "SOURCE", "rm", "--quiet", "planning/STATE.md"},
+		{name: "parallel child breaks source", outcome: "batch_failed", checkMode: "pass", tasks: 2, iterations: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"git", "-C", "SOURCE", "rm", "--quiet", "planning/STATE.md"},
 			verify: func(r LoopDiagnostic) bool { return !r.Validation.Valid }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -390,8 +396,8 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 				t.Fatalf("read result file: %v\n%s", err, output)
 			}
 			report := requireLoopResultContract(t, document)
-			if report.Outcome != tc.outcome || !tc.verify(report) {
-				t.Fatalf("unexpected report, want %s:\n%s", tc.outcome, document)
+			if report.Outcome != tc.outcome || report.IterationsCompleted != tc.iterations || !tc.verify(report) {
+				t.Fatalf("unexpected report, want %s after %d iterations:\n%s", tc.outcome, tc.iterations, document)
 			}
 		})
 	}

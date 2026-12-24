@@ -59,7 +59,8 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 				wantOutcome, wantChild, wantShared = "batch_pass", "pass", "T-002-ready\n"
 				wantTasks = "T-001-ready,T-002-ready,T-003-ready"
 			}
-			if report.Outcome != wantOutcome || report.Parallel == nil {
+			// Three workers ran; the conflict and aggregate children are no task attempts.
+			if report.Outcome != wantOutcome || report.IterationsCompleted != 3 || report.Parallel == nil {
 				t.Fatalf("report = %s", encoded)
 			}
 			batch := report.Parallel
