@@ -41,6 +41,7 @@ type LoopInvocation struct {
 	Timeout                   *time.Duration
 	AllowPromptOverrideSHA256 string
 	ResultFile                string
+	ResultFileSet             bool
 	Child                     []string
 }
 
@@ -395,7 +396,13 @@ func ValidateLoopInvocation(invocation LoopInvocation) error {
 	if !invocation.DryRun && len(invocation.Child) == 0 {
 		return invalidArgumentsf("loop execution requires a child command after --")
 	}
-	return validateParallelInvocation(invocation)
+	if err := validateParallelInvocation(invocation); err != nil {
+		return err
+	}
+	if invocation.ResultFileSet && invocation.ResultFile == "" {
+		return invalidArgumentsf("--result-file requires a non-empty path")
+	}
+	return nil
 }
 
 func validateParallelInvocation(invocation LoopInvocation) error {

@@ -36,6 +36,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `loop` now refuses an empty `--result-file` value, for example from an unset
+  shell variable. Before, it ran without writing a result file.
 - Parallel loops now ignore exported variables that point Git at a repository,
   such as `GIT_DIR`. Before, workers could commit to the source branch.
 - On Linux, `loop` no longer waits about 20 seconds and reports survivors when

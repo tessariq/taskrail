@@ -145,6 +145,7 @@ func captureLoopInput(cmd *cobra.Command, input *taskrail.LoopInvocation, maxRev
 	input.ReviewAdapterSet = cmd.Flags().Changed("review-adapter")
 	input.ReviewProtocolSet = cmd.Flags().Changed("review-protocol")
 	input.CheckSet = cmd.Flags().Changed("check")
+	input.ResultFileSet = cmd.Flags().Changed("result-file")
 }
 
 func runLoopWithResultFile(cmd *cobra.Command, input taskrail.LoopInvocation) error {

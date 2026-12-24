@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/tessariq/taskrail/internal/taskrail"
@@ -76,6 +78,61 @@ func TestLoopResultFileStaysOutsideRepositoryWhenDiscoveryFails(t *testing.T) {
 		assertLoopResultRefusal(t, start, gitAbove, taskrail.MachineCodePathBlocked)
 		assertLoopResultRefusal(t, start, outside, taskrail.MachineCodeRepositoryInvalid)
 	})
+}
+
+// T-472: an unset shell variable must not start a run that cannot report.
+func TestLoopRefusesEmptyResultFileBeforeAnyChild(t *testing.T) {
+	clearLoopExecutionEnvironment(t)
+	root := setupLoopDryRunRepo(t)
+	writeTask(t, root, "T-001-ready", "todo", "")
+	for _, args := range [][]string{
+		{"repair", "--apply"},
+		{"task", "loop", "allow", "T-001-ready", "--reason", "test execution"},
+	} {
+		if output, err := runRoot(t, args...); err != nil {
+			t.Fatalf("%v: %v (%s)", args, err, output)
+		}
+	}
+	runLoopGit(t, root, "add", ".")
+	runLoopGit(t, root, "commit", "-m", "allow loop task")
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := []string{"--", git, "commit", "--allow-empty", "-m", "child ran"}
+	head := loopGitOutput(t, root, "rev-parse", "HEAD")
+
+	for _, test := range []struct {
+		name  string
+		flags []string
+		child []string
+	}{
+		{"sequential", nil, child},
+		{"parallel", []string{"--parallel", "2", "--max-iterations", "2", "--check", git}, child},
+		{"dry run", []string{"--dry-run", "--json"}, nil},
+	} {
+		for _, empty := range [][]string{{"--result-file", ""}, {"--result-file="}} {
+			t.Run(test.name+" "+empty[0], func(t *testing.T) {
+				stdout, _, err := runRootSplit(t, slices.Concat([]string{"loop"}, test.flags, empty, test.child)...)
+				if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeInvalidArguments {
+					t.Fatalf("loop error = %v, want invalid_arguments (stdout %q)", err, stdout)
+				}
+				if slices.Contains(test.flags, "--json") {
+					if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeInvalidArguments {
+						t.Fatalf("envelope = %s, want invalid_arguments", stdout)
+					}
+				}
+				if after := loopGitOutput(t, root, "rev-parse", "HEAD"); after != head {
+					t.Fatal("refused loop started a child")
+				}
+			})
+		}
+	}
+
+	_, _, err = runRootSplit(t, slices.Concat([]string{"loop"}, child)...)
+	if loopGitOutput(t, root, "log", "-1", "--format=%s") != "child ran\n" {
+		t.Fatalf("loop without --result-file did not run its child: %v", err)
+	}
 }
 
 // assertLoopResultRefusal runs the loop from start and requires code, with an
