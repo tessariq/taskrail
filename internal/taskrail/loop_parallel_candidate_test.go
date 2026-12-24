@@ -230,6 +230,24 @@ func TestParallelCandidateIgnoresUnstagedAttributes(t *testing.T) {
 	}
 }
 
+// Windows Git refuses file paths of 260 characters or more and directories of
+// 248 or more, so an export deeper than the clone would reject a candidate that
+// the clone itself holds (T-427).
+func TestParallelCandidateExportFitsWhereCloneFits(t *testing.T) {
+	repo, _ := loopFixture(t)
+	root := filepath.Join(t.TempDir(), "integration")
+	runGit(t, repo, "clone", "--no-local", repo, root)
+	const clonePathLength = 255
+	specs := filepath.Join(root, "specs") + string(filepath.Separator)
+	name := strings.Repeat("n", clonePathLength-len(specs)-len(".md")) + ".md"
+	writeFile(t, specs+name, "# Long\n\n## Detail\n")
+	writeTask(t, root, "T-001-ready", "Ready", "todo", "high", "specs/"+name+"#detail", nil)
+	runGit(t, root, "add", ".")
+	if _, err := prepareParallelCandidateCommit(root); err != nil {
+		t.Fatalf("candidate that fits in the clone was rejected: %v", err)
+	}
+}
+
 func TestParallelIntegrationCodesCloneFailure(t *testing.T) {
 	_, svc := loopFixture(t)
 	batch := ParallelBatch{}

@@ -88,7 +88,10 @@ func requireStagedParallelInputs(service *Service) error {
 // a nested repository or an untracked verification report.
 func validateParallelCandidateTree(service *Service) error {
 	root := service.paths.WorktreeRoot
-	export, err := os.MkdirTemp(filepath.Dir(root), "candidate-tree-")
+	// MkdirTemp appends at most 10 digits, so the name is never longer than the
+	// clone's own "integration". Windows Git limits path length, and any path
+	// that fits in the clone must also fit here (T-427).
+	export, err := os.MkdirTemp(filepath.Dir(root), "c")
 	if err != nil {
 		return fmt.Errorf("create candidate export: %w", err)
 	}
