@@ -131,6 +131,19 @@ func TestImplicitLocalBootstrapExclusions(t *testing.T) {
 	}
 }
 
+// The refusal must come before the implicit bootstrap writes to the source (T-478).
+func TestRedirectedLoopDoesNotBootstrap(t *testing.T) {
+	repo := setupUninitializedGitRepo(t)
+	t.Setenv("GIT_OBJECT_DIRECTORY", t.TempDir())
+	_, _, err := runRootSplit(t, "loop", "--", "child")
+	if err == nil || !strings.Contains(err.Error(), "GIT_OBJECT_DIRECTORY") {
+		t.Errorf("want a refusal naming GIT_OBJECT_DIRECTORY, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".taskrail")); !os.IsNotExist(err) {
+		t.Errorf("refused loop initialized storage: %v", err)
+	}
+}
+
 func setupUninitializedGitRepo(t *testing.T) string {
 	t.Helper()
 	repo := t.TempDir()

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T22:25:04Z"
+updated_at: "2026-12-24T23:27:55Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-475-count-parallel-iterations-completed at 2026-12-24T22:25:04Z id de11ba7f2752a71b5467a70c11e44c4a
-last_verification_id: de11ba7f2752a71b5467a70c11e44c4a
-last_verified_completion_id: c7065140dc9701970702e6268dd6846c
+last_verification_result: pass for T-478-stop-sequential-loops-following-git-variables at 2026-12-24T23:27:55Z id 66ac3d2aaa46db91fed45462aeb86ccd
+last_verification_id: 66ac3d2aaa46db91fed45462aeb86ccd
+last_verified_completion_id: 7d5920ef73c27587e9555ae859b006bc
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-475-count-parallel-iterations-completed at 2026-12-24T22:25:04Z id de11ba7f2752a71b5467a70c11e44c4a
+- pass for T-478-stop-sequential-loops-following-git-variables at 2026-12-24T23:27:55Z id 66ac3d2aaa46db91fed45462aeb86ccd
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 82
+- todo: 81
 - in_progress: 0
-- completed: 399
+- completed: 400
 - blocked: 0
 - cancelled: 0

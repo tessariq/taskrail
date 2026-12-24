@@ -144,9 +144,20 @@ then run without `GIT_NAMESPACE`, `GIT_REFERENCE_BACKEND`, and the variables tha
 `git rev-parse --local-env-vars` lists, except `GIT_CONFIG_PARAMETERS` and
 `GIT_CONFIG_COUNT`. Other variables, such as author identity, still apply.
 
-Sequential loops pass on every variable, because their children work in the
-source repository itself. **Unset variables that name another repository before a
-sequential loop**: its children can commit there.
+Sequential loops, including any loop with an effective width of one, pass on every
+variable, because their children work in the source repository itself. **They
+refuse with `git_state` when an exported variable directs Git elsewhere**, before
+a child starts and also in a dry run. The refusal names the variables to unset.
+Taskrail compares the worktree, Git directory, common directory, index, object
+directory, and ref store that Git would use in the worktree root, where every
+child and check starts, with the source repository. A relative path must therefore
+be valid from that root, or from the common directory in `GIT_REFERENCE_BACKEND`.
+
+Variables that name the source itself still work, for example in a `post-commit`
+hook, and so does `GIT_ALTERNATE_OBJECT_DIRECTORIES`. Use that variable instead of
+`GIT_OBJECT_DIRECTORY` for objects kept outside the source. A `pre-commit` hook of
+`git commit -a` or `git commit <path>` exports a temporary `GIT_INDEX_FILE`. The
+loop refuses it, because the child's commit would leave the real index outdated.
 
 **Repository validation covers Taskrail's planning files and specs, not your
 product.** Two candidates can replay cleanly and still conflict in meaning, for

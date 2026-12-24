@@ -50,6 +50,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
   shell variable. Before, it ran without writing a result file.
 - Parallel loops now ignore exported variables that point Git at a repository,
   such as `GIT_DIR`. Before, workers could commit to the source branch.
+- Sequential loops now refuse with `git_state` when an exported variable such as
+  `GIT_DIR` directs Git elsewhere. Before, children could commit there.
 - On Linux, `loop` no longer waits about 20 seconds and reports survivors when
   only exited processes remain in a child's process group, as in a container
   whose PID 1 never reaps orphans.

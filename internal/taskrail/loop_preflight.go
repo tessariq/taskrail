@@ -301,6 +301,8 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 		if err := ignoreExportedRepository(); err != nil {
 			return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeGitState, err)
 		}
+	} else if err := s.RefuseRedirectedLoop(invocation); err != nil {
+		return LoopPreflightSnapshot{}, err
 	}
 	git, err := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
 	if err != nil {

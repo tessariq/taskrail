@@ -1,11 +1,16 @@
 ---
 id: T-478-stop-sequential-loops-following-git-variables
 title: Stop sequential loops from following Git variables to another repository
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-24T15:38:08Z"
+updated_at: "2026-12-24T23:27:55Z"
+completion_id: "7d5920ef73c27587e9555ae859b006bc"
+last_verification_id: "66ac3d2aaa46db91fed45462aeb86ccd"
+last_verification_result: pass
+last_verified_at: "2026-12-24T23:27:55Z"
+last_verified_completion_id: "7d5920ef73c27587e9555ae859b006bc"
 ---
 
 # T-478-stop-sequential-loops-following-git-variables Stop sequential loops from following Git variables to another repository
@@ -46,3 +51,6 @@ discovered.
 - Include `GIT_REFERENCE_BACKEND`, which `git rev-parse --local-env-vars` does not list (Git 2.54 and later).
 
 ## Implementation Notes
+
+- 2026-12-24T23:27:54Z: Sequential loops and their dry runs refuse with git_state when an exported variable directs Git away from the discovered worktree, Git directory, common directory, index, object directory, or ref store. The refusal also precedes the implicit local bootstrap.
+- 2026-12-24T23:27:55Z: verification pass id 66ac3d2aaa46db91fed45462aeb86ccd previous none completion 7d5920ef73c27587e9555ae859b006bc

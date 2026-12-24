@@ -152,6 +152,20 @@ func captureLoopInput(cmd *cobra.Command, input *taskrail.LoopInvocation, maxRev
 	input.ResultFileSet = cmd.Flags().Changed("result-file")
 }
 
+// refuseRedirectedLoop runs the loop's own refusal before the implicit bootstrap,
+// which would already have written to the source (T-478).
+func refuseRedirectedLoop(cmd *cobra.Command, svc *taskrail.Service) error {
+	parallel, err := cmd.Flags().GetInt("parallel")
+	if err != nil {
+		return err
+	}
+	iterations, err := cmd.Flags().GetInt("max-iterations")
+	if err != nil {
+		return err
+	}
+	return svc.RefuseRedirectedLoop(taskrail.LoopInvocation{Parallel: parallel, MaxIterations: iterations})
+}
+
 func runLoopWithResultFile(cmd *cobra.Command, input taskrail.LoopInvocation) error {
 	result, err := taskrail.PrepareLoopResultFile(input.ResultFile)
 	if err != nil {

@@ -114,6 +114,11 @@ func bootstrapLocalForCommand(cmd *cobra.Command, svc *taskrail.Service) ([]task
 	if !implicitLocalBootstrapCommand(cmd) {
 		return nil, svc, nil
 	}
+	if machineCommandPath(cmd) == "loop" {
+		if err := refuseRedirectedLoop(cmd, svc); err != nil {
+			return nil, svc, err
+		}
+	}
 	initialized, err := svc.BootstrapLocalIfUninitialized()
 	if err != nil || !initialized {
 		return nil, svc, err
