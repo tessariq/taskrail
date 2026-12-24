@@ -2,6 +2,7 @@ package taskrail
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -109,5 +110,46 @@ func TestParallelRebuildIgnoresSubmoduleRecursion(t *testing.T) {
 	}
 	if err := restoreParallelClone(clone.root, head, false); err != nil {
 		t.Fatalf("roll back: %v", err)
+	}
+}
+
+// Sequential children work in the source repository itself, so their caller's
+// environment stays as it is (T-476).
+func TestOnlyParallelLoopsIgnoreRepositoryVariables(t *testing.T) {
+	repo, svc := loopFixture(t)
+	repository := append(strings.Fields(gitOutput(t, repo, "rev-parse", "--local-env-vars")), "GIT_NAMESPACE", "GIT_REFERENCE_BACKEND")
+	other := map[string]string{
+		"GIT_AUTHOR_NAME": "Exported", "GIT_CONFIG_PARAMETERS": "'probe.one=1'",
+		"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "probe.two", "GIT_CONFIG_VALUE_0": "2",
+	}
+	for _, name := range repository {
+		t.Setenv(name, filepath.Join(repo, "missing"))
+	}
+	for name, value := range other {
+		t.Setenv(name, value)
+	}
+	if _, err := svc.LoopDryRun(LoopInvocation{DryRun: true, MaxIterations: 2, Parallel: 2}); err != nil {
+		t.Fatalf("parallel dry run: %v", err)
+	}
+	for _, name := range repository {
+		if _, kept := other[name]; !kept {
+			if value, set := os.LookupEnv(name); set {
+				t.Errorf("parallel loop kept %s=%s", name, value)
+			}
+		}
+	}
+	for name, value := range other {
+		if got := os.Getenv(name); got != value {
+			t.Errorf("parallel loop changed %s to %q, want %q", name, got, value)
+		}
+	}
+	t.Setenv("GIT_DIR", svc.paths.GitDir)
+	for _, sequential := range []LoopInvocation{{DryRun: true, MaxIterations: 1, Parallel: 2}, {DryRun: true, MaxIterations: 2, Parallel: 1}} {
+		if _, err := svc.LoopDryRun(sequential); err != nil {
+			t.Fatalf("sequential dry run: %v", err)
+		}
+		if got := os.Getenv("GIT_DIR"); got != svc.paths.GitDir {
+			t.Fatalf("width %d with %d iterations changed GIT_DIR to %q", sequential.Parallel, sequential.MaxIterations, got)
+		}
 	}
 }

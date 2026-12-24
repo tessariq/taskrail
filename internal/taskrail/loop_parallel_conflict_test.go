@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,7 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 	previous := loopExecutablePath
 	loopExecutablePath = func() (string, error) { return binary, nil }
 	t.Cleanup(func() { loopExecutablePath = previous })
-	for _, mode := range []string{"commit", "move-head", "unmerged", "invalid", "unstaged", "git-state", "resolve"} {
+	for _, mode := range []string{"commit", "move-head", "unmerged", "invalid", "unstaged", "git-state", "resolve", "git-dir"} {
 		t.Run(mode, func(t *testing.T) {
 			clearLoopChildEnvironment(t)
 			t.Setenv("GO_WANT_LOOP_CHILD", "1")
@@ -41,7 +42,11 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 			for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
 				t.Setenv(name, workspaceRoot)
 			}
-			report, err := svc.LoopExecute(context.Background(), LoopInvocation{MaxIterations: 3, Parallel: 3, Check: passingLoopCheck(t), CloneDepth: "full", KeepWorkspaces: "always",
+			check := passingLoopCheck(t)
+			if mode == "git-dir" {
+				exportSourceGitDir(t, svc)
+			}
+			report, err := svc.LoopExecute(context.Background(), LoopInvocation{MaxIterations: 3, Parallel: 3, Check: check, CloneDepth: "full", KeepWorkspaces: "always",
 				Child: []string{helper, "-test.run=^TestLoopLaunchChildHelper$", "--", "parallel-conflict-worker", mode}})
 			if err != nil {
 				t.Fatal(err)
@@ -49,7 +54,7 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 			encoded, _ := json.MarshalIndent(report, "", "  ")
 			wantOutcome, wantChild, wantShared := "batch_partial", "fail", "T-001-ready\n"
 			wantTasks := "T-001-ready,T-003-ready"
-			resolved := mode == "resolve" || mode == "git-state"
+			resolved := mode == "resolve" || mode == "git-state" || mode == "git-dir"
 			if resolved {
 				wantOutcome, wantChild, wantShared = "batch_pass", "pass", "T-002-ready\n"
 				wantTasks = "T-001-ready,T-002-ready,T-003-ready"
@@ -122,4 +127,28 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 			}
 		})
 	}
+}
+
+// exportSourceGitDir points Git at the source as a hook or wrapper can, and
+// requires the source to be unchanged once every candidate is integrated (T-476).
+func exportSourceGitDir(t *testing.T, svc *Service) {
+	t.Helper()
+	before, err := svc.loopCheckSnapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reached := false
+	testHookBeforeParallelAggregate = func() {
+		reached = true
+		if after, err := svc.loopCheckSnapshot(); err != nil || !reflect.DeepEqual(before, after) {
+			t.Errorf("source changed before publication: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		testHookBeforeParallelAggregate = nil
+		if !reached {
+			t.Error("batch stopped before the aggregate child")
+		}
+	})
+	t.Setenv("GIT_DIR", svc.paths.GitDir)
 }

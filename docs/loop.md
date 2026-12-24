@@ -136,6 +136,18 @@ separate integration clone, and fast-forwards the source branch only after
 aggregate validation. `--clone-depth full` opts out of the shallow boundary;
 `--keep-workspaces` retains failed workspaces by default.
 
+Parallel loops ignore exported variables that point Git at a repository, such as
+`GIT_DIR`, `GIT_WORK_TREE`, and `GIT_INDEX_FILE`, which a Git hook or wrapper
+script may set. Taskrail finds the source repository from its working directory,
+as every command does. Its Git commands, children, checks, and review adapter
+then run without `GIT_NAMESPACE`, `GIT_REFERENCE_BACKEND`, and the variables that
+`git rev-parse --local-env-vars` lists, except `GIT_CONFIG_PARAMETERS` and
+`GIT_CONFIG_COUNT`. Other variables, such as author identity, still apply.
+
+Sequential loops pass on every variable, because their children work in the
+source repository itself. **Unset variables that name another repository before a
+sequential loop**: its children can commit there.
+
 **Repository validation covers Taskrail's planning files and specs, not your
 product.** Two candidates can replay cleanly and still conflict in meaning, for
 example when one renames a function and the other adds a caller of the old name.

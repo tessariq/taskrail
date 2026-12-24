@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T14:46:11Z"
+updated_at: "2026-12-24T15:45:52Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-467-stop-counting-unreaped-zombies-as-loop-survivors at 2026-12-24T14:40:28Z id 4fb0a8a666d8170b785d1c6be0e17e57
-last_verification_id: 4fb0a8a666d8170b785d1c6be0e17e57
-last_verified_completion_id: 856402b8cf93c668c9add2eeb32a9039
+last_verification_result: pass for T-476-ignore-exported-git-variables-in-parallel-loops at 2026-12-24T15:45:52Z id ddcf6ee6f0cb8c956913f9ecfab99916
+last_verification_id: ddcf6ee6f0cb8c956913f9ecfab99916
+last_verified_completion_id: 66595d8edfe8b2b16a896c409fa54858
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-467-stop-counting-unreaped-zombies-as-loop-survivors at 2026-12-24T14:40:28Z id 4fb0a8a666d8170b785d1c6be0e17e57
+- pass for T-476-ignore-exported-git-variables-in-parallel-loops at 2026-12-24T15:45:52Z id ddcf6ee6f0cb8c956913f9ecfab99916
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 82
 - in_progress: 0
-- completed: 394
+- completed: 395
 - blocked: 0
 - cancelled: 0

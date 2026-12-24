@@ -1,11 +1,16 @@
 ---
 id: T-476-ignore-exported-git-variables-in-parallel-loops
 title: Ignore exported Git variables in parallel loops
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#parallel-isolated-clone-batches
 dependencies: []
-updated_at: "2026-12-24T11:01:49Z"
+updated_at: "2026-12-24T15:45:52Z"
+completion_id: "66595d8edfe8b2b16a896c409fa54858"
+last_verification_id: "ddcf6ee6f0cb8c956913f9ecfab99916"
+last_verification_result: pass
+last_verified_at: "2026-12-24T15:45:52Z"
+last_verified_completion_id: "66595d8edfe8b2b16a896c409fa54858"
 ---
 
 # T-476-ignore-exported-git-variables-in-parallel-loops Ignore exported Git variables in parallel loops
@@ -41,3 +46,6 @@ children away from their clone.
 - Cover candidate integration, where `GIT_DIR` reaches the coordinator's own Git commands.
 
 ## Implementation Notes
+
+- 2026-12-24T15:45:52Z: Parallel loops drop exported variables that point Git at a repository before their first Git command: every name git rev-parse --local-env-vars lists except GIT_CONFIG_PARAMETERS and GIT_CONFIG_COUNT, plus GIT_NAMESPACE and GIT_REFERENCE_BACKEND, which that list omits. Decision for sequential loops: they need protection, but not this rule. Their children work in the source itself, so variables naming the source are correct, a source may need GIT_ALTERNATE_OBJECT_DIRECTORIES, and the spec gives the child the caller environment. Only variables naming another repository are wrong there; T-478 covers refusing those.
+- 2026-12-24T15:45:52Z: verification pass id ddcf6ee6f0cb8c956913f9ecfab99916 previous none completion 66595d8edfe8b2b16a896c409fa54858

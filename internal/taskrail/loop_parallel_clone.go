@@ -26,6 +26,30 @@ type parallelIntegrationClone struct {
 	replaced []string // previous roots, deleted as far as possible
 }
 
+// ignoreExportedRepository drops the variables that point Git at a repository.
+// Git obeys them over its working directory, so with GIT_DIR exported, as a hook
+// or wrapper can, workers committed to the source instead of their clone (T-476).
+// Changing this process's environment reaches every Git command and child of the
+// loop. Configuration passed in GIT_CONFIG_PARAMETERS and GIT_CONFIG_COUNT stays,
+// as when Git enters another repository itself. Git's list omits GIT_NAMESPACE,
+// which hides the source's branches from a clone, and GIT_REFERENCE_BACKEND,
+// which can make every clone use the source's refs.
+func ignoreExportedRepository() error {
+	output, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
+	if err != nil {
+		return fmt.Errorf("list Git repository variables: %w", err)
+	}
+	for _, name := range append(strings.Fields(string(output)), "GIT_NAMESPACE", "GIT_REFERENCE_BACKEND") {
+		if name == "GIT_CONFIG_PARAMETERS" || name == "GIT_CONFIG_COUNT" {
+			continue
+		}
+		if err := os.Unsetenv(name); err != nil {
+			return fmt.Errorf("ignore %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func newParallelIntegrationClone(source, root string, plan ParallelPlan) (*parallelIntegrationClone, error) {
 	depth := 0
 	if plan.Workspace.CloneDepth != nil {
