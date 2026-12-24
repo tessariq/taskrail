@@ -163,7 +163,9 @@ func (s *Service) runParallelAggregateChild(ctx context.Context, invocation Loop
 	head := before.Git.Head
 	binding := parallelIntegrationBinding{role: "aggregate_gate", boundHead: head, affectedChecks: []string{"aggregate_validation"}}
 	child, childErr := s.runParallelIntegrationChild(ctx, invocation, snapshot, root, nil, binding, stdout, stderr)
-	batch.Integration.Children = append(batch.Integration.Children, child)
+	if child != nil {
+		batch.Integration.Children = append(batch.Integration.Children, *child)
+	}
 	after, afterErr := service.loopCheckSnapshot()
 	switch {
 	case errors.Is(childErr, errLoopGitConfigChanged), childErr == nil && !reflect.DeepEqual(before.GitConfig, after.GitConfig):

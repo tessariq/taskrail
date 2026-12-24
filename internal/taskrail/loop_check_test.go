@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -155,59 +156,8 @@ func TestLoopCheckExecution(t *testing.T) {
 			if len(heads) != count || report.Git.HeadAfter != delivered || delivered == report.Git.HeadBefore || len(report.Git.Commits) != 1 || report.Git.Commits[0] != delivered || !report.Git.Clean {
 				t.Fatalf("check count or delivered HEAD changed: heads=%v git=%+v", heads, report.Git)
 			}
-			var cause error
-			if mode != "pass" {
-				cause = WithMachineErrorCode("check_failed", fmt.Errorf("check failed"))
-			}
-			data, err := EncodeLoopResultFileDocument(&report, cause, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var envelope struct {
-				Result json.RawMessage `json:"result"`
-				Error  *struct {
-					Code    string          `json:"code"`
-					Message string          `json:"message"`
-					Details json.RawMessage `json:"details"`
-				} `json:"error"`
-				SchemaVersion int               `json:"schema_version"`
-				Command       string            `json:"command"`
-				Warnings      []json.RawMessage `json:"warnings"`
-			}
-			decoder := json.NewDecoder(bytes.NewReader(data))
-			decoder.DisallowUnknownFields()
-			if err := decoder.Decode(&envelope); err != nil {
-				t.Fatal(err)
-			}
-			payload := envelope.Result
-			if mode != "pass" {
-				payload = envelope.Error.Details
-			}
-			var decoded LoopDiagnostic
-			decoder = json.NewDecoder(bytes.NewReader(payload))
-			decoder.DisallowUnknownFields()
-			if err := decoder.Decode(&decoded); err != nil {
-				t.Fatal(err)
-			}
-			if decoded.LastIteration.Check.StdoutSHA256 != evidence.StdoutSHA256 || decoded.LastIteration.Check.Path != check || decoded.Git.HeadAfter != delivered {
-				t.Fatalf("result file lost evidence: %s", data)
-			}
-			var diagnostic struct {
-				Last struct {
-					Check map[string]json.RawMessage `json:"check"`
-				} `json:"last_iteration"`
-			}
-			if err := json.Unmarshal(payload, &diagnostic); err != nil {
-				t.Fatal(err)
-			}
-			keys := strings.Fields("path sha256 exit_code signal timed_out duration_ms stdout_sha256 stderr_sha256 mutation_violations process_violations")
-			if len(diagnostic.Last.Check) != len(keys) {
-				t.Fatalf("check shape = %s", payload)
-			}
-			for _, key := range keys {
-				if _, ok := diagnostic.Last.Check[key]; !ok {
-					t.Fatalf("missing check member %s", key)
-				}
+			if decoded := requireLoopReportContract(t, report); !reflect.DeepEqual(decoded.LastIteration.Check, evidence) || !reflect.DeepEqual(decoded.Git, report.Git) {
+				t.Fatalf("result file lost evidence: %+v", decoded)
 			}
 		})
 	}

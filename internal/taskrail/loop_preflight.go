@@ -70,8 +70,8 @@ type LoopGitSnapshot struct {
 }
 
 type LoopStorageSnapshot struct {
-	Mode string
-	Root string
+	Mode string `json:"mode"`
+	Root string `json:"root"`
 }
 
 type LoopReviewSnapshot struct {

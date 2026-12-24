@@ -2,6 +2,7 @@ package taskrail
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -90,6 +91,11 @@ func (s *Service) loopExecute(ctx context.Context, invocation LoopInvocation, pr
 	if err != nil {
 		return LoopDiagnostic{}, err
 	}
+	if selection.SelectedTask != nil {
+		if _, err := s.loopDryRunPrompt(snapshot, *selection.SelectedTask); err != nil {
+			return LoopDiagnostic{}, err
+		}
+	}
 	ownership, err := s.beginLoopOwnership(ctx)
 	if err != nil {
 		return LoopDiagnostic{}, err
@@ -112,7 +118,7 @@ func (s *Service) loopExecute(ctx context.Context, invocation LoopInvocation, pr
 		diagnostic.IterationsCompleted += completed
 		diagnostic.MutationViolations = mutation
 		diagnostic.ProcessViolations = process
-		diagnostic.Validation = loopValidation(iteration.Outcome == "invalid_postflight", s.loopPostflightValidation())
+		diagnostic.Validation = loopValidation(s.loopPostflightValidation())
 		// Capture delivery before the read-only gate, which may move refs or
 		// dirty the tree. A failed check must not replace these observations.
 		diagnostic.Git = s.loopPostflightDelivery(snapshot, iteration, mutation)
@@ -169,6 +175,12 @@ func (s *Service) loopExecuteAdvance(diagnostic *LoopDiagnostic, invocation Loop
 		diagnostic.NextAction = "Inspect repository postflight evidence before another loop invocation."
 		return selection, snapshot, true
 	}
+	if _, err := s.loopDryRunPrompt(next, *selection.SelectedTask); err != nil {
+		diagnostic.Outcome = "invalid_postflight"
+		diagnostic.MutationViolations = append(diagnostic.MutationViolations, MachineViolation{Code: "prompt_changed", Message: err.Error()})
+		diagnostic.NextAction = "Inspect the replacement prompt before another loop invocation."
+		return selection, snapshot, true
+	}
 	return selection, next, false
 }
 
@@ -191,17 +203,17 @@ func (s *Service) runLoopIteration(ctx context.Context, snapshot LoopPreflightSn
 }
 
 func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflightSnapshot, ownership *loopOwnership, selected TaskLoopRow, stdout, stderr io.Writer, sequence ...*repolock.FollowupSequence) (LoopIteration, int, []MachineViolation, []MachineViolation) {
-	task, _ := taskByIDFromSlice(s.mustLoadTasks(), selected.TaskID)
-	if task == nil {
-		return LoopIteration{TaskID: selected.TaskID, Outcome: "invalid_postflight", Policy: selected}, 0, []MachineViolation{{Code: "postflight_evidence_missing", Message: "selected task is unavailable"}}, []MachineViolation{}
-	}
 	prompt, err := s.loopDryRunPrompt(snapshot, selected)
 	if err != nil {
 		return LoopIteration{TaskID: selected.TaskID, Outcome: "invalid_postflight", Policy: selected}, 0, []MachineViolation{{Code: "prompt_changed", Message: err.Error()}}, []MachineViolation{}
 	}
+	task, _ := taskByIDFromSlice(s.mustLoadTasks(), selected.TaskID)
+	if task == nil {
+		return LoopIteration{TaskID: selected.TaskID, Outcome: "invalid_postflight", Policy: selected, Prompt: loopIterationPrompt(prompt)}, 0, []MachineViolation{{Code: "postflight_evidence_missing", Message: "selected task is unavailable"}}, []MachineViolation{}
+	}
 	identity, err := ownership.delegate(s.loopDelegationGrant(selected.TaskID, sequence...))
 	if err != nil {
-		return LoopIteration{TaskID: selected.TaskID, Outcome: "invalid_postflight", Policy: selected}, 0, []MachineViolation{{Code: "executable_changed", Message: err.Error()}}, []MachineViolation{}
+		return LoopIteration{TaskID: selected.TaskID, Outcome: "invalid_postflight", Policy: selected, Prompt: loopIterationPrompt(prompt)}, 0, []MachineViolation{{Code: "executable_changed", Message: err.Error()}}, []MachineViolation{}
 	}
 	execution, launchErr := launchLoopChild(loopChildLaunch{Command: snapshot.Invocation().Child, Context: ctx, Timeout: snapshot.Invocation().Timeout, Prompt: []byte(prompt.Content), RepositoryRoot: s.paths.WorktreeRoot, Identity: identity, Stdout: stdout, Stderr: stderr})
 	if launchErr != nil {
@@ -235,7 +247,7 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 	if len(mutation) != 0 {
 		iteration.Outcome = "invalid_postflight"
 	}
-	process := loopProcessViolations(execution)
+	process := append(loopProcessViolations(execution), loopChildStartViolations(execution)...)
 	if len(process) != 0 && iteration.Outcome == "completed_pass" {
 		iteration.Outcome = "child_failed"
 	}
@@ -272,7 +284,9 @@ func (s *Service) loopPostflightLifecycle(taskID string) (*Task, *State, map[str
 func (s *Service) loopPostflightDelivery(snapshot LoopPreflightSnapshot, iteration LoopIteration, integrity []MachineViolation) LoopGitDiagnostic {
 	postflight, err := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
 	if err != nil {
-		return LoopGitDiagnostic{Ref: snapshot.Git().Ref, HeadBefore: snapshot.Git().Head}
+		// The contract has no value for an unobserved HEAD, so this repeats the
+		// last observed one and claims neither a clean tree nor a descendant.
+		return LoopGitDiagnostic{Ref: snapshot.Git().Ref, HeadBefore: snapshot.Git().Head, HeadAfter: snapshot.Git().Head, Commits: []string{}}
 	}
 	inputs, _ := loopInputBytes(s.paths)
 	planningDir, verifyDir := s.loopManagedInputPaths()
@@ -361,12 +375,14 @@ func loopExecutionBudget(invocation LoopInvocation) LoopExecutionBudget {
 	return budget
 }
 
-func loopValidation(invalid bool, result ValidationResult) LoopValidation {
+// loopValidation reports repository validity only. Mutation and process
+// violations have their own members and never make a valid repository invalid.
+func loopValidation(result ValidationResult) LoopValidation {
 	violations := make([]MachineViolation, 0, len(result.Violations))
 	for _, message := range result.Violations {
 		violations = append(violations, MachineViolation{Code: MachineCodeRepositoryInvalid, Message: message})
 	}
-	return LoopValidation{Valid: !invalid && result.Valid, Violations: violations}
+	return LoopValidation{Valid: result.Valid, Violations: violations}
 }
 
 func loopProcessViolations(execution loopChildExecution) []MachineViolation {
@@ -379,6 +395,25 @@ func loopProcessViolations(execution loopChildExecution) []MachineViolation {
 	}
 	if execution.ContainmentError != nil {
 		violations = append(violations, MachineViolation{Code: "containment_failed", Message: execution.ContainmentError.Error()})
+	}
+	return violations
+}
+
+// loopChildStartViolations explains failed launches and prompt or output
+// transport. A child that exits nonzero or times out without reading its prompt
+// also breaks the pipe, but its exit already explains the failure.
+func loopChildStartViolations(execution loopChildExecution) []MachineViolation {
+	violations := []MachineViolation{}
+	if execution.SpawnError != nil {
+		violations = append(violations, MachineViolation{Code: "launch_failed", Message: execution.SpawnError.Error()})
+	}
+	stdinErr := execution.StdinError
+	exitedNonzero := execution.Signal == "" && execution.ExitCode != nil && *execution.ExitCode != 0
+	if execution.TimedOut || exitedNonzero {
+		stdinErr = nil
+	}
+	if err := errors.Join(stdinErr, execution.StdoutError, execution.StderrError); err != nil {
+		violations = append(violations, MachineViolation{Code: "child_stream_failed", Message: err.Error()})
 	}
 	return violations
 }

@@ -3,6 +3,7 @@ package taskrail
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -117,6 +118,46 @@ func TestLoopExecuteRefusesUnauthorizedReplacementPrompt(t *testing.T) {
 	}
 }
 
+// T-432: an authorized template that cannot be rendered has no rendered digest
+// to report, so execution refuses it before any child, as dry-run does.
+func TestLoopExecuteRefusesUnrenderablePrompt(t *testing.T) {
+	clearLoopChildEnvironment(t)
+	repo, svc := loopFixture(t)
+	writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
+	setLoopPolicy(t, repo, "T-001-ready", "allow", "independent work")
+	template := "Implement {{UNKNOWN}}.\n"
+	writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", "task-implementation.md"), template)
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-m", "unrenderable prompt")
+
+	report, err := svc.LoopExecute(context.Background(), LoopInvocation{MaxIterations: 1, Child: []string{"not-run"}, AllowPromptOverrideSHA256: promptDigest([]byte(template))})
+	if MachineFailureFor(err).Code != MachineCodePromptInvalid || report.LastIteration != nil {
+		t.Fatalf("LoopExecute = %+v, %v; want prompt_invalid without an iteration", report, err)
+	}
+}
+
+// T-432: an iteration rereads its prompt inputs, so authorization has to hold for
+// the bytes it will send and not only for the ones read at the start.
+func TestLoopExecuteAdvanceRefusesChangedPrompt(t *testing.T) {
+	repo, svc := loopFixture(t)
+	writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
+	setLoopPolicy(t, repo, "T-001-ready", "allow", "independent work")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-m", "allow task")
+	invocation := LoopInvocation{MaxIterations: 2, Child: []string{"not-run"}}
+	snapshot, err := svc.LoopPreflight(invocation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", "task-implementation.md"), "Unauthorized {{TASK_ID}}.\n")
+
+	report := LoopDiagnostic{IterationsCompleted: 1}
+	_, _, done := svc.loopExecuteAdvance(&report, invocation, snapshot)
+	if !done || report.Outcome != "invalid_postflight" || !hasLoopIntegrityCode(report.MutationViolations, "prompt_changed") {
+		t.Fatalf("advance = done:%t %+v, want a refused prompt", done, report)
+	}
+}
+
 func TestLoopDiagnosticGitHasNoRemoteMember(t *testing.T) {
 	report := loopDiagnosticBase(LoopPreflightSnapshot{git: LoopGitSnapshot{Ref: "refs/heads/main", Head: "before", Clean: true}, storage: LoopStorageSnapshot{Mode: "committed", Root: "."}, review: LoopReviewSnapshot{ConfiguredMaxRounds: 1, EffectiveMaxRounds: 1, MaxReviewersPerRound: 3, FinalDiffReviewRequiredOnChange: true, Source: "config"}}, &loopOwnership{invocation: "id", executable: loopStagedExecutable{Path: "/staged", SHA256: "digest"}})
 	encoded, err := json.Marshal(report)
@@ -203,6 +244,25 @@ func TestLoopExecuteRejectsGitConfigurationMutation(t *testing.T) {
 	}
 }
 
+func TestLoopChildStartViolationsReportOnlyUnexplainedStdinFailure(t *testing.T) {
+	zero, seven, broken := 0, 7, errors.New("broken pipe")
+	for name, tc := range map[string]struct {
+		execution loopChildExecution
+		code      string
+	}{
+		"clean exit":     {loopChildExecution{ExitCode: &zero, StdinError: broken}, "child_stream_failed"},
+		"stopped child":  {loopChildExecution{ExitCode: &seven, Signal: "terminated", StdinError: broken}, "child_stream_failed"},
+		"nonzero exit":   {loopChildExecution{ExitCode: &seven, StdinError: broken}, ""},
+		"timeout":        {loopChildExecution{TimedOut: true, Signal: "killed", StdinError: broken}, ""},
+		"output failure": {loopChildExecution{ExitCode: &seven, StdoutError: broken}, "child_stream_failed"},
+	} {
+		got := loopChildStartViolations(tc.execution)
+		if tc.code == "" && len(got) != 0 || tc.code != "" && !hasLoopIntegrityCode(got, tc.code) {
+			t.Errorf("%s: violations = %+v, want %q", name, got, tc.code)
+		}
+	}
+}
+
 func TestLoopExecuteAcceptsUnverifiedLifecycle(t *testing.T) {
 	clearLoopChildEnvironment(t)
 	t.Setenv("GO_WANT_LOOP_CHILD", "1")
@@ -286,6 +346,7 @@ func TestLoopExecuteDeliversLocalLifecycleWithOneProductCommit(t *testing.T) {
 	if report.Outcome != "no_work" || report.LastIteration == nil || report.LastIteration.Outcome != "completed_pass" || report.Storage.Mode != string(StorageLocal) {
 		t.Fatalf("local loop report = %+v, child = %+v", report, report.LastIteration)
 	}
+	requireLoopReportContract(t, report)
 	if !report.Git.Clean || !report.Git.Descendant || len(report.Git.Commits) != 1 || report.Git.HeadBefore != initialHead || report.Git.HeadAfter == initialHead {
 		t.Fatalf("local delivery evidence = %+v", report.Git)
 	}

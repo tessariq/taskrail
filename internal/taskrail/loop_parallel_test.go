@@ -268,23 +268,39 @@ func TestParallelAggregateCodesChildRejections(t *testing.T) {
 	helper := func(mode string) []string {
 		return []string{os.Args[0], "-test.run=^TestLoopLaunchChildHelper$", "--", mode, filepath.Join(t.TempDir(), "record")}
 	}
-	for name, child := range map[string][]string{
-		"worktree mutation":         helper("mutate-worktree"),
-		"ignored worktree mutation": helper("mutate-ignored-worktree"),
-		"failed child":              {"git", "not-a-command"},
+	for name, tc := range map[string]struct {
+		child    []string
+		template string
+		reason   string
+		recorded int
+	}{
+		"worktree mutation":         {child: helper("mutate-worktree"), reason: "worktree content", recorded: 1},
+		"ignored worktree mutation": {child: helper("mutate-ignored-worktree"), reason: "worktree content", recorded: 1},
+		"failed child":              {child: []string{"git", "not-a-command"}, reason: "did not pass", recorded: 1},
+		"missing executable":        {child: []string{"./missing-child"}, reason: "missing-child", recorded: 1},
+		// Only the conflict role declares TASK_ID, so nothing can be launched.
+		"unrendered prompt": {child: helper("observe"), template: "Resolve {{TASK_ID}}.\n", reason: "TASK_ID"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo, svc := loopFixture(t)
 			writeFile(t, filepath.Join(repo, ".gitignore"), "aggregate-ignored.txt\n")
-			runGit(t, repo, "add", ".gitignore")
+			if tc.template != "" {
+				writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", "loop-integration.md"), tc.template)
+			}
+			runGit(t, repo, "add", ".")
 			runGit(t, repo, "commit", "-m", "ignore aggregate evidence")
 			snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
 			if err != nil {
 				t.Fatalf("preflight: %v", err)
 			}
-			accepted, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: child}, snapshot, repo, &ParallelBatch{}, nil, nil)
-			if accepted || !hasLoopIntegrityCode(violations, "integration_failed") {
-				t.Fatalf("parallel aggregate = accepted:%t violations:%+v, want coded rejection", accepted, violations)
+			var batch ParallelBatch
+			accepted, violations := svc.runParallelAggregateChild(context.Background(), LoopInvocation{Child: tc.child}, snapshot, repo, &batch, nil, nil)
+			if accepted || !hasLoopIntegrityCode(violations, "integration_failed") || !strings.Contains(violations[0].Message, tc.reason) {
+				t.Fatalf("parallel aggregate = accepted:%t violations:%+v, want coded rejection naming %q", accepted, violations, tc.reason)
+			}
+			children := batch.Integration.Children
+			if len(children) != tc.recorded || len(children) == 1 && (children[0].Prompt.RenderedSHA256 == "" || children[0].Child.Signal != nil) {
+				t.Fatalf("recorded children = %+v, want %d with a rendered prompt and no signal", children, tc.recorded)
 			}
 		})
 	}
@@ -401,6 +417,25 @@ func TestFinishParallelDeliveryRefusesSourceDriftAfterFetch(t *testing.T) {
 	}
 	if _, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"child"}}); err == nil {
 		t.Fatal("retry accepted source drift left during refused publication")
+	}
+}
+
+// T-432: the result file requires a ref and a commit list even when the source
+// ended detached on a commit that does not descend from the base.
+func TestParallelObservedGitDiagnosticOfRewrittenDetachedSource(t *testing.T) {
+	repo, svc := loopFixture(t)
+	snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "checkout", "--quiet", "--detach")
+	runGit(t, repo, "commit", "--quiet", "--amend", "-m", "rewritten")
+	git, _ := svc.parallelSourceObservation(snapshot)
+	var diagnostic LoopDiagnostic
+	svc.parallelObservedGitDiagnostic(snapshot, &diagnostic, git)
+	got := diagnostic.Git
+	if got.Ref != snapshot.Git().Ref || got.HeadAfter == got.HeadBefore || got.Descendant || got.Commits == nil || len(got.Commits) != 0 {
+		t.Fatalf("rewritten source evidence = %+v", got)
 	}
 }
 

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T05:38:51Z"
+updated_at: "2026-12-24T07:40:31Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-461-stop-parallel-batches-after-surviving-children at 2026-12-24T05:38:51Z id 0bc85fcd36523b99a0f33e24239f10b5
-last_verification_id: 0bc85fcd36523b99a0f33e24239f10b5
-last_verified_completion_id: 4424e4b3042afe9df654f76947c01db0
+last_verification_result: pass for T-432-make-loop-result-file-diagnostics-match-schema at 2026-12-24T07:40:31Z id 332a86646b331c32a157b1e3ed55d95c
+last_verification_id: 332a86646b331c32a157b1e3ed55d95c
+last_verified_completion_id: 028c806acb8509383fe027e9209cb77d
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-461-stop-parallel-batches-after-surviving-children at 2026-12-24T05:38:51Z id 0bc85fcd36523b99a0f33e24239f10b5
+- pass for T-432-make-loop-result-file-diagnostics-match-schema at 2026-12-24T07:40:31Z id 332a86646b331c32a157b1e3ed55d95c
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 78
+- todo: 79
 - in_progress: 0
-- completed: 390
+- completed: 391
 - blocked: 0
 - cancelled: 0

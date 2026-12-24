@@ -9,6 +9,9 @@ import (
 // EncodeLoopResultFileDocument builds the result-file-only surface. Postflight
 // failures carry their complete diagnostic instead of common error details.
 func EncodeLoopResultFileDocument(report *LoopDiagnostic, cause error, warnings []MachineWarning) ([]byte, error) {
+	if report != nil {
+		report = orderLoopViolations(*report)
+	}
 	if cause == nil {
 		return EncodeMachineDocument(MachineOutcome{Command: "loop", Surface: MachineSurfaceResultFile, Warnings: warnings, Result: &MachineResult{Shape: "LoopDiagnostic", Value: report}})
 	}
@@ -41,4 +44,21 @@ func EncodeLoopResultFileDocument(report *LoopDiagnostic, cause error, warnings 
 		return nil, err
 	}
 	return document, nil
+}
+
+// orderLoopViolations returns a copy with its own and its workers' violations in
+// contract order. Producers append them as found; check evidence is already sorted.
+func orderLoopViolations(report LoopDiagnostic) *LoopDiagnostic {
+	report.Validation.Violations = sortedByContractKey(report.Validation.Violations, violationOrderKey)
+	report.MutationViolations = sortedByContractKey(report.MutationViolations, violationOrderKey)
+	report.ProcessViolations = sortedByContractKey(report.ProcessViolations, violationOrderKey)
+	if report.Parallel != nil {
+		batch := *report.Parallel
+		batch.Workers = slices.Clone(batch.Workers)
+		for i := range batch.Workers {
+			batch.Workers[i].Violations = sortedByContractKey(batch.Workers[i].Violations, violationOrderKey)
+		}
+		report.Parallel = &batch
+	}
+	return &report
 }

@@ -1,11 +1,16 @@
 ---
 id: T-432-make-loop-result-file-diagnostics-match-schema
 title: Make loop result-file diagnostics match the schema
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-10-31T11:39:11Z"
+updated_at: "2026-12-24T07:40:31Z"
+completion_id: "028c806acb8509383fe027e9209cb77d"
+last_verification_id: "332a86646b331c32a157b1e3ed55d95c"
+last_verification_result: pass
+last_verified_at: "2026-12-24T07:40:31Z"
+last_verified_completion_id: "028c806acb8509383fe027e9209cb77d"
 ---
 
 # T-432-make-loop-result-file-diagnostics-match-schema Make loop result-file diagnostics match the schema
@@ -34,3 +39,6 @@ catch this. Found in the 2026-10-31 critical review of the loop family at 5672a1
 - Unit: marshal `LoopStorageSnapshot`; contract test on a result file produced by `LoopExecute`.
 
 ## Implementation Notes
+
+- 2026-12-24T07:40:30Z: Loop result files match the v0.5.0 machine contract; a contract test reads the shapes from the companion and checks real files.
+- 2026-12-24T07:40:31Z: verification pass id 332a86646b331c32a157b1e3ed55d95c previous none completion 028c806acb8509383fe027e9209cb77d

@@ -123,19 +123,12 @@ func TestCheckedCombinedReviewPublication(t *testing.T) {
 					t.Fatal(readErr)
 				}
 				var envelope struct {
-					Result LoopDiagnostic
-					Error  *struct {
-						Code    string
-						Details LoopDiagnostic
-					}
+					Error *struct{ Code string }
 				}
 				if err := json.Unmarshal(document, &envelope); err != nil {
 					t.Fatalf("CLI document: %v %s", err, document)
 				}
-				report = envelope.Result
-				if envelope.Error != nil {
-					report = envelope.Error.Details
-				}
+				report = requireLoopResultContract(t, document)
 				wantCode := ""
 				if mode == "cli-unknown" || mode == "cli-unknown-output" {
 					wantCode = "batch_failed"
@@ -155,6 +148,11 @@ func TestCheckedCombinedReviewPublication(t *testing.T) {
 			data, _ := json.MarshalIndent(report, "", "  ")
 			if err != nil || report.Parallel == nil {
 				t.Fatalf("checked review: %v\n%s", err, data)
+			}
+			// The companion keeps a decoded adapter result even when its values are
+			// invalid, so this receipt's schema_version of 0 is intended.
+			if mode != "schema-zero" && !strings.HasPrefix(mode, "cli-") {
+				requireLoopReportContract(t, report)
 			}
 			batch := report.Parallel
 			if mode == "preflight-drift" {

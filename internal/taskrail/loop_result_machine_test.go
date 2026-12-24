@@ -21,6 +21,7 @@ func TestEncodeLoopResultFileDocumentUsesDiagnosticForPostflightFailure(t *testi
 		Remote:              "not_checked",
 		NextAction:          "Inspect the child failure before another loop invocation.",
 	}
+	diagnostic.Parallel = &ParallelBatch{Workers: []ParallelWorker{{Violations: []MachineViolation{{Code: "b"}, {Code: "a"}}}}}
 	document, err := EncodeLoopResultFileDocument(&diagnostic, WithMachineErrorCode("child_failed", errors.New("child failed")), nil)
 	if err != nil {
 		t.Fatalf("encode result file: %v", err)
@@ -39,5 +40,8 @@ func TestEncodeLoopResultFileDocumentUsesDiagnosticForPostflightFailure(t *testi
 	}
 	if envelope.SchemaVersion != 1 || envelope.Command != "loop" || envelope.Error.Code != "child_failed" || envelope.Error.Details.Outcome != diagnostic.Outcome {
 		t.Fatalf("postflight result-file envelope = %+v", envelope)
+	}
+	if got := envelope.Error.Details.Parallel.Workers[0].Violations; got[0].Code != "a" || diagnostic.Parallel.Workers[0].Violations[0].Code != "b" {
+		t.Fatalf("worker violations = %+v, want a sorted copy", got)
 	}
 }

@@ -189,7 +189,9 @@ created before refusal can remain open; operation receipts record those effects.
 Pending or refused approval stops without polling or bypassing hosted checks.
 
 A replacement implementation prompt requires its exact template SHA-256 through
-`--allow-prompt-override-sha256`. Exact schema-2 request/result and receipt fields
+`--allow-prompt-override-sha256`. Parallel workers check it against their own
+clone, so set `eol=lf` in `.gitattributes` for prompt files if Git converts line
+endings. Exact schema-2 request/result and receipt fields
 are defined in the [machine API companion](../specs/contracts/v0.5.0-machine-api.md).
 
 Execution keeps child output streaming, so local delivery may use
@@ -204,6 +206,9 @@ check cannot see a bind mount of a directory below one it may not read, or a
 filesystem such as overlayfs that presents a repository directory as a different
 one. A path through a symbolic link is refused too, and the message names the
 link. On macOS, `/tmp` is such a link, so use `/private/tmp`; `/var` is accepted.
+In the result file, `validation` describes only the repository. A loop can stop
+with `invalid_postflight` while `validation.valid` is `true`; look for the reasons
+in `mutation_violations` and `process_violations`, and follow `next_action`.
 If final publication fails after review operations, Taskrail keeps the nonzero
 `result_file_publish_failed` error and writes the terminal JSON document to stderr
 between `TASKRAIL_LOOP_RESULT_RECOVERY_BEGIN` and

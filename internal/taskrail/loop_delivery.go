@@ -51,7 +51,7 @@ func validateLoopDelivery(evidence loopDeliveryEvidence) (LoopDelivery, []Machin
 		violations = append(violations, loopDeliveryViolation("delivery_candidate_unknown", "lifecycle candidate is not recognized"))
 	}
 	if len(evidence.IntegrityViolations) != 0 {
-		violations = append(violations, loopDeliveryViolation("integrity_violation", "T-312 integrity violations prevent delivery"))
+		violations = append(violations, loopDeliveryViolation("integrity_violation", "integrity violations prevent delivery"))
 	}
 	if !after.Clean && !evidence.ChildFailed {
 		violations = append(violations, loopDeliveryViolation("delivery_dirty", "delivered lifecycle requires a clean visible worktree"))
@@ -140,14 +140,14 @@ func validateLocalLoopDelivery(evidence loopDeliveryEvidence, delivery LoopDeliv
 
 func loopDeliveryHistory(root, before, after string) (bool, []string) {
 	if root == "" || before == "" || after == "" {
-		return false, nil
+		return false, []string{}
 	}
 	if _, err := gitCommand(root, "merge-base", "--is-ancestor", before, after); err != nil {
-		return false, nil
+		return false, []string{}
 	}
 	output, err := gitCommand(root, "rev-list", "--reverse", before+".."+after)
 	if err != nil {
-		return false, nil
+		return false, []string{}
 	}
 	return true, strings.Fields(output)
 }

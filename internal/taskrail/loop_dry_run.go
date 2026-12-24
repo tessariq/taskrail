@@ -137,10 +137,6 @@ func (s *Service) LoopDryRun(invocation LoopInvocation) (LoopDryRunResult, error
 			report.Reason = "no eligible allowed task"
 		}
 	}
-	_, source, _, err := s.loopDryRunTemplate(snapshot)
-	if err != nil {
-		return LoopDryRunResult{}, err
-	}
 	ids := []string{"task-implementation"}
 	if parallel {
 		ids = append(ids, "loop-integration")
@@ -175,9 +171,6 @@ func (s *Service) LoopDryRun(invocation LoopInvocation) (LoopDryRunResult, error
 	prompt, err := s.loopDryRunPrompt(snapshot, *selection.SelectedTask)
 	if err != nil {
 		return LoopDryRunResult{}, err
-	}
-	if source == "replacement" {
-		prompt.OverrideAuthorized = true
 	}
 	report.Prompt = &prompt
 	return report, nil
@@ -399,10 +392,15 @@ func loopDryRunReport(snapshot LoopPreflightSnapshot, selection TaskLoopSelectio
 	}
 }
 
+// loopDryRunPrompt refuses an unauthorized replacement itself: later iterations
+// and worker clones reread the template after the invocation was authorized.
 func (s *Service) loopDryRunPrompt(snapshot LoopPreflightSnapshot, task TaskLoopRow) (LoopPromptExecution, error) {
 	template, source, replacementPath, err := s.loopDryRunTemplate(snapshot)
 	if err != nil {
 		return LoopPromptExecution{}, err
+	}
+	if source == "replacement" && promptDigest(template) != snapshot.Invocation().AllowPromptOverrideSHA256 {
+		return LoopPromptExecution{}, WithMachineErrorCode(MachineCodePromptInvalid, fmt.Errorf("replacement prompt authorization does not match its template SHA-256"))
 	}
 	statePath := filepath.ToSlash(relPath(s.paths.RepoRoot, s.paths.StateFile))
 	state, _, err := parseFrontmatter[StateFrontmatter](snapshot.Inputs()[statePath])
@@ -421,7 +419,7 @@ func (s *Service) loopDryRunPrompt(snapshot LoopPreflightSnapshot, task TaskLoop
 	}
 	return LoopPromptExecution{ID: "task-implementation", Source: source, Path: replacementPath,
 		TemplateSHA256: rendered.TemplateSHA256, RenderedSHA256: rendered.SHA256,
-		OverrideAuthorized: source == "builtin", Content: rendered.Content}, nil
+		OverrideAuthorized: true, Content: rendered.Content}, nil
 }
 
 func (s *Service) loopDryRunTemplate(snapshot LoopPreflightSnapshot) ([]byte, string, *string, error) {
