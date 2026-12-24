@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T12:10:55Z"
+updated_at: "2026-12-24T14:40:28Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-463-check-result-file-containment-when-discovery-fails at 2026-12-24T12:10:55Z id affd2cb4673020d2eb27660681dfc1b8
-last_verification_id: affd2cb4673020d2eb27660681dfc1b8
-last_verified_completion_id: 50664866889c374d6711f09430efdd17
+last_verification_result: pass for T-467-stop-counting-unreaped-zombies-as-loop-survivors at 2026-12-24T14:40:28Z id 4fb0a8a666d8170b785d1c6be0e17e57
+last_verification_id: 4fb0a8a666d8170b785d1c6be0e17e57
+last_verified_completion_id: 856402b8cf93c668c9add2eeb32a9039
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-463-check-result-file-containment-when-discovery-fails at 2026-12-24T12:10:55Z id affd2cb4673020d2eb27660681dfc1b8
+- pass for T-467-stop-counting-unreaped-zombies-as-loop-survivors at 2026-12-24T14:40:28Z id 4fb0a8a666d8170b785d1c6be0e17e57
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 83
+- todo: 82
 - in_progress: 0
-- completed: 393
+- completed: 394
 - blocked: 0
 - cancelled: 0

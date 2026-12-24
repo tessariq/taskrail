@@ -299,6 +299,11 @@ This is best effort, not a guarantee that every descendant dies:
   the watcher is killed too, or the coordinator dies before the watcher starts,
   the group keeps running.
 - The watcher cannot kill processes that run as another user.
+- On Linux, cleanup by a live coordinator reads `/proc` to tell exited processes
+  that nobody has reaped from running ones. If it cannot get a complete view, for
+  example because `/proc` is missing, mounted with `hidepid`, or belongs to
+  another PID namespace, unreaped processes still count as survivors and the
+  child fails.
 - If `/bin/sh` cannot start, the loop stops the child and reports it as failed.
 - Privileged or permitted breakaway processes can leave a Windows job.
 

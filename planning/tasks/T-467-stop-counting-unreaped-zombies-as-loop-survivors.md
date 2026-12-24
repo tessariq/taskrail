@@ -1,12 +1,17 @@
 ---
 id: T-467-stop-counting-unreaped-zombies-as-loop-survivors
 title: Stop counting unreaped zombies as loop survivors
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies:
     - T-461-stop-parallel-batches-after-surviving-children
-updated_at: "2026-12-24T05:32:21Z"
+updated_at: "2026-12-24T14:40:28Z"
+completion_id: "856402b8cf93c668c9add2eeb32a9039"
+last_verification_id: "4fb0a8a666d8170b785d1c6be0e17e57"
+last_verification_result: pass
+last_verified_at: "2026-12-24T14:40:28Z"
+last_verified_completion_id: "856402b8cf93c668c9add2eeb32a9039"
 ---
 
 # T-467-stop-counting-unreaped-zombies-as-loop-survivors Stop counting unreaped zombies as loop survivors
@@ -40,3 +45,6 @@ ended, for sequential children, workers, integration children, and checks.
 - Reading process state from `/proc` works for any PID 1. Calling `wait4` on the group only helps when Taskrail itself adopts the orphans.
 
 ## Implementation Notes
+
+- 2026-12-24T14:40:27Z: Cleanup counts a Linux process group as ended once two equal /proc scans show only exited members; any live or unreadable member still counts as a survivor.
+- 2026-12-24T14:40:28Z: verification pass id 4fb0a8a666d8170b785d1c6be0e17e57 previous none completion 856402b8cf93c668c9add2eeb32a9039

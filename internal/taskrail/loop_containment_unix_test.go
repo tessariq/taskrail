@@ -69,7 +69,7 @@ func TestLoopLaunchChildTerminatesDescendantsAfterLeaderExit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read descendant pid: %v", err)
 	}
-	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+	if zombie, err := linuxProcessIsZombie(pid), syscall.Kill(pid, 0); !zombie && err != syscall.ESRCH {
 		t.Fatalf("descendant %d remains after containment cleanup: %v", pid, err)
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {
@@ -139,7 +139,7 @@ func TestLoopLaunchChildCleansUpAfterContainmentVerificationFailure(t *testing.T
 	if err != nil {
 		t.Fatalf("read descendant pid: %v", err)
 	}
-	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+	if zombie, err := linuxProcessIsZombie(pid), syscall.Kill(pid, 0); !zombie && err != syscall.ESRCH {
 		t.Fatalf("descendant %d remains after verification cleanup: %v", pid, err)
 	}
 }

@@ -36,6 +36,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- On Linux, `loop` no longer waits about 20 seconds and reports survivors when
+  only exited processes remain in a child's process group, as in a container
+  whose PID 1 never reaps orphans.
 - `loop --result-file` documents now match the published schema: `storage` uses
   `mode` and `root`, `validation` covers only the repository, lists are sorted
   and never `null`, and a child that cannot start or read its input says why.

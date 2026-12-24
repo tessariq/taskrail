@@ -5,8 +5,14 @@ package taskrail
 import (
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -17,6 +23,7 @@ var (
 	unixGetpgid             = syscall.Getpgid
 	unixProcessGroupIsAlive = unixProcessGroupExists
 	unixKill                = syscall.Kill
+	linuxProcRoot           = "/proc"
 )
 
 type unixLoopChildContainment struct {
@@ -166,6 +173,14 @@ func (c *unixLoopChildContainment) waitForGroupExit(limit time.Duration) bool {
 		if err != nil || !alive {
 			return err == nil
 		}
+		// An unreaped leader is a zombie too, but its exit status is still needed.
+		if runtime.GOOS == "linux" && c.leaderReaped && linuxGroupHasOnlyZombies(c.processGroup) {
+			// Members that keep forking and leaving the group can hide a live one
+			// from the scans. This signal ends it, unless another user owns it, and
+			// zombies do not notice.
+			_ = unixKill(-c.processGroup, syscall.SIGKILL)
+			return true
+		}
 		if time.Now().After(deadline) {
 			return false
 		}
@@ -200,4 +215,99 @@ func unixProcessGroupExists(group int) (bool, error) {
 		return false, nil
 	}
 	return false, err
+}
+
+// linuxGroupHasOnlyZombies reports whether every remaining member has exited
+// and only waits for a parent that may never reap it, such as a container's
+// PID 1 (T-467). Any doubt means false, so the group still counts as alive.
+//
+// One scan can miss the child of a member that forks and exits meanwhile. While
+// nobody reaps the members, any member alive between two scans that stays in the
+// group is new in the second one, even if it has exited by then. So the scans
+// must be equal.
+func linuxGroupHasOnlyZombies(group int) bool {
+	if !linuxProcShowsAllProcesses() {
+		return false
+	}
+	zombies := linuxGroupZombies(group)
+	return len(zombies) > 0 && slices.Equal(zombies, linuxGroupZombies(group))
+}
+
+// linuxProcShowsAllProcesses rejects a /proc that belongs to another PID
+// namespace or hides other users' processes: a live member could be missing.
+func linuxProcShowsAllProcesses() bool {
+	self, err := os.Readlink(filepath.Join(linuxProcRoot, "self"))
+	if err != nil || self != strconv.Itoa(os.Getpid()) {
+		return false
+	}
+	mounts, err := os.ReadFile(filepath.Join(linuxProcRoot, "self", "mountinfo"))
+	if err != nil {
+		return false
+	}
+	found := false
+	for line := range strings.Lines(string(mounts)) {
+		mount, filesystem, _ := strings.Cut(line, " - ")
+		if fields := strings.Fields(mount); len(fields) < 5 || fields[4] != "/proc" {
+			continue
+		}
+		if !strings.HasPrefix(filesystem, "proc ") || strings.Contains(filesystem, "hidepid=") {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// linuxGroupZombies lists the group's members, or nothing unless all of them are
+// zombies.
+func linuxGroupZombies(group int) []int {
+	proc, err := os.Open(linuxProcRoot)
+	if err != nil {
+		return nil
+	}
+	defer proc.Close()
+	var zombies []int
+	for {
+		// Listing in parts, not all at once, leaves processes of a busy host less
+		// time to vanish before they are checked.
+		names, err := proc.Readdirnames(64)
+		if err == io.EOF {
+			return zombies
+		}
+		if err != nil {
+			return nil
+		}
+		for _, name := range names {
+			pid, err := strconv.Atoi(name)
+			if err != nil {
+				continue
+			}
+			member, err := syscall.Getpgid(pid)
+			// A process that vanished may have been a member that left a child behind.
+			if err != nil {
+				return nil
+			}
+			if member != group {
+				continue
+			}
+			if !linuxProcessIsZombie(pid) {
+				return nil
+			}
+			zombies = append(zombies, pid)
+		}
+	}
+}
+
+// linuxProcessIsZombie also requires a single remaining thread, because a
+// process whose main thread exited shows state Z while its others still run.
+func linuxProcessIsZombie(pid int) bool {
+	data, err := os.ReadFile(filepath.Join(linuxProcRoot, strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return false
+	}
+	// The command name is parenthesized and may itself contain ") ". The state
+	// follows it, and the thread count is 17 fields after the state.
+	stat := string(data)
+	fields := strings.Fields(stat[strings.LastIndexByte(stat, ')')+1:])
+	return len(fields) > 17 && fields[0] == "Z" && fields[17] == "1"
 }
