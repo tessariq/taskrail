@@ -53,6 +53,16 @@ func (e loopChildExecution) Failed() bool {
 	return e.ContainmentError != nil || e.CancellationError != nil || e.SpawnError != nil || e.StdinError != nil || e.StdoutError != nil || e.StderrError != nil || e.WaitError != nil
 }
 
+// uncontained says why a process may outlive the child, or returns nil. Known
+// survivors always come with a containment error.
+func (e loopChildExecution) uncontained() error {
+	var held error
+	if e.PipesAbandoned {
+		held = errors.New("child output pipes were still held after its deadline or an interrupt")
+	}
+	return errors.Join(held, e.ContainmentError)
+}
+
 func launchLoopChild(input loopChildLaunch) (loopChildExecution, error) {
 	if len(input.Command) == 0 || input.Command[0] == "" {
 		return loopChildExecution{}, errors.New("loop child command is required")

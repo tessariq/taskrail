@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T02:49:55Z"
+updated_at: "2026-12-24T05:38:51Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-460-refuse-remaining-direct-writers-under-a-delegated at 2026-12-24T02:49:55Z id 1d00286a89c696d6182d1fd8418104e8
-last_verification_id: 1d00286a89c696d6182d1fd8418104e8
-last_verified_completion_id: b8bdfd9ac413e0b26a8861cae62013fe
+last_verification_result: pass for T-461-stop-parallel-batches-after-surviving-children at 2026-12-24T05:38:51Z id 0bc85fcd36523b99a0f33e24239f10b5
+last_verification_id: 0bc85fcd36523b99a0f33e24239f10b5
+last_verified_completion_id: 4424e4b3042afe9df654f76947c01db0
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-460-refuse-remaining-direct-writers-under-a-delegated at 2026-12-24T02:49:55Z id 1d00286a89c696d6182d1fd8418104e8
+- pass for T-461-stop-parallel-batches-after-surviving-children at 2026-12-24T05:38:51Z id 0bc85fcd36523b99a0f33e24239f10b5
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 76
+- todo: 78
 - in_progress: 0
-- completed: 389
+- completed: 390
 - blocked: 0
 - cancelled: 0

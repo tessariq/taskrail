@@ -3,6 +3,7 @@ package taskrail
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -130,18 +131,26 @@ func TestParallelIntegrationStopsAfterUnverifiedRollback(t *testing.T) {
 // The reason a batch stops must match what happened, and each of these stops it.
 func TestParallelFailureStopsWithItsOwnReason(t *testing.T) {
 	missing := &ParallelCheck{Evidence: LoopCheckEvidence{MutationViolations: []MachineViolation{{Code: "check_evidence_missing", Message: "snapshots unavailable"}}}}
+	mutated := &ParallelCheck{Evidence: LoopCheckEvidence{MutationViolations: []MachineViolation{{Code: "check_mutation", Message: "changed"}}}}
+	survivor := fmt.Errorf("%w: has survivors", errParallelProcessMayRemain)
 	for name, tc := range map[string]struct {
 		check         *ParallelCheck
 		err           error
-		code, message string
+		codes, reason string
 	}{
-		"abandoned check with leftovers": {&ParallelCheck{}, errors.Join(errParallelRollback, errParallelChildAbandoned), "integration_failed", errParallelChildAbandoned.Error()},
-		"check without snapshots":        {missing, errors.New("check failed"), "integration_failed", "snapshots unavailable"},
-		"configuration change":           {nil, errLoopGitConfigChanged, "git_config_changed", ""},
+		"remaining process with leftovers": {&ParallelCheck{}, errors.Join(errParallelRollback, survivor), "integration_failed", "has survivors"},
+		"remaining process with mutation":  {mutated, survivor, "integration_failed,check_mutation", "has survivors"},
+		"remaining process changed config": {nil, errors.Join(errLoopGitConfigChanged, survivor), "git_config_changed,integration_failed", "has survivors"},
+		"check without snapshots":          {missing, errors.New("check failed"), "integration_failed", "snapshots unavailable"},
+		"configuration change":             {nil, errLoopGitConfigChanged, "git_config_changed", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			violations, stop := recordParallelIntegrationFailure(&ParallelWorker{Check: tc.check}, tc.err)
-			if !stop || len(violations) != 1 || violations[0].Code != tc.code || !strings.Contains(violations[0].Message, tc.message) {
+			codes, messages := []string{}, ""
+			for _, violation := range violations {
+				codes, messages = append(codes, violation.Code), messages+violation.Message
+			}
+			if !stop || strings.Join(codes, ",") != tc.codes || !strings.Contains(messages, tc.reason) {
 				t.Fatalf("violations = %+v, stop = %t", violations, stop)
 			}
 		})
@@ -171,6 +180,23 @@ func TestParallelRollbackRemovesHiddenLeftovers(t *testing.T) {
 	}
 	if fileExists(leftover) || readFileString(t, spec) == "rejected\n" {
 		t.Fatal("rejected bytes survived a verified rollback")
+	}
+}
+
+// Deleting untracked files could race a process that still writes, and would
+// destroy the evidence of what it did.
+func TestParallelRollbackKeepsRemainingProcessEvidence(t *testing.T) {
+	root, _ := loopFixture(t)
+	head, err := gitCommand(root, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence, spec := filepath.Join(root, "evidence.txt"), filepath.Join(root, "specs", "v0.1.0.md")
+	writeFile(t, evidence, "written\n")
+	writeFile(t, spec, "rejected\n")
+	err = loopParallelRollbackIntegration(root, strings.TrimSpace(head), &ParallelWorker{}, nil, errParallelProcessMayRemain)
+	if !errors.Is(err, errParallelProcessMayRemain) || !fileExists(evidence) || readFileString(t, spec) == "rejected\n" {
+		t.Fatalf("rollback = %v, evidence kept = %t, want tracked files reset only", err, fileExists(evidence))
 	}
 }
 

@@ -25,8 +25,8 @@ const loopLongHelp = "Select tracked work deterministically and execute it: the 
 	"candidate must pass repository validation before its integration commit " +
 	"and the check after it, and a final check follows the aggregate " +
 	"child on the same head before local publication. Failed candidates " +
-	"roll back; mutating checks and unverified rollbacks stop the batch " +
-	"fail-closed. Effective width " +
+	"roll back; mutating checks, unverified rollbacks, and processes that " +
+	"may still be running stop the batch fail-closed. Effective width " +
 	"is min(--parallel, --max-iterations), not eligible-frontier size. " +
 	"Parallel --delivery review is unsupported unless explicitly enabled " +
 	"with --review-protocol checked-combined-v1. That protocol requires a " +

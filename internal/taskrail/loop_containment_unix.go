@@ -134,7 +134,9 @@ func (c *unixLoopChildContainment) cleanup() (loopChildContainmentEvidence, erro
 		evidence.NormalDrain = true
 		return evidence, nil
 	}
-	if err := unixKill(-c.processGroup, syscall.SIGTERM); err != nil && err != syscall.ESRCH {
+	// macOS answers EPERM for a group whose members have all exited but are not
+	// yet reaped, so only a group that outlasts the grace is a failure (T-461).
+	if err := unixKill(-c.processGroup, syscall.SIGTERM); err != nil && err != syscall.ESRCH && err != syscall.EPERM {
 		return c.evidence(), fmt.Errorf("terminate child process group %d: %w", c.processGroup, err)
 	}
 	if !c.waitForGroupExit(loopChildTerminationGrace) {
@@ -162,7 +164,7 @@ func (c *unixLoopChildContainment) waitForGroupExit(limit time.Duration) bool {
 		c.reapLeader()
 		alive, err := unixProcessGroupIsAlive(c.processGroup)
 		if err != nil || !alive {
-			return !alive
+			return err == nil
 		}
 		if time.Now().After(deadline) {
 			return false

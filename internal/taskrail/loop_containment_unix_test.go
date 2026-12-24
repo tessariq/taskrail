@@ -144,29 +144,31 @@ func TestLoopLaunchChildCleansUpAfterContainmentVerificationFailure(t *testing.T
 	}
 }
 
-func TestLoopLaunchChildReturnsAfterSurvivorEvidence(t *testing.T) {
-	if _, err := exec.LookPath("setsid"); err != nil {
-		t.Skip("setsid is required to retain an escaped descendant stream")
-	}
-	record := t.TempDir() + "/descendant"
-	t.Setenv("LOOP_DESCENDANT", record)
-	originalAlive, originalKill, originalGrace := unixProcessGroupIsAlive, unixKill, loopChildTerminationGrace
-	unixProcessGroupIsAlive = func(int) (bool, error) { return true, nil }
-	unixKill = func(int, syscall.Signal) error { return nil }
-	loopChildTerminationGrace = 0
-	t.Cleanup(func() {
-		unixProcessGroupIsAlive = originalAlive
-		unixKill = originalKill
-		loopChildTerminationGrace = originalGrace
-		if data, err := os.ReadFile(record); err == nil {
-			if pid, err := strconv.Atoi(string(data)); err == nil {
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
-			}
-		}
+// macOS refuses to signal a group whose only member has exited but is not yet
+// reaped. That must not count as a process that may still be running (T-461).
+func TestLoopLaunchChildContainsExitedLeaderThatRefusesSignals(t *testing.T) {
+	replaceUnixKill(t, func(int, syscall.Signal) error { return syscall.EPERM }, "")
+	execution, err := launchLoopChild(loopChildLaunch{
+		// The unread prompt makes cleanup start before the exit is observed.
+		Command:        []string{"/bin/sh", "-c", "exit 1"},
+		Prompt:         bytes.Repeat([]byte("x"), 1<<20),
+		RepositoryRoot: t.TempDir(),
 	})
+	if err != nil || execution.ContainmentError != nil || execution.ExitCode == nil || *execution.ExitCode != 1 {
+		t.Fatalf("launchLoopChild = %+v, %v, want a contained exit 1", execution, err)
+	}
+}
+
+func TestLoopLaunchChildReturnsAfterSurvivorEvidence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "child")
+	replaceUnixKill(t, func(int, syscall.Signal) error { return nil }, path)
+	shortenLoopChildGrace(t, 0)
+	originalAlive := unixProcessGroupIsAlive
+	unixProcessGroupIsAlive = func(int) (bool, error) { return true, nil }
+	t.Cleanup(func() { unixProcessGroupIsAlive = originalAlive })
 
 	input := loopChildLaunch{
-		Command:        []string{"/bin/sh", "-c", "setsid sleep 5 & echo $! > \"$LOOP_DESCENDANT\"; exit 0"},
+		Command:        []string{"/bin/sh", "-c", leaveSurvivorOnce, path},
 		RepositoryRoot: t.TempDir(),
 	}
 	started := time.Now()
@@ -178,18 +180,18 @@ func TestLoopLaunchChildReturnsAfterSurvivorEvidence(t *testing.T) {
 		t.Fatalf("execution = %+v, want survivor evidence and closed stream failure", execution)
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {
-		t.Fatalf("launchLoopChild returned after %s, want survivor evidence without waiting for the escaped stream", elapsed)
+		t.Fatalf("launchLoopChild returned after %s, want survivor evidence without waiting for the held stream", elapsed)
 	}
 }
 
 // T-431: a setsid descendant outlives group cleanup and holds every pipe, so
 // only abandoning the pipes after the grace can end the wait.
 func TestLoopLaunchChildBoundsEscapedPipeHolder(t *testing.T) {
-	requireSetsid(t)
-	const limit = 500 * time.Millisecond
+	enableEscapeHelper(t)
+	const limit, grace = time.Second, 400 * time.Millisecond
 	for _, interrupt := range []bool{false, true} {
 		t.Run(map[bool]string{false: "timeout", true: "interrupt"}[interrupt], func(t *testing.T) {
-			shortenLoopChildGrace(t, limit)
+			shortenLoopChildGrace(t, grace)
 			var stdout bytes.Buffer
 			input := loopChildLaunch{
 				// The unread prompt overfills stdin, which the descendant holds too.
@@ -213,7 +215,7 @@ func TestLoopLaunchChildBoundsEscapedPipeHolder(t *testing.T) {
 			if err != nil {
 				t.Fatalf("launchLoopChild: %v", err)
 			}
-			if bound := 2 * limit; elapsed < bound || elapsed > bound+2*time.Second {
+			if bound := limit + grace; elapsed < bound || elapsed > bound+2*time.Second {
 				t.Fatalf("launchLoopChild returned after %s, want limit plus grace (%s)", elapsed, bound)
 			}
 			if cpu > limit/2 {
@@ -230,46 +232,6 @@ func TestLoopLaunchChildBoundsEscapedPipeHolder(t *testing.T) {
 				t.Fatalf("stdout = %q, want output written before the limit", stdout.String())
 			}
 		})
-	}
-}
-
-// T-431: the escaped process may still write to the shared integration clone,
-// so no later candidate or aggregate child may build on it.
-func TestParallelIntegrationStopsAfterAbandonedProcess(t *testing.T) {
-	requireSetsid(t)
-	timeout := 500 * time.Millisecond
-	for name, failed := range map[string]int{"candidate check": 0, "conflict child": 1} {
-		t.Run(name, func(t *testing.T) {
-			shortenLoopChildGrace(t, 100*time.Millisecond)
-			path := filepath.Join(t.TempDir(), "escape")
-			invocation := LoopInvocation{MaxIterations: 1, Timeout: &timeout, Child: []string{"/bin/sh", "-c", escapeWithPipes, path}}
-			if failed == 0 {
-				if err := os.WriteFile(path, []byte("#!/bin/sh\n"+escapeWithPipes), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				invocation.Check = path
-			}
-			batch, violations := integrateConflictWithChild(t, invocation)
-			if got := batch.Workers[failed].Outcome; got != "integration_failed" || !hasLoopIntegrityCode(violations, "integration_failed") {
-				t.Fatalf("worker outcome = %q, batch violations = %+v, want integration_failed in both", got, violations)
-			}
-			if len(batch.Integration.Children) != failed || len(batch.Integration.AcceptedTasks) != failed {
-				t.Fatalf("integration = %+v, want nothing after the abandoned process", batch.Integration)
-			}
-		})
-	}
-}
-
-// escapeWithPipes exits only once its descendant has left the process group.
-const escapeWithPipes = `exec 3<&0
-printf 1 >"$0.launches"
-setsid sh -c ': >"$0.escaped"; sleep 0.05; echo late; exec sleep 5' "$0" <&3 &
-while [ ! -e "$0.escaped" ]; do sleep 0.01; done`
-
-func requireSetsid(t *testing.T) {
-	t.Helper()
-	if _, err := exec.LookPath("setsid"); err != nil {
-		t.Skip("setsid is required to escape the child's process group")
 	}
 }
 

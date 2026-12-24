@@ -70,9 +70,13 @@ the prior head, so no file of the rejected one remains. If it cannot verify that
 rollback, or a conflict child changed Git configuration, the batch stops without
 publication. A mutating check stops the batch without publication rather than
 trusting reset to restore arbitrary files, refs, or configuration. The batch
-also stops without publication when a conflict child or candidate check still
-has open output pipes about 10 seconds after its deadline or an interrupt,
-because a process that escaped it may still be writing to the integration clone.
+also stops without publication when a conflict child or candidate check may have
+left a process running, because that process may still be writing to the
+integration clone: its processes survived termination, Taskrail could not
+contain them or confirm that they ended, or its output pipes were still open
+about 10 seconds after its deadline or an interrupt. The violations give the
+reason, and untracked files stay in the clone as evidence unless
+`--keep-workspaces never` removes it.
 After the aggregate child passes, the final check must pass on the same
 unchanged head before local fast-forward publication. Candidate and final
 diagnostics retain the checked head and process evidence, including after

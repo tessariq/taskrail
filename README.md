@@ -80,8 +80,8 @@ and verify multiple tasks in one invocation, with or without a check.
 Effective parallel widths above one require `--check`: each replayed integration
 commit must pass, and the aggregate child is followed by a final check on the
 same head before local publication. Failed candidate checks roll back without
-blocking later independent work; mutation or an unverified rollback stops
-publication fail-closed.
+blocking later independent work; mutation, an unverified rollback, or a process
+that may still be running stops the batch without publication.
 Parallel `--delivery review` refuses `unsupported` before any adapter call by
 default. Explicit `--review-protocol checked-combined-v1` with `--timeout` opts
 into a cooperating schema-2 adapter: one combined change preserves per-task

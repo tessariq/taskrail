@@ -113,8 +113,11 @@ All notable user-visible changes to Taskrail will be documented in this file.
   after the deadline and reports the timeout as a failure: `child_failed` with
   the `timeout` process violation for a task child. Before, it waited for the
   descendant, possibly forever, while using a full CPU core. The same bound
-  applies after an interrupt. A parallel batch stops without publishing when a
-  conflict child or candidate check is abandoned this way.
+  applies after an interrupt.
+- A parallel batch now stops without publishing when a conflict child or
+  candidate check may have left a process running, and reports why.
+- On macOS, `taskrail loop` no longer reports `containment_failed` for a child
+  that exited without reading a large prompt.
 - Parallel `taskrail loop` retains aggregate-passed but unpublished integration
   workspaces under `failure` and `always`, reports unpublished tasks as pending,
   and warns about lost work when `never` removes the workspaces.

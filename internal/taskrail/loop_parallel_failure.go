@@ -9,9 +9,10 @@ import (
 	"strings"
 )
 
-// errParallelChildAbandoned stops the batch: an escaped process may still write
-// to the shared integration clone, so no rollback there can be trusted (T-431).
-var errParallelChildAbandoned = errors.New("child output pipes were still held after its deadline or an interrupt; a process may still be writing to the integration clone")
+// errParallelProcessMayRemain stops the batch: a process that outlived its child
+// may still write to the shared integration clone, so no rollback there can be
+// trusted (T-431, T-461).
+var errParallelProcessMayRemain = errors.New("a process may still be writing to the integration clone")
 
 var errParallelRollback = errors.New("integration rollback could not be verified")
 
@@ -19,12 +20,12 @@ var errParallelRollback = errors.New("integration rollback could not be verified
 // It returns the batch violations and whether the clone is unsafe to reuse.
 func recordParallelIntegrationFailure(worker *ParallelWorker, err error) ([]MachineViolation, bool) {
 	batch := []MachineViolation{}
-	abandoned := errors.Is(err, errParallelChildAbandoned)
+	mayRemain := errors.Is(err, errParallelProcessMayRemain)
 	if errors.Is(err, errLoopGitConfigChanged) {
 		violation := parallelViolation("git_config_changed", "parallel integration child changed Git configuration")
 		worker.Violations = append(worker.Violations, violation)
 		batch = append(batch, violation)
-		if !abandoned {
+		if !mayRemain {
 			// Rollback does not restore configuration, which could aim the next
 			// candidate's Git commands outside the clone.
 			worker.Outcome = "invalid_postflight"
@@ -33,6 +34,9 @@ func recordParallelIntegrationFailure(worker *ParallelWorker, err error) ([]Mach
 	}
 	worker.Outcome = "integration_failed"
 	worker.Violations = append(worker.Violations, parallelViolation("integration_failed", err.Error()))
+	if mayRemain {
+		batch = append(batch, parallelViolation("integration_failed", "batch stopped: "+err.Error()))
+	}
 	if parallelCheckMutated(worker) {
 		// runLoopCheck records either a mutation or missing snapshots, never both.
 		if evidence := worker.Check.Evidence.MutationViolations[0]; evidence.Code != "check_mutation" {
@@ -42,13 +46,10 @@ func recordParallelIntegrationFailure(worker *ParallelWorker, err error) ([]Mach
 		// configuration. Do not assess another candidate on these inputs.
 		return append(batch, parallelViolation("check_mutation", "integration check mutated repository state; batch stopped after rollback")), true
 	}
-	if abandoned {
-		return append(batch, parallelViolation("integration_failed", "batch stopped: "+errParallelChildAbandoned.Error())), true
-	}
-	if errors.Is(err, errParallelRollback) {
+	if !mayRemain && errors.Is(err, errParallelRollback) {
 		return append(batch, parallelViolation("integration_failed", "batch stopped: "+errParallelRollback.Error())), true
 	}
-	return batch, false
+	return batch, mayRemain
 }
 
 // parallelCheckMutated also covers a check whose snapshots are missing, since
@@ -65,9 +66,9 @@ func loopParallelRollbackIntegration(root, head string, worker *ParallelWorker, 
 	if child != nil {
 		child.Outcome = "fail"
 	}
-	// A mutating check or an abandoned process stops the batch anyway, so the
+	// A mutating check or a remaining process stops the batch anyway, so the
 	// untracked files it wrote stay as evidence.
-	keepUntracked := parallelCheckMutated(worker) || errors.Is(resultErr, errParallelChildAbandoned)
+	keepUntracked := parallelCheckMutated(worker) || errors.Is(resultErr, errParallelProcessMayRemain)
 	if err := restoreParallelClone(root, head, keepUntracked); err != nil {
 		return fmt.Errorf("%w: %w: %w", errParallelRollback, err, resultErr)
 	}

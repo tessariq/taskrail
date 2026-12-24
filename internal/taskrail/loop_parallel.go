@@ -513,8 +513,8 @@ func (s *Service) integrateParallelCandidate(ctx context.Context, invocation Loo
 		}
 		evidence, passed := service.runLoopCheck(ctx, snapshot)
 		worker.Check = &ParallelCheck{Head: strings.TrimSpace(checkedHead), Evidence: evidence}
-		if evidence.pipesAbandoned {
-			return child, fmt.Errorf("integration check on %s: %w", worker.Check.Head, errParallelChildAbandoned)
+		if evidence.uncontained != nil {
+			return child, fmt.Errorf("integration check on %s: %w: %w", worker.Check.Head, errParallelProcessMayRemain, evidence.uncontained)
 		}
 		if !passed {
 			return child, fmt.Errorf("integration check failed on %s", worker.Check.Head)
@@ -599,11 +599,12 @@ func (s *Service) runParallelIntegrationChild(ctx context.Context, invocation Lo
 	child.Child = loopIterationChild(execution)
 	postConfigs, configErr := loopGitConfigSnapshot(service.paths.GitDir, service.paths.GitCommonDir)
 	configChanged := configErr != nil || !reflect.DeepEqual(configs, postConfigs)
-	if execution.PipesAbandoned {
+	if reason := execution.uncontained(); reason != nil {
+		err := fmt.Errorf("%w: %w", errParallelProcessMayRemain, reason)
 		if configChanged {
-			return child, errors.Join(errParallelChildAbandoned, errLoopGitConfigChanged)
+			err = errors.Join(err, errLoopGitConfigChanged)
 		}
-		return child, errParallelChildAbandoned
+		return child, err
 	}
 	if configChanged {
 		return child, errLoopGitConfigChanged
