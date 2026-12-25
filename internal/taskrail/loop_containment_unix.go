@@ -47,6 +47,13 @@ func (c *unixLoopChildContainment) verify(pid int) (loopChildContainmentEvidence
 	c.processGroup = pid
 	c.processID = pid
 	group, err := unixGetpgid(pid)
+	// macOS answers ESRCH for a child that has exited but is not yet reaped, which
+	// CI for T-470 exposed. Start returned, so the child had joined its own group
+	// before it ran. Nothing reaps it before this returns, so its ID still names
+	// that group.
+	if err == syscall.ESRCH {
+		group, err = pid, nil
+	}
 	if err != nil {
 		return c.evidence(), fmt.Errorf("verify child process group: %w", err)
 	}

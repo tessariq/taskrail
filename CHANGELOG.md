@@ -43,6 +43,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   ignored them, and `next` still wrote `STATE.md`.
 - On macOS, `loop` no longer sometimes reports a passing `--check` as failed when
   the check exits without reading its standard input.
+- On macOS, `loop` no longer sometimes reports a containment failure when a child
+  or check exits at once. Before, this could fail a passing check and stop a
+  parallel batch before it published its finished tasks.
 - `loop` now prints why it stopped, what it left behind, and what to do next, even
   when the result file cannot be written. Before, it printed only the outcome.
 - An interrupted `loop` now starts nothing new and says that it was interrupted.

@@ -144,6 +144,52 @@ func TestLoopLaunchChildCleansUpAfterContainmentVerificationFailure(t *testing.T
 	}
 }
 
+// getpgidAfterExit makes the lookup lose the race with the child's exit and
+// answer as macOS does, on every platform.
+func getpgidAfterExit(t *testing.T) {
+	original := unixGetpgid
+	unixGetpgid = func(pid int) (int, error) {
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+			if _, err := original(pid); err == syscall.ESRCH || linuxProcessIsZombie(pid) {
+				return -1, syscall.ESRCH
+			}
+		}
+		return 0, errors.New("child did not exit")
+	}
+	t.Cleanup(func() { unixGetpgid = original })
+}
+
+// The exit code of such a child must still count, and its descendants must still end.
+func TestLoopLaunchChildContainsLeaderThatExitedBeforeVerification(t *testing.T) {
+	getpgidAfterExit(t)
+	execution, err := launchLoopChild(loopChildLaunch{
+		Command:        []string{"/bin/sh", "-c", "sleep 5 & exit 9"},
+		RepositoryRoot: t.TempDir(),
+	})
+	if err != nil || execution.ContainmentError != nil || execution.ExitCode == nil || *execution.ExitCode != 9 {
+		t.Fatalf("launchLoopChild = %+v, %v, want a contained exit 9", execution, err)
+	}
+	if !execution.Containment.TerminationRequested {
+		t.Fatalf("containment = %+v, want the descendant terminated", execution.Containment)
+	}
+}
+
+// Its descendants still need the watcher if the coordinator is killed (T-430).
+func TestUnixContainmentWatchesGroupOfExitedLeader(t *testing.T) {
+	getpgidAfterExit(t)
+	child := exec.Command("/bin/sh", "-c", "exit 0")
+	containment := &unixLoopChildContainment{}
+	containment.configure(child)
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = child.Wait() }()
+	defer containment.stopWatcher()
+	if _, err := containment.verify(child.Process.Pid); err != nil || containment.watcher == nil {
+		t.Fatalf("verify = %v, watcher %v, want a watched group", err, containment.watcher)
+	}
+}
+
 // macOS refuses to signal a group whose only member has exited but is not yet
 // reaped. That must not count as a process that may still be running (T-461).
 func TestLoopLaunchChildContainsExitedLeaderThatRefusesSignals(t *testing.T) {
