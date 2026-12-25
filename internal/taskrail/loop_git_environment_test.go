@@ -85,24 +85,35 @@ func TestSequentialLoopRefusesVariablesNamingAnotherRepository(t *testing.T) {
 
 // With a path for the ref store, Git picks a linked worktree's HEAD by the last
 // name in GIT_DIR, so a link to the right directory can select another worktree.
+// That name starts after the last "/", so GIT_DIR needs forward slashes even on
+// Windows.
 func TestSequentialLoopRefusesGitDirSelectingAnotherWorktree(t *testing.T) {
 	repo, _ := loopFixture(t)
 	linked := filepath.Join(t.TempDir(), "linked")
 	runGit(t, repo, "worktree", "add", "--quiet", linked)
 	runGit(t, repo, "worktree", "add", "--quiet", filepath.Join(t.TempDir(), "other"))
+	commonGit := filepath.Join(repo, ".git")
+	linkedGit := filepath.Join(commonGit, "worktrees", "linked")
+	// Windows drops ".." before it follows a link, so the default ../.. would
+	// start at the alias.
+	writeFile(t, filepath.Join(linkedGit, "commondir"), commonGit+"\n")
 	alias := filepath.Join(t.TempDir(), "other")
-	if err := os.Symlink(filepath.Join(repo, ".git", "worktrees", "linked"), alias); err != nil {
+	if err := os.Symlink(linkedGit, alias); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	svc := newTestService(t, linked, time.Now())
-	t.Setenv("GIT_DIR", alias)
+	t.Setenv("GIT_DIR", filepath.ToSlash(alias))
 	if _, err := svc.LoopDryRun(LoopInvocation{DryRun: true, MaxIterations: 1}); err != nil {
 		t.Fatalf("a link alone names the source: %v", err)
 	}
-	t.Setenv("GIT_REFERENCE_BACKEND", "files://"+filepath.Join(repo, ".git"))
+	t.Setenv("GIT_REFERENCE_BACKEND", "files://"+commonGit)
 	_, err := svc.LoopDryRun(LoopInvocation{DryRun: true, MaxIterations: 1})
 	if MachineFailureFor(err).Code != MachineCodeGitState || !strings.HasSuffix(err.Error(), ": GIT_DIR") {
 		t.Fatalf("want a refusal naming GIT_DIR, got %v", err)
+	}
+	t.Setenv("GIT_DIR", filepath.ToSlash(linkedGit))
+	if _, err := svc.LoopDryRun(LoopInvocation{DryRun: true, MaxIterations: 1}); err != nil {
+		t.Fatalf("the directory's own name selects the source: %v", err)
 	}
 }
 
