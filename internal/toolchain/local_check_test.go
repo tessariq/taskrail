@@ -61,8 +61,8 @@ func workflowJobs(content string) (ids []string, jobs map[string][]string) {
 var taskRunStep = regexp.MustCompile(`^run:\s*task\s+(\S+)\s*$`)
 
 // jobTaskSteps returns the target of every single-command `run: task <name>`
-// step in a job, in order. Steps carrying an `if:` are skipped when
-// skipConditional is set, since they run on only some matrix legs.
+// step in a job, in order. For the local mirror, use the unsplit test
+// command on non-Windows legs and omit platform-only checks.
 func jobTaskSteps(job []string, skipConditional bool) []string {
 	var targets []string
 	for _, block := range workflowStepBlocks(strings.Join(job, "\n")) {
@@ -76,7 +76,8 @@ func jobTaskSteps(job []string, skipConditional bool) []string {
 				target = m[1]
 			}
 		}
-		if target != "" && (!conditional || !skipConditional) {
+		unsplit := target == "test" && hasActiveYAMLLine(block, "if: matrix.runner != 'windows-latest'")
+		if target != "" && (!conditional || !skipConditional || unsplit) {
 			targets = append(targets, target)
 		}
 	}
@@ -124,6 +125,20 @@ func TestJobTaskStepsSkipsConditionalAndNonTaskSteps(t *testing.T) {
 	}
 	if got, want := jobTaskSteps(job, false), []string{"build", "taskrail:check"}; !slices.Equal(got, want) {
 		t.Errorf("jobTaskSteps(all) = %v, want %v", got, want)
+	}
+}
+
+func TestCIWindowsTestGroups(t *testing.T) {
+	_, jobs := workflowJobs(readFile(t, repoRoot(t), ".github/workflows/ci.yml"))
+	primary := strings.Join(jobs["build-test"], "\n")
+	if !ciStepRunsUnderCondition(primary, "windows-latest", "task test:shard -- remaining") {
+		t.Error("native Windows leg must run the remaining tests")
+	}
+	extra := jobs["windows-tests"]
+	for _, line := range []string{"runs-on: windows-latest", "group: [review, loops]", "run: task test:shard -- ${{ matrix.group }}"} {
+		if !hasActiveYAMLLine(extra, line) {
+			t.Errorf("missing Windows test group wiring: %s", line)
+		}
 	}
 }
 
