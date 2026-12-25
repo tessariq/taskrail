@@ -76,8 +76,8 @@ func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocati
 	}
 	sequence := &repolock.FollowupSequence{Maximum: maximum, Width: len(plan.Frontier), Rank: worker.Rank}
 	iteration, completed, mutation, process := service.runLoopIterationTo(ctx, snapshot, ownership, worker.Task, stdout, stderr, sequence)
-	if err := ownership.close(); err != nil {
-		mutation = append(mutation, parallelViolation("worker_cleanup_failed", err.Error()))
+	for _, violation := range ownership.close() {
+		mutation = append(mutation, parallelViolation("worker_cleanup_failed", violation.Message))
 	}
 	worker.Outcome, worker.Child, worker.Iteration, worker.completed = iteration.Outcome, iteration.Child, &iteration, completed
 	worker.Violations = append(worker.Violations, mutation...)

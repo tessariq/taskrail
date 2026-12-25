@@ -160,6 +160,9 @@ record named by both the ID and the digest observed via `lock status`, refuses
 when the bytes moved on (`source_changed`), when no lock matches the expected
 digest (`invalid_digest`), and when the recorded owner is provably alive on
 this host (`lock_held`) — signal-level liveness, not an age heuristic.
+Neither command accepts a lock record that it cannot read. Make sure that no
+Taskrail process is running in any linked worktree, then remove the file that the
+error names by hand.
 Clearing ownership never removes retained transaction data sharing the lock
 root. A pending recovery fence still refuses `lock clear` (`recovery_pending`).
 

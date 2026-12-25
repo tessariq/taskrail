@@ -23,6 +23,7 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	case len(os.Args) == 1:
 		recordLoopTestStart("check")
+		tamperLoopExecutable("check")
 		if _, err := os.Stat(os.Getenv("LOOP_TEST_REJECT")); err == nil {
 			os.Exit(9)
 		}
@@ -42,10 +43,12 @@ func runLoopTestChild() error {
 	first, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	if !strings.HasPrefix(first, "Implement the selected task ") {
 		recordLoopTestStart("integration child")
+		tamperLoopExecutable("aggregate")
 		return nil
 	}
 	id := strings.TrimSuffix(strings.Fields(first)[4], ".")
 	recordLoopTestStart(id)
+	defer tamperLoopExecutable(id)
 	if err := os.WriteFile(id+".txt", []byte(id), 0o644); err != nil {
 		return err
 	}

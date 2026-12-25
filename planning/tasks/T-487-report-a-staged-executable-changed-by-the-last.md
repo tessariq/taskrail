@@ -1,12 +1,17 @@
 ---
 id: T-487-report-a-staged-executable-changed-by-the-last
 title: Report a staged executable changed by the last loop child
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies:
     - T-471-freeze-the-loop-prompt-source-for-the-whole
-updated_at: "2026-12-25T02:31:31Z"
+updated_at: "2026-12-25T14:20:16Z"
+completion_id: "55637244457dfff876ec0de1177a585c"
+last_verification_id: "81c8339d82e2d571f3e10c55bcc068ab"
+last_verification_result: pass
+last_verified_at: "2026-12-25T14:20:16Z"
+last_verified_completion_id: "55637244457dfff876ec0de1177a585c"
 ---
 
 # T-487-report-a-staged-executable-changed-by-the-last Report a staged executable changed by the last loop child
@@ -40,3 +45,6 @@ a success.
 - Repeat with an edited and a deleted executable, and with an unchanged one.
 
 ## Implementation Notes
+
+- 2026-12-25T14:20:15Z: The loop checks its staged executable after every sequential child and check and when it closes, reports a change once as executable_changed, and releases its own lock. A failed close now reaches the result file, terminal report, and exit code.
+- 2026-12-25T14:20:16Z: verification pass id 81c8339d82e2d571f3e10c55bcc068ab previous none completion 55637244457dfff876ec0de1177a585c

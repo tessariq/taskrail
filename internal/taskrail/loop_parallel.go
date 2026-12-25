@@ -161,7 +161,7 @@ func (w *lockedLoopWriter) Write(data []byte) (int, error) {
 	return w.w.Write(data)
 }
 
-func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot) (LoopDiagnostic, error) {
+func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot) (report LoopDiagnostic, err error) {
 	if invocation.Delivery != "local" && invocation.Delivery != "review" {
 		return LoopDiagnostic{}, invalidArgumentsf("unsupported parallel delivery mode")
 	}
@@ -181,7 +181,7 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 	if err != nil {
 		return LoopDiagnostic{}, err
 	}
-	defer ownership.close()
+	defer func() { err = ownership.finish(&report, err) }()
 	diagnostic := loopDiagnosticBase(snapshot, ownership)
 	batch := ParallelBatch{Plan: plan, Workers: make([]ParallelWorker, len(plan.Frontier)),
 		Integration: ParallelIntegration{BaseHead: plan.BaseHead, AcceptedTasks: []string{}, Children: []ParallelIntegrationChild{}},

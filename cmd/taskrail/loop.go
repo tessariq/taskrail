@@ -246,14 +246,14 @@ func recordLoopRecovery(report *taskrail.LoopDiagnostic, recoveryErr error) bool
 	if recoveryErr == nil {
 		return false
 	}
-	if report.LastIteration == nil && report.Parallel == nil {
+	if report.LastIteration == nil && report.Parallel == nil && len(report.MutationViolations) == 0 {
 		*report = taskrail.LoopDiagnostic{}
 		return false
 	}
 	report.MutationViolations = append(report.MutationViolations, taskrail.MachineViolation{Code: taskrail.MachineCodeRecoveryPending,
 		Message: fmt.Sprintf("%v; the loop itself ended with %s: %s", recoveryErr, report.Outcome, report.NextAction)})
 	report.Outcome = "invalid_postflight"
-	report.NextAction = "Inspect recovery state and the completed child before another loop invocation."
+	report.NextAction = "Inspect recovery state and any completed child before another loop invocation."
 	return true
 }
 

@@ -36,6 +36,11 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- A `loop` no longer ends as a success when a sequential child, a `--check`, or the
+  aggregate child replaced, edited, or deleted its staged executable (`$TASKRAIL`). It
+  reports `executable_changed` once and releases the mutation lock. Before, it could
+  exit 0 with no violation and leave the lock behind, or blame the next task. A loop
+  that cannot release its lock now fails too and says what to do about it.
 - A missing verification report, or an unrelated one left by another branch, no
   longer makes a repository invalid. Before, a parallel `loop` could end as
   `batch_pass` and leave a source that `validate` and the next `loop` rejected.

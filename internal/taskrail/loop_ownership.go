@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/tessariq/taskrail/internal/repolock"
 )
@@ -77,6 +78,9 @@ type loopOwnership struct {
 	lock       *repolock.Lock
 	executable loopStagedExecutable
 	invocation string
+	// executableChanged is the result of the last checkExecutable. Its caller
+	// reports the change, so close does not report it again.
+	executableChanged bool
 }
 
 // loopChildIdentity is the immutable executable identity plus the per-task
@@ -126,7 +130,7 @@ func (s *Service) beginLoopOwnership(ctx context.Context) (*loopOwnership, error
 // releasing the loop lock or changing the staged executable identity. The
 // caller must wait for the previous delegated child before rotating it.
 func (o *loopOwnership) delegate(grant repolock.Capability) (loopChildIdentity, error) {
-	if err := o.executable.validate(); err != nil {
+	if err := o.checkExecutable(); err != nil {
 		return loopChildIdentity{}, err
 	}
 	delegation, err := o.lock.Delegate(o.executable.Path, o.executable.SHA256, grant)
@@ -139,13 +143,82 @@ func (o *loopOwnership) delegate(grant repolock.Capability) (loopChildIdentity, 
 	}, nil
 }
 
-// close removes only the file this ownership created while the lock is still
-// held, then releases the lock for a later writer or loop invocation.
-func (o *loopOwnership) close() error {
-	if err := o.executable.remove(); err != nil {
+// checkExecutable returns an error unless the staged copy and its guard are
+// provably unchanged. The caller must report it and stop the loop.
+func (o *loopOwnership) checkExecutable() error {
+	err := o.executable.validate()
+	o.executableChanged = err != nil
+	return err
+}
+
+// close removes the staged copy, releases the lock, and reports what failed, except
+// a change that checkExecutable already found. A changed copy stays as evidence but
+// does not keep the lock: Release deletes only the record with this loop's own
+// random lock ID (T-487).
+func (o *loopOwnership) close() []MachineViolation {
+	violations := []MachineViolation{}
+	if !o.executableChanged {
+		if err := o.checkExecutable(); err != nil {
+			violations = append(violations, MachineViolation{Code: "executable_changed", Message: err.Error()})
+		} else if err := o.executable.remove(); err != nil {
+			violations = append(violations, MachineViolation{Code: "executable_cleanup_failed", Message: err.Error()})
+		}
+	}
+	if err := o.lock.Release(); err != nil {
+		violations = append(violations, MachineViolation{Code: "lock_release_failed", Message: err.Error()})
+	}
+	return violations
+}
+
+// finish closes the ownership of a loop that is about to return report and err,
+// and adds what the user has to know about the copy and the lock. A new violation
+// fails a successful loop; one that already failed keeps its outcome.
+func (o *loopOwnership) finish(report *LoopDiagnostic, err error) error {
+	violations := o.close()
+	if len(violations) == 0 && !o.executableChanged {
 		return err
 	}
-	return o.lock.Release()
+	advice := "The mutation lock was released."
+	if loopViolationReported(violations, "lock_release_failed") {
+		advice = o.lockAdvice()
+	}
+	if o.executableChanged {
+		advice = fmt.Sprintf("Do not run the changed staged executable %s. %s", o.executable.Path, advice)
+	}
+	if err != nil {
+		for _, violation := range violations {
+			err = fmt.Errorf("%w; %s: %s", err, violation.Code, violation.Message)
+		}
+		return fmt.Errorf("%w. %s", err, advice)
+	}
+	if len(violations) != 0 {
+		report.MutationViolations = append(report.MutationViolations, violations...)
+		report.NextAction = "Inspect the mutation violations first. " + report.NextAction
+		switch report.Outcome {
+		case "no_work", "iteration_limit":
+			report.Outcome = "invalid_postflight"
+		case "batch_pass":
+			report.Outcome = "batch_partial"
+		}
+	}
+	report.NextAction += " " + advice
+	return nil
+}
+
+// lockAdvice says what to do about the lock after its release failed. It looks
+// again, because `lock clear` needs a readable record and must not be suggested
+// for another writer's lock.
+func (o *loopOwnership) lockAdvice() string {
+	status, err := repolock.Inspect(o.lock.Repository())
+	switch {
+	case err != nil:
+		return fmt.Sprintf("The mutation lock may still be held, and `taskrail lock clear` cannot clear a lock record that it cannot read. Make sure that no Taskrail process is running in any linked worktree, then remove %s.", repolock.LockPath(o.lock.Repository()))
+	case !status.Held:
+		return "No mutation lock is held, but its record disappeared while the loop ran, so another writer may have run."
+	case status.Owner.LockID != o.lock.Owner().LockID:
+		return fmt.Sprintf("Lock %s belongs to another writer, not to this loop. Inspect it with `taskrail lock status`.", status.Owner.LockID)
+	}
+	return fmt.Sprintf("The mutation lock is still held. Fix the cause that lock_release_failed names, check the lock with `taskrail lock status`, then run `taskrail lock clear %s --expect-sha256 %s`.", status.Owner.LockID, status.SHA256)
 }
 
 func randomLoopInvocationID() (string, error) {
@@ -286,13 +359,24 @@ func (e loopStagedExecutable) remove() error {
 	if err := e.validate(); err != nil {
 		return err
 	}
-	if err := os.Remove(e.Path); err != nil {
+	if err := removeStagedLoopFile(e.Path); err != nil {
 		return fmt.Errorf("remove staged executable %s: %w", e.Path, err)
 	}
-	if err := os.Remove(e.guardPath); err != nil {
+	if err := removeStagedLoopFile(e.guardPath); err != nil {
 		return fmt.Errorf("remove staged executable guard %s: %w", e.guardPath, err)
 	}
 	return nil
+}
+
+// removeStagedLoopFile retries on Windows, where a virus scanner can briefly keep a
+// program that just ran from being removed. That must not fail a finished loop.
+func removeStagedLoopFile(path string) error {
+	err := os.Remove(path)
+	for attempt := 0; err != nil && runtime.GOOS == "windows" && attempt < 20; attempt++ {
+		time.Sleep(100 * time.Millisecond)
+		err = os.Remove(path)
+	}
+	return err
 }
 
 func (e loopStagedExecutable) validate() error {

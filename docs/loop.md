@@ -113,6 +113,7 @@ check streams go to Taskrail's stderr. Exit zero without timeout, signal,
 transport/containment failure, or repository mutation passes. Taskrail compares
 managed inputs, worktree content including ignored files, Git index/refs/root-ref
 candidates, and repository-owned Git configuration before and after the check.
+In a sequential loop, the staged copy of Taskrail must also be unchanged.
 
 A failed check stops with `check_failed` and non-zero exit; it is never retried.
 Taskrail preserves the delivered commit, completion, and verification. It does
@@ -330,6 +331,26 @@ explanation:
   some point. If the last look at Git state failed, `git.clean` is `false` and means
   "not confirmed"; otherwise it says what the loop saw. If `git.descendant` is `false`
   too and both heads are equal, `git.head_after` only repeats the last known commit.
+- `executable_changed` says that the copy of Taskrail that the loop staged for its
+  children as `$TASKRAIL`, or the link that guards it, was replaced, edited, or
+  deleted, or could not be read. The loop stops, even after its last task: with
+  `invalid_postflight` after a sequential child, and with `check_failed` after a
+  sequential check, whose evidence then holds the violation. A check that an interrupt
+  stopped still ends as `child_failed`. A parallel batch looks at its own copy only at
+  the end, so what it published stays and `batch_pass` becomes `batch_partial`. Do not
+  run the changed file; the loop leaves what remains of it for you to inspect.
+- `worker_cleanup_failed` says that a parallel worker's private copy changed, or that
+  the worker could not remove that copy or release the lock of its clone. Its task is
+  not integrated.
+- `lock_release_failed` says that the loop could not release its mutation lock, or
+  found the lock record missing, damaged, or replaced. `next_action` says what it found
+  and what to do. If the lock is still this loop's, fix the cause that the violation
+  names, then run the `lock clear` command from `next_action`. If the record cannot be
+  read, `lock clear` refuses it, and `next_action` names the file to remove by hand.
+- `lock_delegation_failed` says that the loop could not update its lock record for the
+  next child, which therefore did not start.
+- `executable_cleanup_failed` says that the unchanged staged copy or its guard link
+  could not be removed.
 - `recovery_pending` keeps the outcome and advice that the loop had before it found
   the pending recovery.
 
@@ -354,8 +375,9 @@ in `process_violations` names the signal and the step it stopped. These cases
 differ:
 
 - `invalid_postflight` takes precedence when an interrupted sequential child left
-  the repository in a state that breaks the loop's rules, when the next task cannot
-  be selected or prepared, or when a recovery is pending.
+  the repository in a state that breaks the loop's rules or changed the staged copy of
+  Taskrail, when the next task cannot be selected or prepared, or when a recovery is
+  pending.
 - A parallel batch does not report an interrupt that arrives while it validates the
   repository and cleans up its workspaces at the end.
 - A sequential loop whose child or check had already failed by itself keeps that
@@ -457,6 +479,8 @@ Each invocation stages its executable under the canonical Git common directory's
 random staging ID (and the executable suffix on Windows). A matching
 `.owner-<random-id>` hard link guards its file identity. Normal cleanup validates
 the digest and both identities before removing only that invocation's pair.
+If any of these checks fails, it removes neither file but still tries to release the
+loop's lock.
 Abrupt termination can leave either or both entries; later invocations use fresh
 paths and do not reuse, overwrite, or automatically delete these leftovers.
 

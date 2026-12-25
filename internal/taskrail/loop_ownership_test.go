@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/tessariq/taskrail/internal/repolock"
@@ -118,8 +120,8 @@ func TestLoopOwnershipPinsOneExecutableAndRetainsItsLock(t *testing.T) {
 	}
 
 	staged := ownership.executable.Path
-	if err := ownership.close(); err != nil {
-		t.Fatalf("close loop ownership: %v", err)
+	if violations := ownership.close(); len(violations) != 0 {
+		t.Fatalf("close loop ownership: %+v", violations)
 	}
 	if _, err := os.Lstat(staged); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("staged executable remains after close: %v", err)
@@ -280,8 +282,152 @@ func TestLoopOwnershipRefusesToRotateAfterStagedBytesChange(t *testing.T) {
 	if err := os.WriteFile(ownership.executable.Path, []byte(original), 0o700); err != nil {
 		t.Fatalf("restore staged executable: %v", err)
 	}
-	if err := ownership.close(); err != nil {
-		t.Fatalf("close loop ownership: %v", err)
+	if violations := ownership.close(); len(violations) != 0 {
+		t.Fatalf("close loop ownership: %+v", violations)
+	}
+}
+
+// T-487: finish reports a changed copy or an unreleased lock with advice that
+// works, fails a success, and keeps an earlier failure.
+func TestLoopOwnershipFinishReportsWhatItCouldNotClose(t *testing.T) {
+	makeReadOnly := func(t *testing.T, dir string) error {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("a read-only directory does not block removal here")
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		return os.Chmod(dir, 0o500)
+	}
+	deleteCopy := func(_ *testing.T, o *loopOwnership, _ string) error { return os.Remove(o.executable.Path) }
+	pinCopy := func(t *testing.T, o *loopOwnership, _ string) error {
+		return makeReadOnly(t, filepath.Dir(o.executable.Path))
+	}
+	pinLock := func(t *testing.T, _ *loopOwnership, lockPath string) error {
+		return makeReadOnly(t, filepath.Dir(lockPath))
+	}
+	damageLock := func(_ *testing.T, _ *loopOwnership, lockPath string) error {
+		return os.WriteFile(lockPath, []byte("{}"), 0o644)
+	}
+	deleteLock := func(_ *testing.T, _ *loopOwnership, lockPath string) error { return os.Remove(lockPath) }
+	otherID := strings.Repeat("a", 32)
+	replaceLock := func(t *testing.T, o *loopOwnership, lockPath string) error {
+		record := strings.Replace(readBytes(t, lockPath), o.lock.Owner().LockID, otherID, 1)
+		return os.WriteFile(lockPath, []byte(record), 0o644)
+	}
+	const released = "The mutation lock was released."
+	for _, test := range []struct {
+		name          string
+		damage        func(t *testing.T, o *loopOwnership, lockPath string) error
+		outcome, want string
+		code          string
+		advice        string // may use the placeholders <id>, <digest> and <path> of the loop's lock
+		lockRemains   bool
+	}{
+		{"changed copy after a success", deleteCopy, "iteration_limit", "invalid_postflight", "executable_changed", released, false},
+		{"changed copy after a failure", deleteCopy, "child_failed", "child_failed", "executable_changed", released, false},
+		{"copy that cannot be removed", pinCopy, "batch_pass", "batch_partial", "executable_cleanup_failed", released, false},
+		{"lock that cannot be removed", pinLock, "no_work", "invalid_postflight", "lock_release_failed", "taskrail lock clear <id> --expect-sha256 <digest>", true},
+		{"damaged lock", damageLock, "no_work", "invalid_postflight", "lock_release_failed", "remove <path>", true},
+		{"lock of another writer", replaceLock, "no_work", "invalid_postflight", "lock_release_failed", "Lock " + otherID + " belongs to another writer", true},
+		{"missing lock", deleteLock, "no_work", "invalid_postflight", "lock_release_failed", "No mutation lock is held", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			clearLoopChildEnvironment(t)
+			_, svc := loopFixture(t)
+			ownership, err := svc.beginLoopOwnership(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			lockPath := repolock.LockPath(svc.paths.LockRepository())
+			advice := strings.NewReplacer("<id>", ownership.lock.Owner().LockID,
+				"<digest>", promptDigest([]byte(readBytes(t, lockPath))), "<path>", lockPath).Replace(test.advice)
+			if err := test.damage(t, ownership, lockPath); err != nil {
+				t.Fatal(err)
+			}
+			report := LoopDiagnostic{Outcome: test.outcome, NextAction: "Continue."}
+
+			if err := ownership.finish(&report, nil); err != nil {
+				t.Fatal(err)
+			}
+
+			if len(report.MutationViolations) != 1 || report.MutationViolations[0].Code != test.code {
+				t.Errorf("violations = %+v, want one %s", report.MutationViolations, test.code)
+			}
+			if report.Outcome != test.want {
+				t.Errorf("outcome = %s, want %s", report.Outcome, test.want)
+			}
+			if !strings.Contains(report.NextAction, "Continue.") || !strings.Contains(report.NextAction, advice) {
+				t.Errorf("next action %q, want the earlier advice and %q", report.NextAction, advice)
+			}
+			if _, err := os.Lstat(lockPath); (err == nil) != test.lockRemains {
+				t.Errorf("lock record after finish: %v, want it to remain: %t", err, test.lockRemains)
+			}
+		})
+	}
+}
+
+// T-487: a refusal keeps its machine code and gains everything finish could not close.
+func TestLoopOwnershipFinishAddsEveryFailureToRefusal(t *testing.T) {
+	clearLoopChildEnvironment(t)
+	_, svc := loopFixture(t)
+	ownership, err := svc.beginLoopOwnership(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := repolock.LockPath(svc.paths.LockRepository())
+	if err := os.WriteFile(lockPath, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(ownership.executable.Path); err != nil {
+		t.Fatal(err)
+	}
+	var report LoopDiagnostic
+
+	err = ownership.finish(&report, invalidArgumentsf("refused"))
+
+	if code := MachineFailureFor(err).Code; code != MachineCodeInvalidArguments {
+		t.Errorf("refusal code = %s, want invalid_arguments", code)
+	}
+	for _, want := range []string{"refused", "executable_changed", "lock_release_failed", "Do not run the changed staged executable ", "remove " + lockPath} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal = %v, want it to contain %q", err, want)
+		}
+	}
+	if report.Outcome != "" {
+		t.Errorf("outcome = %s, want none for a refusal", report.Outcome)
+	}
+	if _, err := os.Lstat(lockPath); err != nil {
+		t.Errorf("damaged lock record after finish: %v, want it to remain", err)
+	}
+}
+
+// T-487: a lock that the loop cannot hand to its next child is no changed executable.
+func TestLoopIterationNamesALockItCannotDelegate(t *testing.T) {
+	clearLoopChildEnvironment(t)
+	repo, svc := loopFixture(t)
+	writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
+	setLoopPolicy(t, repo, "T-001-ready", "allow", "independent work")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-m", "allow task")
+	snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"not-run"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.prompt, err = svc.freezeLoopPrompt(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	ownership, err := svc.beginLoopOwnership(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ownership.close() })
+	if err := os.WriteFile(repolock.LockPath(svc.paths.LockRepository()), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	iteration, completed, mutation, _ := svc.runLoopIteration(context.Background(), snapshot, ownership, TaskLoopRow{TaskID: "T-001-ready"})
+
+	if completed != 0 || iteration.Outcome != "invalid_postflight" || len(mutation) != 1 || mutation[0].Code != "lock_delegation_failed" {
+		t.Fatalf("iteration = %+v, completed %d, violations %+v", iteration, completed, mutation)
 	}
 }
 

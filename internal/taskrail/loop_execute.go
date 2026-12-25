@@ -103,7 +103,7 @@ func (s *Service) loopExecute(ctx context.Context, invocation LoopInvocation, pr
 	return report, err
 }
 
-func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, preparedResultFile bool) (LoopDiagnostic, error) {
+func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, preparedResultFile bool) (report LoopDiagnostic, err error) {
 	if invocation.DryRun {
 		return LoopDiagnostic{}, invalidArgumentsf("loop execution does not accept --dry-run")
 	}
@@ -137,7 +137,7 @@ func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, prepar
 	if err != nil {
 		return LoopDiagnostic{}, err
 	}
-	defer ownership.close()
+	defer func() { err = ownership.finish(&report, err) }()
 
 	diagnostic := loopDiagnosticBase(snapshot, ownership)
 	if selection.Action == "none" {
@@ -167,7 +167,7 @@ func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, prepar
 		diagnostic.Git = s.loopPostflightDelivery(ctx, snapshot, iteration, mutation)
 		var checkErr error
 		if iteration.Outcome == "completed_pass" && snapshot.check != nil {
-			iteration.Check, checkErr = s.runLoopCheck(ctx, snapshot)
+			iteration.Check, checkErr = s.runDeliveredCheck(ctx, snapshot, ownership)
 			if errors.Is(checkErr, errLoopCheckFailed) {
 				iteration.Outcome = "check_failed"
 			}
@@ -266,7 +266,30 @@ func loopDiagnosticBase(snapshot LoopPreflightSnapshot, ownership *loopOwnership
 }
 
 func (s *Service) runLoopIteration(ctx context.Context, snapshot LoopPreflightSnapshot, ownership *loopOwnership, selected TaskLoopRow) (LoopIteration, int, []MachineViolation, []MachineViolation) {
-	return s.runLoopIterationTo(ctx, snapshot, ownership, selected, nil, nil)
+	iteration, completed, mutation, process := s.runLoopIterationTo(ctx, snapshot, ownership, selected, nil, nil)
+	if completed != 0 {
+		if err := ownership.checkExecutable(); err != nil {
+			mutation = append(mutation, MachineViolation{Code: "executable_changed", Message: err.Error()})
+			iteration.Outcome = "invalid_postflight"
+		}
+	}
+	return iteration, completed, mutation, process
+}
+
+// runDeliveredCheck is runLoopCheck for a sequential loop. A check that changed
+// the staged executable fails like one that changed the repository.
+func (s *Service) runDeliveredCheck(ctx context.Context, snapshot LoopPreflightSnapshot, ownership *loopOwnership) (*LoopCheckEvidence, error) {
+	evidence, checkErr := s.runLoopCheck(ctx, snapshot)
+	if evidence == nil {
+		return nil, checkErr
+	}
+	if err := ownership.checkExecutable(); err != nil {
+		evidence.MutationViolations = sortedByContractKey(append(evidence.MutationViolations, MachineViolation{Code: "executable_changed", Message: err.Error()}), violationOrderKey)
+		if checkErr == nil {
+			checkErr = errLoopCheckFailed
+		}
+	}
+	return evidence, checkErr
 }
 
 func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflightSnapshot, ownership *loopOwnership, selected TaskLoopRow, stdout, stderr io.Writer, sequence ...*repolock.FollowupSequence) (LoopIteration, int, []MachineViolation, []MachineViolation) {
@@ -280,7 +303,11 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 	}
 	identity, err := ownership.delegate(s.loopDelegationGrant(selected.TaskID, sequence...))
 	if err != nil {
-		return LoopIteration{TaskID: selected.TaskID, Outcome: "invalid_postflight", Policy: selected, Prompt: loopIterationPrompt(prompt)}, 0, []MachineViolation{{Code: "executable_changed", Message: err.Error()}}, []MachineViolation{}
+		code := "lock_delegation_failed"
+		if ownership.executableChanged {
+			code = "executable_changed"
+		}
+		return LoopIteration{TaskID: selected.TaskID, Outcome: "invalid_postflight", Policy: selected, Prompt: loopIterationPrompt(prompt)}, 0, []MachineViolation{{Code: code, Message: err.Error()}}, []MachineViolation{}
 	}
 	execution, launchErr := launchLoopChild(loopChildLaunch{Command: snapshot.Invocation().Child, Context: ctx, Timeout: snapshot.Invocation().Timeout, Prompt: []byte(prompt.Content), RepositoryRoot: s.paths.WorktreeRoot, Identity: identity, Stdout: stdout, Stderr: stderr})
 	if launchErr != nil {
@@ -301,7 +328,7 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 	iteration.Validation = loopValidation(finalValidation)
 	var mutation []MachineViolation
 	retryInterruptedUntil(ctx, func() bool {
-		mutation = s.loopPostflightMutations(snapshot, iteration, identity)
+		mutation = s.loopPostflightMutations(snapshot, iteration)
 		return len(mutation) == 0
 	})
 	if len(mutation) != 0 {
@@ -330,7 +357,7 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 
 // loopPostflightMutations compares the repository a child left with its frozen
 // preflight and the delivery its lifecycle claims.
-func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iteration LoopIteration, identity loopChildIdentity) []MachineViolation {
+func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iteration LoopIteration) []MachineViolation {
 	postInputs, inputErr := loopInputBytes(s.paths)
 	postGit, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
 	rootRefs, refErr := loopRootRefCandidates(s.paths.GitDir, s.paths.GitCommonDir)
@@ -342,7 +369,7 @@ func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iterat
 	mutation := checkLoopIntegrity(loopIntegrityEvidence{Preflight: snapshot, SelectedTask: iteration.TaskID, PlanningDir: planningDir,
 		VerifyDir: verifyDir, Inputs: postInputs, Git: postGit, RootRefs: rootRefs,
 		GitConfig: gitConfig,
-		Storage:   loopStoragePointer(s.paths), Review: loopReviewPointer(snapshot), Executable: &identity, ExpectedExecutable: &identity})
+		Storage:   loopStoragePointer(s.paths), Review: loopReviewPointer(snapshot)})
 	_, deliveryViolations := validateLoopDelivery(loopDeliveryEvidence{Root: s.paths.WorktreeRoot, Preflight: snapshot, Postflight: postGit,
 		PostflightInputs: postInputs, PlanningDir: planningDir, VerifyDir: verifyDir,
 		SelectedTask: iteration.TaskID, LifecycleCandidate: valueOrEmpty(iteration.LifecycleCandidate), IntegrityViolations: mutation, ChildFailed: iteration.Outcome == "child_failed"})

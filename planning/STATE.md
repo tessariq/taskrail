@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-25T12:52:37Z"
+updated_at: "2026-12-25T14:20:16Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-491-keep-the-source-valid-when-an-old-verification at 2026-12-25T12:52:37Z id e7e3d5ad95465450edc3bc154d4fdb12
-last_verification_id: e7e3d5ad95465450edc3bc154d4fdb12
-last_verified_completion_id: 6e270a3ed4c5bdcb8ff34bff60e95cd6
+last_verification_result: pass for T-487-report-a-staged-executable-changed-by-the-last at 2026-12-25T14:20:16Z id 81c8339d82e2d571f3e10c55bcc068ab
+last_verification_id: 81c8339d82e2d571f3e10c55bcc068ab
+last_verified_completion_id: 55637244457dfff876ec0de1177a585c
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-491-keep-the-source-valid-when-an-old-verification at 2026-12-25T12:52:37Z id e7e3d5ad95465450edc3bc154d4fdb12
+- pass for T-487-report-a-staged-executable-changed-by-the-last at 2026-12-25T14:20:16Z id 81c8339d82e2d571f3e10c55bcc068ab
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 84
+- todo: 83
 - in_progress: 0
-- completed: 409
+- completed: 410
 - blocked: 0
 - cancelled: 0

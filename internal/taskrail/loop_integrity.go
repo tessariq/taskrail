@@ -15,18 +15,16 @@ import (
 // Delivery shape remains T-313's responsibility; this checker only preserves
 // inputs that delivery does not authorize changing.
 type loopIntegrityEvidence struct {
-	Preflight          LoopPreflightSnapshot
-	SelectedTask       string
-	PlanningDir        string
-	VerifyDir          string
-	Inputs             map[string][]byte
-	Git                LoopGitSnapshot
-	RootRefs           map[string][]byte
-	GitConfig          map[string]loopGitConfigFile
-	Storage            *LoopStorageSnapshot
-	Review             *LoopReviewSnapshot
-	Executable         *loopChildIdentity
-	ExpectedExecutable *loopChildIdentity
+	Preflight    LoopPreflightSnapshot
+	SelectedTask string
+	PlanningDir  string
+	VerifyDir    string
+	Inputs       map[string][]byte
+	Git          LoopGitSnapshot
+	RootRefs     map[string][]byte
+	GitConfig    map[string]loopGitConfigFile
+	Storage      *LoopStorageSnapshot
+	Review       *LoopReviewSnapshot
 }
 
 // checkLoopIntegrity reports all post-child input and ledger violations. Its
@@ -77,11 +75,6 @@ func loopIntegrityObservationViolations(evidence loopIntegrityEvidence) []Machin
 		violations = append(violations, loopIntegrityViolation("postflight_evidence_missing", "review policy observation is required", nil))
 	} else if *evidence.Review != evidence.Preflight.Review() {
 		violations = append(violations, loopIntegrityViolation("review_policy_changed", "review policy changed", nil))
-	}
-	if evidence.ExpectedExecutable == nil || evidence.Executable == nil {
-		violations = append(violations, loopIntegrityViolation("postflight_evidence_missing", "staged executable observation is required", nil))
-	} else if *evidence.ExpectedExecutable != *evidence.Executable {
-		violations = append(violations, loopIntegrityViolation("executable_changed", "staged executable changed", nil))
 	}
 	return violations
 }
