@@ -161,7 +161,7 @@ func (s *Service) Unblock(taskID, reason string) (result UnblockResult, err erro
 	task.Frontmatter.Status = "todo"
 	task.Frontmatter.UpdatedAt = now
 	if note := strings.TrimSpace(reason); note != "" {
-		appendTaskNote(task, fmt.Sprintf("- %s: %s", now, note))
+		appendTaskNote(task, textNoteLine(now, note))
 	}
 
 	state.Frontmatter.UpdatedAt = now
@@ -257,7 +257,7 @@ func (s *Service) finishTask(w writerCommand, taskID, status, note string) (outc
 	task.Frontmatter.Status = status
 	task.Frontmatter.UpdatedAt = now
 	if note != "" {
-		appendTaskNote(task, fmt.Sprintf("- %s: %s", now, note))
+		appendTaskNote(task, textNoteLine(now, note))
 	}
 
 	if state.Frontmatter.CurrentTask == taskID {

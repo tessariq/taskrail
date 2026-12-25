@@ -114,9 +114,17 @@ func TestDuplicateScaffoldSectionsFlagsRepeatedHeadings(t *testing.T) {
 	}
 }
 
-// TestScaffoldSectionHeadingsMatchScaffoldOutput ties the guarded heading list to
-// the scaffold it claims to mirror: a section added to or renamed in
-// renderNewTaskBody would otherwise silently fall out of the guard's scope.
+// scaffoldSectionHeadings are the level-two headings native producers own.
+var scaffoldSectionHeadings = []string{
+	"## Description",
+	"## Acceptance",
+	"## Verification Notes",
+	implementationNotesHeading,
+}
+
+// TestScaffoldSectionHeadingsMatchScaffoldOutput ties the heading list to the
+// scaffold: a section added to or renamed in renderNewTaskBody would otherwise
+// silently fall out of the duplicate check.
 func TestScaffoldSectionHeadingsMatchScaffoldOutput(t *testing.T) {
 	var rendered []string
 	for _, line := range strings.Split(renderNewTaskBody("T-001", "Example", ""), "\n") {
@@ -129,7 +137,7 @@ func TestScaffoldSectionHeadingsMatchScaffoldOutput(t *testing.T) {
 	slices.Sort(want)
 	slices.Sort(rendered)
 	if !slices.Equal(rendered, want) {
-		t.Errorf("renderNewTaskBody sections = %q, guarded headings = %q", rendered, want)
+		t.Errorf("renderNewTaskBody sections = %q, scaffoldSectionHeadings = %q", rendered, want)
 	}
 }
 

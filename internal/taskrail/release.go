@@ -70,7 +70,7 @@ func (s *Service) ReleaseTask(input ReleaseTaskInput) (result ReleaseTaskResult,
 	now := timestamp(s.now())
 	candidate.Frontmatter.Status = "todo"
 	candidate.Frontmatter.UpdatedAt = now
-	appendTaskNote(&candidate, fmt.Sprintf("- %s: %s", now, reason))
+	appendTaskNote(&candidate, textNoteLine(now, reason))
 	after, err := patchLifecycleTaskBytes(before, &candidate, map[string]string{
 		"status": "todo", "updated_at": fmt.Sprintf("%q", now),
 	})

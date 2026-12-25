@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-25T14:26:27Z"
+updated_at: "2026-12-25T16:18:44Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-487-report-a-staged-executable-changed-by-the-last at 2026-12-25T14:20:16Z id 81c8339d82e2d571f3e10c55bcc068ab
-last_verification_id: 81c8339d82e2d571f3e10c55bcc068ab
-last_verified_completion_id: 55637244457dfff876ec0de1177a585c
+last_verification_result: pass for T-492-keep-note-text-from-breaking-the-task-file at 2026-12-25T16:18:44Z id c2199b2cd8813e061c8cffdf44e6cafe
+last_verification_id: c2199b2cd8813e061c8cffdf44e6cafe
+last_verified_completion_id: 1b9cc4a0bd7eb70399224ad6df1faa59
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-487-report-a-staged-executable-changed-by-the-last at 2026-12-25T14:20:16Z id 81c8339d82e2d571f3e10c55bcc068ab
+- pass for T-492-keep-note-text-from-breaking-the-task-file at 2026-12-25T16:18:44Z id c2199b2cd8813e061c8cffdf44e6cafe
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 83
 - in_progress: 0
-- completed: 410
+- completed: 411
 - blocked: 0
 - cancelled: 0

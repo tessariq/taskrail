@@ -996,7 +996,7 @@ func TestNativeTaskProducersUseOutcomeFocusedBodyContract(t *testing.T) {
 		TaskID:              "T-002",
 		Result:              "pass",
 		Summary:             "A deferred outcome remains",
-		Details:             "Deliver the deferred boundary behavior as one integrated result.",
+		Details:             "Evidence for the report only.",
 		CreateFollowup:      true,
 		FollowupTitle:       "Verification follow-up",
 		FollowupDescription: "Deliver the deferred boundary behavior as one integrated result.",
@@ -1032,6 +1032,9 @@ func TestNativeTaskProducersUseOutcomeFocusedBodyContract(t *testing.T) {
 		t.Fatalf("implementation follow-up lost provenance: %s", implementationTask.Body)
 	}
 	verificationTask, _ := taskByID(tasks, verification.FollowupTaskID)
+	if !strings.Contains(verificationTask.Body, "outcome: Deliver the deferred boundary behavior as one integrated result.\n") {
+		t.Fatalf("verification follow-up does not carry its description: %s", verificationTask.Body)
+	}
 	if !strings.Contains(verificationTask.Body, "owns integrated delivery") {
 		t.Fatalf("verification follow-up does not identify its integrated owner: %s", verificationTask.Body)
 	}
@@ -1073,51 +1076,20 @@ func TestNativeTaskProducersRejectBodyShapeInjection(t *testing.T) {
 		}
 	})
 
-	for _, tc := range []struct {
-		name  string
-		input VerifyInput
-	}{
-		{
-			name:  "follow-up title",
-			input: VerifyInput{FollowupTitle: "Injected title\n## Acceptance"},
-		},
-		{
-			name:  "follow-up description",
-			input: VerifyInput{FollowupTitle: "Follow-up", FollowupDescription: "Deferred work\n\n## Acceptance"},
-		},
-		{
-			name:  "equivalent follow-up description heading",
-			input: VerifyInput{FollowupTitle: "Follow-up", FollowupDescription: "Deferred work\n\n  ## Acceptance ##"},
-		},
-		{
-			name:  "follow-up details fallback",
-			input: VerifyInput{FollowupTitle: "Follow-up", Details: "Deferred work\n\n## Verification Notes"},
-		},
-		{
-			name:  "unclosed follow-up description fence",
-			input: VerifyInput{FollowupTitle: "Follow-up", FollowupDescription: "```markdown\nDeferred work"},
-		},
-	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			repo := seedFixtureRepo(t)
-			writeTask(t, repo, "T-002", "Parent", "completed", "high", "specs/v0.1.0.md#summary", nil)
-			svc := newTestService(t, repo, time.Date(2026, 8, 22, 12, 0, 0, 0, time.UTC))
-			before := snapshotTree(t, repo)
-			input := tc.input
-			input.TaskID = "T-002"
-			input.Result = "pass"
-			input.Summary = "deferred work"
-			input.CreateFollowup = true
-			if _, err := svc.Verify(input); err == nil {
-				t.Fatal("expected follow-up body shape rejection")
-			}
-			if got := snapshotTree(t, repo); !maps.Equal(before, got) {
-				t.Fatal("rejected follow-up changed the repository")
-			}
-		})
-	}
+	t.Run("follow-up title", func(t *testing.T) {
+		t.Parallel()
+		repo := seedFixtureRepo(t)
+		writeTask(t, repo, "T-002", "Parent", "completed", "high", "specs/v0.1.0.md#summary", nil)
+		svc := newTestService(t, repo, time.Date(2026, 8, 22, 12, 0, 0, 0, time.UTC))
+		before := snapshotTree(t, repo)
+		_, err := svc.Verify(VerifyInput{TaskID: "T-002", Result: "pass", Summary: "deferred work", CreateFollowup: true, FollowupTitle: "Injected title\n## Acceptance"})
+		if err == nil {
+			t.Fatal("expected multiline follow-up title rejection")
+		}
+		if got := snapshotTree(t, repo); !maps.Equal(before, got) {
+			t.Fatal("rejected follow-up changed the repository")
+		}
+	})
 }
 
 func assertOutcomeFocusedTaskBody(t *testing.T, task *Task) {

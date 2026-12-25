@@ -46,6 +46,23 @@ operations (no `git mv` staging), and each writer publishes only the task and st
 files it declares. A concurrent writer refuses with `lock_held`; unselected task
 bytes are never re-encoded.
 
+Notes and reasons may contain any Markdown, except the path of a file under
+`planning/artifacts/`. This covers `complete --note`, `block --reason`,
+`unblock --reason`, and the `--details` or `--followup-description` of a created
+follow-up task. Text of one line stays on the line of its entry. Text of more
+lines, whether they end with LF, CR, or CRLF, is written below that line as a
+quote (`  > `), so Taskrail never reads a heading, a code fence, or a copied
+verification line in it as its own. Other control characters are kept as they are.
+`task release --reason` takes one line without control characters. In a task
+file, a note or reason of one line that alone would read as a verification record
+is quoted too.
+
+Text that an older version wrote into a task file is not changed, so a heading or
+an open code fence in it can still affect that task. An older `STATE.md` with a
+block reason of more than one line, or with `## Notes` in a reason or title, gets
+its new form from the next command that writes `STATE.md`. Until then `repair`
+reports the difference, and `repair --apply` fixes it.
+
 Each successful `complete` also creates a fresh random lower-case 32-hex
 `completion_id`, persists it on the completed task, and returns that exact value.
 Completing again replaces the identity, and completion clears prior task-level

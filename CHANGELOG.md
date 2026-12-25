@@ -36,6 +36,11 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- Headings, code fences, carriage returns, and copied verification lines in a new
+  `--note`, `--reason`, `--details`, or `--followup-description` no longer make
+  `validate` fail, a `loop` reject finished work, or `verify` refuse a follow-up.
+  Text of more than one line is now written as a quote. `## Notes` in a block
+  reason or task title no longer removes sections from `STATE.md`.
 - A `loop` no longer ends as a success when a sequential child, a `--check`, or the
   aggregate child replaced, edited, or deleted its staged executable (`$TASKRAIL`). It
   reports `executable_changed` once and releases the mutation lock. Before, it could

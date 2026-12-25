@@ -656,15 +656,17 @@ func renderStateBodyV2(state stateV2Frontmatter, tasks []*Task) string {
 // stripStateNotesSection removes the rendered `## Notes` section schema 2 drops,
 // leaving every other section and the trailing task counts untouched.
 func stripStateNotesSection(body string) string {
-	start := strings.Index(body, "## Notes\n")
+	// Only whole heading lines count: a blocker's reason may contain the same words.
+	start := strings.Index(body, "\n## Notes\n")
 	if start < 0 {
 		return body
 	}
-	end := strings.Index(body[start:], "## Task Counts\n")
+	start++
+	end := strings.Index(body[start:], "\n## Task Counts\n")
 	if end < 0 {
 		return strings.TrimRight(body[:start], "\n") + "\n"
 	}
-	return body[:start] + body[start+end:]
+	return body[:start] + body[start+end+1:]
 }
 
 func legacyStateShape(state stateV2Frontmatter) StateFrontmatter {

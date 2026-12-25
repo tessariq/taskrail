@@ -25,8 +25,8 @@ func TestLoopIntegrityAcceptsEveryLifecycleSequence(t *testing.T) {
 		{"fail", "start fail complete pass", "completed_pass"},
 		{"", "start fail complete-silent fail pass", "completed_pass"},
 		{"", "start fail fail complete-quote pass", "completed_pass"},
-		// The open fence hides every later note from Markdown.
-		{"block-fence unblock", "start fail fail complete pass pass", "completed_pass"},
+		// An older version left an open fence, which hides every later note.
+		{"old-fence", "start fail fail complete pass pass", "completed_pass"},
 	} {
 		t.Run(test.before+"/"+test.child, func(t *testing.T) {
 			repo, svc := loopFixture(t)
@@ -203,8 +203,9 @@ func runLoopSequence(t *testing.T, svc *Service, steps string) {
 			_, err = svc.Complete(loopSequenceTask, "fixed:\n"+notes[0])
 		case "block":
 			_, err = svc.Block(loopSequenceTask, "stuck")
-		case "block-fence":
-			_, err = svc.Block(loopSequenceTask, "stuck\n```")
+		case "old-fence":
+			taskPath := filepath.Join(svc.paths.TasksDir, loopSequenceTask+".md")
+			writeFile(t, taskPath, readBytes(t, taskPath)+"\n## Implementation Notes\n\n- 2026-01-01T00:00:00Z: stuck\n```\n")
 		case "unblock":
 			_, err = svc.Unblock(loopSequenceTask, "ready")
 		default:

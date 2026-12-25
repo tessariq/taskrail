@@ -143,7 +143,8 @@ TODO: state one independently meaningful outcome. Do not bundle independently va
 // renderFollowupTaskBody records the deferred outcome and makes the newly
 // created task its integrated owner while retaining the native body contract.
 func renderFollowupTaskBody(id, title, description, sourceID string) string {
-	description = fmt.Sprintf("Deferred independently meaningful outcome: %s\n\nThis task owns integrated delivery of the deferred outcome and its invariant after %s's verification.", description, sourceID)
+	description = labelledText("Deferred independently meaningful outcome:", description) +
+		fmt.Sprintf("\n\nThis task owns integrated delivery of the deferred outcome and its invariant after %s's verification.", sourceID)
 	return renderOutcomeFocusedTaskBody(id, title, description)
 }
 
@@ -232,7 +233,11 @@ func renderStateBodySchema1(state StateFrontmatter, tasks []*Task) string {
 		builder.WriteString("- None\n\n")
 	} else {
 		for _, blocker := range state.Blockers {
-			fmt.Fprintf(&builder, "- %s\n", blocker)
+			label, text := "-", blocker
+			if id, reason, ok := strings.Cut(blocker, ": "); ok && !strings.ContainsAny(id, "\r\n") {
+				label, text = "- "+id+":", reason
+			}
+			builder.WriteString(labelledText(label, text) + "\n")
 		}
 		builder.WriteString("\n")
 	}

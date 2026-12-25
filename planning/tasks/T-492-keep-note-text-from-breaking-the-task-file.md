@@ -1,12 +1,17 @@
 ---
 id: T-492-keep-note-text-from-breaking-the-task-file
 title: Keep note text from breaking the task file
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies:
     - T-488-accept-a-second-verification-by-the-same-loop-child
-updated_at: "2026-12-25T10:19:56Z"
+updated_at: "2026-12-25T16:18:44Z"
+completion_id: "1b9cc4a0bd7eb70399224ad6df1faa59"
+last_verification_id: "c2199b2cd8813e061c8cffdf44e6cafe"
+last_verification_result: pass
+last_verified_at: "2026-12-25T16:18:44Z"
+last_verified_completion_id: "1b9cc4a0bd7eb70399224ad6df1faa59"
 ---
 
 # T-492-keep-note-text-from-breaking-the-task-file Keep note text from breaking the task file
@@ -44,3 +49,6 @@ file.
 - Run a one-task loop with the real CLI whose child completes with a `## Result` note, before and after the fix.
 
 ## Implementation Notes
+
+- 2026-12-25T16:18:43Z: Notes, reasons, and follow-up descriptions of more than one line are written as a quote, and so is a single line that alone would read as a verification record. No accepted text changes how the task file or STATE.md is read. 31 note texts and 32 follow-up texts pass with the real CLI, including real loops; 21 and 11 failed before.
+- 2026-12-25T16:18:44Z: verification pass id c2199b2cd8813e061c8cffdf44e6cafe previous none completion 1b9cc4a0bd7eb70399224ad6df1faa59

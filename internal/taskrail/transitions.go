@@ -819,9 +819,6 @@ func (s *Service) createFollowupTask(tasks []*Task, source *Task, input VerifyIn
 	if err := ensurePortableNote("follow-up description", description); err != nil {
 		return nil, nil, WithMachineErrorCode(MachineCodeInvalidArguments, err)
 	}
-	if err := rejectScaffoldHeading("follow-up description", description); err != nil {
-		return nil, nil, WithMachineErrorCode(MachineCodeInvalidArguments, err)
-	}
 	nextID, warnings, err := transitionFollowupTaskID(tasks, title)
 	if err != nil {
 		return nil, nil, err
