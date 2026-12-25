@@ -18,10 +18,8 @@ func newSpecCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "spec",
 		Short: "Inspect and author Taskrail specs",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return cmd.Help()
-		},
+		Args:  machineArgs(cobra.NoArgs),
+		RunE:  printGroupHelp,
 	}
 	cmd.AddCommand(newSpecActivateCmd(), newSpecListCmd(), newSpecShowCmd(), newSpecAddCmd(), newSpecDiffCmd())
 	return cmd

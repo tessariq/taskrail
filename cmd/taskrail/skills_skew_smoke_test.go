@@ -98,6 +98,13 @@ func TestSkillSkewWarningSurvivesAnArgumentRejection(t *testing.T) {
 	if !strings.Contains(stderr, "v0.0.1-stale") {
 		t.Errorf("stderr %q lost the skew warning", stderr)
 	}
+
+	// The newer binary may also know a subcommand that this one does not.
+	for _, args := range [][]string{{"task", "newer"}, {"task", "newer", "--json"}} {
+		if _, stderr, err := runRootSplit(t, args...); err == nil || !strings.Contains(stderr, "v0.0.1-stale") {
+			t.Errorf("%v: error = %v, stderr = %q, want a refusal with the skew warning", args, err, stderr)
+		}
+	}
 }
 
 // A stale skill is a missed improvement, not invalid state: validate still

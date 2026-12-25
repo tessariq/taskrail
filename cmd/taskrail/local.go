@@ -9,7 +9,12 @@ import (
 )
 
 func newLocalCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "local", Short: "Inspect and promote local planning storage"}
+	cmd := &cobra.Command{
+		Use:   "local",
+		Short: "Inspect and promote local planning storage",
+		Args:  machineArgs(cobra.NoArgs),
+		RunE:  printGroupHelp,
+	}
 	cmd.AddCommand(newLocalStatusCmd(), newLocalPathCmd(), newLocalPromoteCmd())
 	return cmd
 }

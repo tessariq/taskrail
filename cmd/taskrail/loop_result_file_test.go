@@ -91,7 +91,8 @@ func TestLoopResultFileStaysOutsideRepositoryWhenDiscoveryFails(t *testing.T) {
 }
 
 // T-472, T-479: an unset shell variable must not pass for an omitted flag.
-func TestLoopRefusesEmptyFlagValuesBeforeAnyChild(t *testing.T) {
+// T-490: neither mode may drop the envelope of a combination it refuses.
+func TestLoopRefusesArgumentsBeforeAnyChild(t *testing.T) {
 	clearLoopExecutionEnvironment(t)
 	root := setupLoopDryRunRepo(t)
 	writeTask(t, root, "T-001-ready", "todo", "")
@@ -150,6 +151,8 @@ func TestLoopRefusesEmptyFlagValuesBeforeAnyChild(t *testing.T) {
 	const authorization = "--allow-prompt-override-sha256"
 	assertAllModesRefuse(t, "--result-file")
 	assertAllModesRefuse(t, authorization)
+	t.Run("child of a dry run", func(t *testing.T) { assertRefused(t, []string{"--dry-run", "--json"}, child) })
+	t.Run("JSON execution", func(t *testing.T) { assertRefused(t, []string{"--json"}, child) })
 
 	_, _, err = runRootSplit(t, slices.Concat([]string{"loop"}, child)...)
 	if loopGitOutput(t, root, "log", "-1", "--format=%s") != "child ran\n" {
@@ -240,15 +243,18 @@ func TestLoopArgumentRefusalsReachTheResultFileOnly(t *testing.T) {
 
 	t.Run("JSON output, then an existing destination", func(t *testing.T) {
 		result := filepath.Join(outside, "json.json")
-		args := []string{"loop", "--json", "--result-file", result, "--check", "", "--", "not-run"}
+		args := []string{"loop", "--json", "--result-file", result, "--", "not-run"}
 		stdout, _, _ := runRootSplit(t, args...)
 		published, err := os.ReadFile(result)
 		if err != nil || decodeMachineError(t, stdout).Code != invalid || decodeMachineError(t, string(published)).Code != invalid {
 			t.Fatalf("stdout %s, result file %s (%v), want %s in both", stdout, published, err, invalid)
 		}
-		_, _, err = runRootSplit(t, args...)
+		stdout, _, err = runRootSplit(t, args...)
 		if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeDestinationExists {
 			t.Fatalf("loop error = %v, want %s", err, taskrail.MachineCodeDestinationExists)
+		}
+		if failure := decodeMachineError(t, stdout); failure.Code != invalid {
+			t.Fatalf("stdout = %s, want the envelope of the refused argument", stdout)
 		}
 		if content, err := os.ReadFile(result); err != nil || string(content) != string(published) {
 			t.Fatalf("existing destination = %q (%v), want it untouched", content, err)

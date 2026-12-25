@@ -29,6 +29,7 @@ func newCoverageCmd() *cobra.Command {
 			"with --area and is advisory by default. --fail-on <category> opts into an " +
 			"exit-code gate for --gaps, mirroring --min: the command exits non-zero when a " +
 			"signal of the named category is present, leaving the report and validate unchanged.",
+		Args: machineArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			minSet := cmd.Flags().Changed("min")
 			areaSet := cmd.Flags().Changed("area")

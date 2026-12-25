@@ -12,6 +12,8 @@ func newTaskLoopCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "loop",
 		Short: "Inspect and manage task-local unattended loop policy",
+		Args:  machineArgs(cobra.NoArgs),
+		RunE:  printGroupHelp,
 	}
 	cmd.AddCommand(newTaskLoopListCmd())
 	cmd.AddCommand(newTaskLoopMutationCmd(taskrail.LoopPolicyAllow))

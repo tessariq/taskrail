@@ -91,6 +91,14 @@ command cannot parse, such as an unknown flag or a malformed value, wherever
 `--json` appears among its flags. A `--json` after `--` or used as another
 flag's value is not a request for machine output.
 
+A `--json` command that takes no operand refuses one with `invalid_arguments`,
+so `taskrail init sub/dir` writes nothing. `taskrail loop` refuses a child command
+with `--json` the same way: a dry run starts no child, and an execution streams
+the child's output. A command group such as `taskrail task` prints its help when
+called alone or with `--help`, and otherwise refuses an unknown subcommand with
+exit code 1 and a text error on stderr. That error is never an envelope, because
+no command was selected.
+
 This is the one-time v0.5 break from pre-v0.5 bare result objects: consumers
 read command payloads under `result`, and there is no legacy-output switch.
 `schema_version` versions the whole document, including result, warning, error,

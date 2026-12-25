@@ -2,9 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/tessariq/taskrail/internal/taskrail"
 )
 
 // The init and status documents an agent actually receives from the CLI, rather
@@ -62,6 +66,26 @@ func TestInitJSONPublishesTheContractedResult(t *testing.T) {
 	}
 	if string(result.Validation) != "null" {
 		t.Fatalf("validation = %s, want null", result.Validation)
+	}
+}
+
+// T-490: `init sub/dir` must not initialize the current directory instead.
+func TestInitRefusesOperandsBeforeWriting(t *testing.T) {
+	root := setupUnmarkedRepo(t)
+	before := readAllFiles(t, root)
+	for _, args := range [][]string{{"init", "sub/dir"}, {"init", "sub/dir", "--with-skills", "--json"}} {
+		stdout, _, err := runRootSplit(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "sub/dir") {
+			t.Errorf("%v: error = %v, want it to name the operand", args, err)
+		}
+		if slices.Contains(args, "--json") {
+			if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeInvalidArguments {
+				t.Errorf("%v: code = %q, want invalid_arguments", args, failure.Code)
+			}
+		}
+		if !maps.Equal(before, readAllFiles(t, root)) {
+			t.Fatalf("%v changed files", args)
+		}
 	}
 }
 

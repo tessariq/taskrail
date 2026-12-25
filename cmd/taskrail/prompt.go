@@ -12,10 +12,8 @@ func newPromptCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "prompt",
 		Short: "Inspect versioned workflow prompts",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return cmd.Help()
-		},
+		Args:  machineArgs(cobra.NoArgs),
+		RunE:  printGroupHelp,
 	}
 	cmd.AddCommand(newPromptListCmd(), newPromptShowCmd(), newPromptRenderCmd())
 	return cmd

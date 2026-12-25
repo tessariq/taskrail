@@ -38,15 +38,6 @@ func TestSpecParentPrintsUsage(t *testing.T) {
 	}
 }
 
-// TestSpecParentRejectsUnexpectedArg locks the cobra.NoArgs guard: a stray
-// positional (an unknown subcommand) must error rather than silently rendering
-// help, so a future accidental relaxation of the guard is caught.
-func TestSpecParentRejectsUnexpectedArg(t *testing.T) {
-	if _, err := runRoot(t, "spec", "bogus"); err == nil {
-		t.Fatal("expected error for unexpected positional argument to spec")
-	}
-}
-
 // TestSpecParentHelpFlag verifies `spec --help` also renders usage without error.
 func TestSpecParentHelpFlag(t *testing.T) {
 	out, err := runRoot(t, "spec", "--help")

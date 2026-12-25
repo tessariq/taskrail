@@ -64,6 +64,14 @@ All notable user-visible changes to Taskrail will be documented in this file.
   it printed only text to stderr.
 - `next`, `status`, `validate`, and `stats` now refuse extra arguments. Before, they
   ignored them, and `next` still wrote `STATE.md`.
+- `init` and `coverage` now refuse extra arguments too. Before, `init sub/dir`
+  initialized the current directory and exited 0.
+- A mistyped subcommand of `task`, `task loop`, `task dependency`, `lock`, `review`,
+  `local`, or `completion`, such as `task lsit`, now fails and names the unknown
+  word. Before, it printed help and exited 0. With `--json` after the word, the
+  error now names the word instead of the flag, also for `spec` and `prompt`.
+- `loop --json -- <command>` and `loop --dry-run --json -- <command>` now print an
+  `invalid_arguments` envelope. Before, they printed only text to stderr.
 - On macOS, `loop` no longer sometimes reports a passing `--check` as failed when
   the check exits without reading its standard input.
 - On macOS, `loop` no longer sometimes reports a containment failure when a child

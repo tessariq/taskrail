@@ -82,17 +82,17 @@ func newLoopCmd() *cobra.Command {
 			if refusal == nil {
 				refusal = refuseRepeated()
 			}
+			if refusal == nil {
+				refusal = refuseLoopMode(cmd, input)
+			}
 			if !input.DryRun && input.ResultFile != "" {
 				return runLoopWithResultFile(cmd, input, refusal)
 			}
 			if refusal != nil {
 				return publishMachineError(cmd, refusal, nil)
 			}
-			if input.DryRun && len(input.Child) != 0 {
-				return invalidArgumentsf("loop --dry-run does not accept a child command")
-			}
 			if !input.DryRun {
-				if err := refuseLoopExecutionArguments(cmd, input); err != nil {
+				if _, err := taskrail.ResolveLoopArguments(input); err != nil {
 					return err
 				}
 			}
@@ -135,14 +135,16 @@ func newLoopCmd() *cobra.Command {
 	return cmd
 }
 
-// refuseLoopExecutionArguments makes the refusals that follow a valid argument
-// form and still need no repository.
-func refuseLoopExecutionArguments(cmd *cobra.Command, input taskrail.LoopInvocation) error {
-	if machineJSONRequested(cmd) {
+// refuseLoopMode rejects what belongs to the other mode: a dry run launches no
+// child, and the streamed output of a child leaves no room for an envelope.
+func refuseLoopMode(cmd *cobra.Command, input taskrail.LoopInvocation) error {
+	if input.DryRun && len(input.Child) != 0 {
+		return invalidArgumentsf("loop --dry-run does not accept a child command")
+	}
+	if !input.DryRun && machineJSONRequested(cmd) {
 		return invalidArgumentsf("loop execution does not support --json")
 	}
-	_, err := taskrail.ResolveLoopArguments(input)
-	return err
+	return nil
 }
 
 func captureLoopInput(cmd *cobra.Command, input *taskrail.LoopInvocation, maxReviewRounds int, timeout time.Duration, args []string) {
@@ -229,7 +231,7 @@ func runLoopWithResultFile(cmd *cobra.Command, input taskrail.LoopInvocation, re
 		return failDestination(err)
 	}
 	if !invalidForm {
-		refusal = refuseLoopExecutionArguments(cmd, input)
+		_, refusal = taskrail.ResolveLoopArguments(input)
 	}
 	svc, err := serviceFromCmd(cmd)
 	if err != nil {

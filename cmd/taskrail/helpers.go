@@ -12,6 +12,13 @@ func serviceFromCmd(cmd *cobra.Command) (*taskrail.Service, error) {
 	return taskrail.NewService(".")
 }
 
+// printGroupHelp is the RunE of a command that only groups subcommands. Cobra
+// skips Args on a command without a RunE, so such a group would answer a mistyped
+// subcommand with its help and a successful exit (T-490).
+func printGroupHelp(cmd *cobra.Command, _ []string) error {
+	return cmd.Help()
+}
+
 // printWarnings writes non-fatal signals to stderr, so they stay visible on a
 // terminal without corrupting the machine-readable stdout an agent parses.
 func printWarnings(cmd *cobra.Command, warnings []taskrail.Warning) {

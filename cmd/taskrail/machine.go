@@ -213,6 +213,12 @@ func publishSelectionError(cmd *cobra.Command, cause error) error {
 // whatever the flag order (T-434, T-485).
 func flagErrorPublisher(args []string) func(*cobra.Command, error) error {
 	return func(cmd *cobra.Command, cause error) error {
+		// For `task lsit --json` the unknown word is the mistake to name, not the
+		// flag that lsit might have had. Behind --help or the root's --version the
+		// word can be a real command that cobra took for the value of that flag.
+		if cmd.HasSubCommands() && cmd.HasParent() && cmd.Flags().NArg() > 0 && !cmd.Flags().Changed("help") {
+			return cmd.ValidateArgs(cmd.Flags().Args())
+		}
 		// The operands and flags cobra handed to the already selected command.
 		_, commandArgs, _ := cmd.Root().Find(args)
 		if flag := cmd.Flags().Lookup("json"); flag != nil {

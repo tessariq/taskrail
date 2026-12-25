@@ -34,6 +34,7 @@ func newInitCmd() *cobra.Command {
 			"preview resolves every operator decision before apply, and apply " +
 			"requires --confirm-quiescent plus the note and skill decisions the " +
 			"preview reports.",
+		Args: machineArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runCommand(cmd, func(svc *taskrail.Service) (commandResult, error) {
 				result, err := svc.Init(taskrail.InitInput{

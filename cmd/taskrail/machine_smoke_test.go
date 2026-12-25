@@ -296,6 +296,12 @@ func TestReadOnlyFailuresPublishRegisteredErrorEnvelopes(t *testing.T) {
 			args:  []string{"stats", "extra", "--json"},
 			code:  taskrail.MachineCodeInvalidArguments,
 		},
+		{
+			name:  "extra coverage operand",
+			setup: func(t *testing.T) { setupRepo(t) },
+			args:  []string{"coverage", "extra", "--json"},
+			code:  taskrail.MachineCodeInvalidArguments,
+		},
 	}
 
 	for _, tc := range cases {

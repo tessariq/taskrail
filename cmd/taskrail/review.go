@@ -6,7 +6,12 @@ import (
 )
 
 func newReviewCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "review", Short: "Inspect and publish durable review artifacts"}
+	cmd := &cobra.Command{
+		Use:   "review",
+		Short: "Inspect and publish durable review artifacts",
+		Args:  machineArgs(cobra.NoArgs),
+		RunE:  printGroupHelp,
+	}
 	cmd.AddCommand(newReviewPublishCmd())
 	cmd.AddCommand(newReviewShowCmd())
 	return cmd

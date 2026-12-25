@@ -48,5 +48,13 @@ func newRootCmd(args []string) *cobra.Command {
 		newVersionCmd(),
 	)
 
+	// Cobra adds this group only while executing, and without a RunE.
+	cmd.InitDefaultCompletionCmd()
+	for _, sub := range cmd.Commands() {
+		if sub.Name() == "completion" {
+			sub.Args, sub.RunE = machineArgs(cobra.NoArgs), printGroupHelp
+		}
+	}
+
 	return cmd
 }

@@ -12,6 +12,8 @@ func newTaskCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "task",
 		Short: "Manage Taskrail task files",
+		Args:  machineArgs(cobra.NoArgs),
+		RunE:  printGroupHelp,
 	}
 	cmd.AddCommand(newTaskNewCmd())
 	cmd.AddCommand(newTaskShowCmd())
@@ -80,7 +82,12 @@ func newTaskShowCmd() *cobra.Command {
 }
 
 func newTaskDependencyCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "dependency", Short: "Add or remove one exact-ID dependency edge"}
+	cmd := &cobra.Command{
+		Use:   "dependency",
+		Short: "Add or remove one exact-ID dependency edge",
+		Args:  machineArgs(cobra.NoArgs),
+		RunE:  printGroupHelp,
+	}
 	cmd.AddCommand(newTaskDependencyOperationCmd(taskrail.DependencyAdd))
 	cmd.AddCommand(newTaskDependencyOperationCmd(taskrail.DependencyRemove))
 	return cmd

@@ -17,9 +17,8 @@ func newLockCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "lock",
 		Short: "Inspect and clear the repository mutation lock",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return cmd.Help()
-		},
+		Args:  machineArgs(cobra.NoArgs),
+		RunE:  printGroupHelp,
 	}
 	cmd.AddCommand(newLockStatusCmd(), newLockClearCmd())
 	return cmd
