@@ -62,7 +62,7 @@ func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocati
 	cloneInvocation.Delivery, cloneInvocation.ReviewAdapter = "local", ""
 	cloneInvocation.ReviewProtocol, cloneInvocation.ReviewProtocolSet = "", false
 	if implementationPromptSource == "builtin" {
-		cloneInvocation.AllowPromptOverrideSHA256 = ""
+		cloneInvocation.AllowPromptOverrideSHA256, cloneInvocation.AllowPromptOverrideSet = "", false
 	}
 	snapshot, err := service.LoopPreflight(cloneInvocation)
 	if err != nil {

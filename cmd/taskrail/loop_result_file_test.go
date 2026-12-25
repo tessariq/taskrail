@@ -80,8 +80,8 @@ func TestLoopResultFileStaysOutsideRepositoryWhenDiscoveryFails(t *testing.T) {
 	})
 }
 
-// T-472: an unset shell variable must not start a run that cannot report.
-func TestLoopRefusesEmptyResultFileBeforeAnyChild(t *testing.T) {
+// T-472, T-479: an unset shell variable must not pass for an omitted flag.
+func TestLoopRefusesEmptyFlagValuesBeforeAnyChild(t *testing.T) {
 	clearLoopExecutionEnvironment(t)
 	root := setupLoopDryRunRepo(t)
 	writeTask(t, root, "T-001-ready", "todo", "")
@@ -102,7 +102,22 @@ func TestLoopRefusesEmptyResultFileBeforeAnyChild(t *testing.T) {
 	child := []string{"--", git, "commit", "--allow-empty", "-m", "child ran"}
 	head := loopGitOutput(t, root, "rev-parse", "HEAD")
 
-	for _, test := range []struct {
+	assertRefused := func(t *testing.T, flags, child []string) {
+		t.Helper()
+		stdout, _, err := runRootSplit(t, slices.Concat([]string{"loop"}, flags, child)...)
+		if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeInvalidArguments {
+			t.Fatalf("loop error = %v, want invalid_arguments (stdout %q)", err, stdout)
+		}
+		if slices.Contains(flags, "--json") {
+			if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeInvalidArguments {
+				t.Fatalf("envelope = %s, want invalid_arguments", stdout)
+			}
+		}
+		if after := loopGitOutput(t, root, "rev-parse", "HEAD"); after != head {
+			t.Fatal("refused loop started a child")
+		}
+	}
+	modes := []struct {
 		name  string
 		flags []string
 		child []string
@@ -110,29 +125,49 @@ func TestLoopRefusesEmptyResultFileBeforeAnyChild(t *testing.T) {
 		{"sequential", nil, child},
 		{"parallel", []string{"--parallel", "2", "--max-iterations", "2", "--check", git}, child},
 		{"dry run", []string{"--dry-run", "--json"}, nil},
-	} {
-		for _, empty := range [][]string{{"--result-file", ""}, {"--result-file="}} {
-			t.Run(test.name+" "+empty[0], func(t *testing.T) {
-				stdout, _, err := runRootSplit(t, slices.Concat([]string{"loop"}, test.flags, empty, test.child)...)
-				if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeInvalidArguments {
-					t.Fatalf("loop error = %v, want invalid_arguments (stdout %q)", err, stdout)
-				}
-				if slices.Contains(test.flags, "--json") {
-					if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeInvalidArguments {
-						t.Fatalf("envelope = %s, want invalid_arguments", stdout)
-					}
-				}
-				if after := loopGitOutput(t, root, "rev-parse", "HEAD"); after != head {
-					t.Fatal("refused loop started a child")
-				}
-			})
+		{"parallel dry run without a check", []string{"--dry-run", "--json", "--parallel", "2", "--max-iterations", "2"}, nil},
+	}
+	assertAllModesRefuse := func(t *testing.T, flag string) {
+		t.Helper()
+		for _, test := range modes {
+			for _, empty := range [][]string{{flag, ""}, {flag + "="}} {
+				t.Run(test.name+" "+empty[0], func(t *testing.T) {
+					assertRefused(t, slices.Concat(test.flags, empty), test.child)
+				})
+			}
 		}
 	}
+	const authorization = "--allow-prompt-override-sha256"
+	assertAllModesRefuse(t, "--result-file")
+	assertAllModesRefuse(t, authorization)
+	t.Run("published refusal", func(t *testing.T) {
+		result := filepath.Join(t.TempDir(), "result.json")
+		assertRefused(t, []string{"--result-file", result, authorization, ""}, child)
+		document, err := os.ReadFile(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		envelope, err := taskrail.DecodeMachineEnvelope(document)
+		if err != nil || envelope.Error == nil || envelope.Error.Code != taskrail.MachineCodeInvalidArguments {
+			t.Fatalf("envelope = %s (decode error %v), want invalid_arguments", document, err)
+		}
+	})
 
 	_, _, err = runRootSplit(t, slices.Concat([]string{"loop"}, child)...)
 	if loopGitOutput(t, root, "log", "-1", "--format=%s") != "child ran\n" {
-		t.Fatalf("loop without --result-file did not run its child: %v", err)
+		t.Fatalf("loop without the flags did not run its child: %v", err)
 	}
+
+	prompts := filepath.Join(root, ".taskrail", "prompts", "v1")
+	if err := os.MkdirAll(prompts, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeLoopFixture(t, filepath.Join(prompts, "task-implementation.md"), "Replacement prompt.\n")
+	runLoopGit(t, root, "add", ".")
+	runLoopGit(t, root, "commit", "-m", "replace prompt")
+	// assertRefused compares against head, so move it past the prompt commit.
+	head = loopGitOutput(t, root, "rev-parse", "HEAD")
+	t.Run("replacement prompt", func(t *testing.T) { assertAllModesRefuse(t, authorization) })
 }
 
 // assertLoopResultRefusal runs the loop from start and requires code, with an

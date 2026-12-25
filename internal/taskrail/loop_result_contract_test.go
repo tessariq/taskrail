@@ -317,12 +317,13 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 		return []string{os.Args[0], "-test.run=^TestLoopLaunchChildHelper$", "--", mode, argument}
 	}
 	record := filepath.Join(t.TempDir(), "record")
-	template := "Replacement prompt for {{TASK_ID}}.\n"
+	// The helper child recognizes an integration prompt by this opening.
+	template := "Use this coordinator-owned parallel integration prompt instead.\n"
 	for _, tc := range []struct {
 		name, outcome, checkMode string
 		tasks, iterations        int // iterations counts the children the scenario starts for tasks
 		flags, child             []string
-		replacePrompt            bool
+		replacePrompt            string
 		verify                   func(LoopDiagnostic) bool
 	}{
 		{name: "no work", outcome: "no_work", child: []string{"not-run"},
@@ -335,7 +336,7 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 			}},
 		{name: "sequential success", outcome: "iteration_limit", checkMode: "pass", tasks: 2, iterations: 1, flags: []string{"--timeout", "1m"}, child: helper("parallel-worker", "unused"),
 			verify: func(r LoopDiagnostic) bool { return r.RemainingTask != nil && r.LastIteration.Check != nil }},
-		{name: "child failure", outcome: "child_failed", tasks: 1, iterations: 1, child: helper("nonzero", record), replacePrompt: true,
+		{name: "child failure", outcome: "child_failed", tasks: 1, iterations: 1, child: helper("nonzero", record), replacePrompt: "task-implementation",
 			verify: func(r LoopDiagnostic) bool {
 				return r.Validation.Valid && r.LastIteration.Prompt.Source == "replacement" && r.LastIteration.Prompt.OverrideAuthorized
 			}},
@@ -350,7 +351,13 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 				return r.Validation.Valid && !r.Git.Clean && !r.Git.Descendant && hasLoopIntegrityCode(r.MutationViolations, "postflight_evidence_missing")
 			}},
 		{name: "parallel success", outcome: "batch_pass", checkMode: "pass", tasks: 2, iterations: 2, flags: []string{"--max-iterations", "3", "--parallel", "3"}, child: helper("parallel-worker", "unused"),
-			verify: func(r LoopDiagnostic) bool { return len(r.Parallel.Integration.Children) == 1 }},
+			// Workers clear the authorization for their built-in prompt. Clearing only
+			// the digest would make them refuse it as empty (T-479).
+			replacePrompt: "loop-integration",
+			verify: func(r LoopDiagnostic) bool {
+				children := r.Parallel.Integration.Children
+				return len(children) == 1 && children[0].Prompt.Source == "replacement"
+			}},
 		{name: "parallel missing child", outcome: "batch_failed", checkMode: "pass", tasks: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"./missing-child"},
 			verify: func(r LoopDiagnostic) bool {
 				return hasLoopIntegrityCode(r.Parallel.Workers[0].Violations, "launch_failed") && hasLoopIntegrityCode(r.Parallel.Workers[1].Violations, "launch_failed")
@@ -377,8 +384,8 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 			}
 			destination := filepath.Join(t.TempDir(), "result.json")
 			args := append([]string{"loop", "--result-file", destination}, tc.flags...)
-			if tc.replacePrompt {
-				writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", "task-implementation.md"), template)
+			if tc.replacePrompt != "" {
+				writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", tc.replacePrompt+".md"), template)
 				args = append(args, "--allow-prompt-override-sha256", promptDigest([]byte(template)))
 			}
 			if tc.checkMode != "" {

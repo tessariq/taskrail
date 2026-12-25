@@ -150,6 +150,7 @@ func captureLoopInput(cmd *cobra.Command, input *taskrail.LoopInvocation, maxRev
 	input.ReviewProtocolSet = cmd.Flags().Changed("review-protocol")
 	input.CheckSet = cmd.Flags().Changed("check")
 	input.ResultFileSet = cmd.Flags().Changed("result-file")
+	input.AllowPromptOverrideSet = cmd.Flags().Changed("allow-prompt-override-sha256")
 }
 
 // refuseRedirectedLoop runs the loop's own refusal before the implicit bootstrap,

@@ -40,6 +40,7 @@ type LoopInvocation struct {
 	MaxReviewRounds           *int
 	Timeout                   *time.Duration
 	AllowPromptOverrideSHA256 string
+	AllowPromptOverrideSet    bool
 	ResultFile                string
 	ResultFileSet             bool
 	Child                     []string
@@ -238,7 +239,7 @@ func loopApplyValueFlag(invocation *LoopInvocation, name, value string) error {
 		}
 		invocation.Timeout = &duration
 	case "--allow-prompt-override-sha256":
-		invocation.AllowPromptOverrideSHA256 = value
+		invocation.AllowPromptOverrideSHA256, invocation.AllowPromptOverrideSet = value, true
 	case "--result-file":
 		if value == "" {
 			return invalidArgumentsf("--result-file requires a non-empty path")
@@ -283,6 +284,11 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 	invocation = normalizeLoopInvocation(invocation)
 	if err := ValidateLoopInvocation(invocation); err != nil {
 		return LoopPreflightSnapshot{}, err
+	}
+	// Not in ValidateLoopInvocation: the CLI runs that before it can publish a
+	// refusal to --result-file (T-479).
+	if invocation.AllowPromptOverrideSet && invocation.AllowPromptOverrideSHA256 == "" {
+		return LoopPreflightSnapshot{}, invalidArgumentsf("--allow-prompt-override-sha256 requires a non-empty SHA-256")
 	}
 	check, err := resolveLoopCheck(invocation)
 	if err != nil {

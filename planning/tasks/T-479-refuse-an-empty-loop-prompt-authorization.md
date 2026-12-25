@@ -1,11 +1,16 @@
 ---
 id: T-479-refuse-an-empty-loop-prompt-authorization
 title: Refuse an empty loop prompt authorization
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-24T16:14:32Z"
+updated_at: "2026-12-25T00:00:03Z"
+completion_id: "2f5ccf78bdf69fab483f692745ca9767"
+last_verification_id: "40d9479068592dee10014d868b1e71c0"
+last_verification_result: pass
+last_verified_at: "2026-12-25T00:00:03Z"
+last_verified_completion_id: "2f5ccf78bdf69fab483f692745ca9767"
 ---
 
 # T-479-refuse-an-empty-loop-prompt-authorization Refuse an empty loop prompt authorization
@@ -38,3 +43,6 @@ a child starts.
 - CLI test that checks the error code and that no commit exists, with the omitted flag as control. `TestLoopRefusesEmptyResultFileBeforeAnyChild` has the fixture; extend it if that stays readable.
 
 ## Implementation Notes
+
+- 2026-12-25T00:00:02Z: LoopPreflight refuses a supplied but empty --allow-prompt-override-sha256 with invalid_arguments, so sequential, parallel, and dry-run loops stop before any child and the refusal reaches a valid --result-file. Workers with a built-in prompt clear the digest and its set marker together. T-483 covers the other argument refusals that never reach the result file.
+- 2026-12-25T00:00:03Z: verification pass id 40d9479068592dee10014d868b1e71c0 previous none completion 2f5ccf78bdf69fab483f692745ca9767
