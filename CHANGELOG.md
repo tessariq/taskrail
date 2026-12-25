@@ -36,6 +36,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `loop` no longer rejects finished work because the child verified the task again
+  or the task had failed verification before it was completed. A pass followed by a
+  failed audit now ends as `completed_audit_fail`.
 - `loop` with `--parallel` above one now refuses a larger `--max-iterations` with
   `invalid_arguments`, also in a dry run. Before, it silently ran one batch and
   ignored the rest of the budget.

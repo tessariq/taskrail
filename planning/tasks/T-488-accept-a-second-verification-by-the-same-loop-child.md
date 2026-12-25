@@ -1,12 +1,17 @@
 ---
 id: T-488-accept-a-second-verification-by-the-same-loop-child
 title: Accept a second verification by the same loop child
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies:
     - T-470-explain-every-stopped-loop-in-the-result-file
-updated_at: "2026-12-25T05:23:59Z"
+updated_at: "2026-12-25T10:30:24Z"
+completion_id: "7f370cd2630b8d733f35fe1bba71c66d"
+last_verification_id: "2ee3cba439f7a88b3e9f20fe63f0cde0"
+last_verification_result: pass
+last_verified_at: "2026-12-25T10:30:24Z"
+last_verified_completion_id: "7f370cd2630b8d733f35fe1bba71c66d"
 ---
 
 # T-488-accept-a-second-verification-by-the-same-loop-child Accept a second verification by the same loop child
@@ -39,3 +44,6 @@ which the spec lists as an outcome, cannot be reached with the real commands.
 - Repeat with an edited title, which must stay rejected.
 
 ## Implementation Notes
+
+- 2026-12-25T10:30:23Z: The loop replays the real complete and verify writes instead of assuming one field order, and accepts rework reports from before completion through their predecessor chain.
+- 2026-12-25T10:30:24Z: verification pass id 2ee3cba439f7a88b3e9f20fe63f0cde0 previous none completion 7f370cd2630b8d733f35fe1bba71c66d

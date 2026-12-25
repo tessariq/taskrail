@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -271,24 +272,60 @@ func validSelectedTaskMutation(before, after []byte) bool {
 	if err != nil {
 		return false
 	}
-	_, originalBody, err := parseFrontmatter[TaskFrontmatter](before)
+	original, originalBody, err := parseFrontmatter[TaskFrontmatter](before)
 	if err != nil || loopTaskContractBody(originalBody) != loopTaskContractBody(body) {
 		return false
 	}
-	task := &Task{Frontmatter: final, Body: body}
-	expected, err := patchLifecycleTaskBytes(before, task, map[string]string{
+	expected, err := patchLifecycleTaskBytes(before, &Task{Frontmatter: final, Body: body}, map[string]string{
 		"status":     final.Status,
 		"updated_at": "\"" + final.UpdatedAt + "\"",
 	})
-	if err != nil {
+	return err == nil && lifecycleMetadataWritten(expected, after, original, final)
+}
+
+// lifecycleMetadataWritten reports whether complete and verify can turn current
+// into the exact final bytes. The writers append a missing field and keep a
+// present one in place, so field order depends on the commands that ran (T-488).
+// Two verifications give every order: a later one only rewrites fields in place
+// or moves the completion binding to a position that the second can also give.
+// Values that contradict each other are left to validation and
+// loopLifecycleCandidate.
+func lifecycleMetadataWritten(current, after []byte, original, final TaskFrontmatter) bool {
+	var err error
+	completed := final.CompletionID != original.CompletionID
+	if completed {
+		if current, err = patchCompletionMetadata(current, &Task{Frontmatter: final}); err != nil {
+			return false
+		}
+	}
+	if final.LastVerificationID == "" || final.LastVerificationID == original.LastVerificationID {
+		return bytes.Equal(current, after)
+	}
+	first := completed || original.LastVerificationID == ""
+	repeated := final.LastVerificationPreviousID != ""
+	if !first && !repeated {
 		return false
 	}
-	if final.LastVerificationID != "" {
-		expected, err = patchVerificationMetadata(expected, task)
-	} else if final.CompletionID != "" {
-		expected, err = patchCompletionMetadata(expected, task)
+	starts := [][]byte{current}
+	if first && repeated {
+		starts = nil
+		// The first verification may have failed or passed.
+		for _, bound := range []string{"", final.CompletionID} {
+			step := final
+			step.LastVerificationPreviousID, step.LastVerifiedCompletionID = "", bound
+			verified, err := patchVerificationMetadata(current, &Task{Frontmatter: step})
+			if err != nil {
+				return false
+			}
+			starts = append(starts, verified)
+		}
 	}
-	return err == nil && bytes.Equal(expected, after)
+	for _, start := range starts {
+		if verified, err := patchVerificationMetadata(start, &Task{Frontmatter: final}); err == nil && bytes.Equal(verified, after) {
+			return true
+		}
+	}
+	return false
 }
 
 // Only a terminal Implementation Notes section may grow during lifecycle writes.
@@ -395,39 +432,81 @@ func loopFreshVerificationAllowances(preIDs map[string]bool, post map[string]Ver
 		fresh[report.VerificationID] = report
 		paths[report.VerificationID] = dir
 	}
-	frontmatter, _, err := parseFrontmatter[TaskFrontmatter](selectedTask)
+	frontmatter, body, err := parseFrontmatter[TaskFrontmatter](selectedTask)
 	if err != nil {
 		return artifacts, followups
 	}
-	seen := make(map[string]bool)
-	for id := frontmatter.LastVerificationID; id != ""; {
-		if seen[id] {
-			return make(map[string]bool), make(map[string]bool)
-		}
-		seen[id] = true
+	allow := func(id string) bool {
 		report, present := fresh[id]
 		if !present || duplicates[id] {
-			break
+			return false
 		}
-		complete := true
-		for _, name := range []string{"plan.md", "report.json", "report.md"} {
+		names := []string{"plan.md", "report.json", "report.md"}
+		for _, name := range names {
 			if _, present := inputs[path.Join(paths[id], name)]; !present {
-				complete = false
+				return false
 			}
 		}
-		if !complete {
-			break
-		}
-		for _, name := range []string{"plan.md", "report.json", "report.md"} {
+		for _, name := range names {
 			artifacts[path.Join(paths[id], name)] = true
 		}
 		if report.FollowupTaskID != "" {
 			followups[report.FollowupTaskID] = true
 		}
-		if report.PreviousVerificationID == nil {
-			break
+		return true
+	}
+	seen := make(map[string]bool)
+	// follow allows the chain that ends at id. It returns the chain's first report
+	// if every link up to it is fresh, and false for a cycle.
+	follow := func(id string) (string, bool) {
+		for id != "" {
+			if seen[id] {
+				return "", false
+			}
+			seen[id] = true
+			if !allow(id) {
+				return "", true
+			}
+			if fresh[id].PreviousVerificationID == nil {
+				return id, true
+			}
+			id = *fresh[id].PreviousVerificationID
 		}
-		id = *report.PreviousVerificationID
+		return "", true
+	}
+	first, ok := follow(frontmatter.LastVerificationID)
+	if ok && frontmatter.CompletionID != "" && (first != "" || frontmatter.LastVerificationID == "") {
+		_, ok = follow(loopReportBeforeCompletion(body, fresh, first))
+	}
+	if !ok {
+		return make(map[string]bool), make(map[string]bool)
 	}
 	return artifacts, followups
+}
+
+// loopReportBeforeCompletion returns the last verification that a child recorded
+// before it completed the task. Completion clears the verification tuple, and
+// first, the first verification after it, names no predecessor, so only the task
+// notes still connect that earlier chain to the task (T-488).
+func loopReportBeforeCompletion(body string, fresh map[string]VerificationArtifact, first string) string {
+	note := func(id string) string {
+		report := fresh[id]
+		return verificationNoteLine(report.GeneratedAt, report.Result, id, valueOrEmpty(report.PreviousVerificationID), valueOrEmpty(report.ObservedCompletionID))
+	}
+	// Raw lines, because an open fence in an earlier note hides later notes from
+	// Markdown. The body outside the notes is frozen.
+	lines := strings.Split(body, "\n")
+	if first != "" {
+		lines = lines[:max(slices.Index(lines, note(first)), 0)]
+	}
+	for i, line := range slices.Backward(lines) {
+		// A repeated line is a quotation in a later note, not a record.
+		if match := unboundVerificationNote.FindStringSubmatch(line); match != nil && slices.Index(lines, line) == i {
+			if line == note(match[3]) {
+				return match[3]
+			}
+			return ""
+		}
+	}
+	return ""
 }
