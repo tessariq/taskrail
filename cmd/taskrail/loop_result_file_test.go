@@ -183,6 +183,7 @@ func TestLoopArgumentRefusalsReachTheResultFileOnly(t *testing.T) {
 		{"empty authorization", invalid, slices.Concat([]string{"--allow-prompt-override-sha256", ""}, child)},
 		{"unresolvable check", invalid, slices.Concat([]string{"--check", filepath.Join(outside, "missing")}, child)},
 		{"JSON requested", invalid, slices.Concat([]string{"--json"}, child)},
+		{"more iterations than parallel", invalid, slices.Concat([]string{"--parallel", "2", "--max-iterations", "3", "--check", "git"}, child)},
 		{"review without a protocol", taskrail.MachineCodeUnsupported, slices.Concat(review, child)},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -463,9 +463,10 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 			verify: func(r LoopDiagnostic) bool {
 				return len(r.Parallel.Workers[1].Violations) != 0 && r.Parallel.Workers[1].Check != nil
 			}},
-		{name: "parallel child breaks source", outcome: "batch_failed", checkMode: "pass", tasks: 2, iterations: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"git", "-C", "SOURCE", "rm", "--quiet", "planning/STATE.md"},
+		{name: "parallel child breaks source", outcome: "batch_failed", checkMode: "pass", tasks: 2, iterations: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"git", "-C", "SOURCE", "rm", "-r", "--quiet", "planning/tasks"},
+			// Validation alone takes a missing tasks directory for an empty ledger (T-441).
 			verify: func(r LoopDiagnostic) bool {
-				return !r.Validation.Valid && !r.Git.Clean && r.Git.Descendant && len(r.MutationViolations) == 1 && r.MutationViolations[0].Code == "source_drift"
+				return !r.Validation.Valid && r.RemainingTask == nil && !r.Git.Clean && r.Git.Descendant && len(r.MutationViolations) == 1 && r.MutationViolations[0].Code == "source_drift"
 			}},
 		// Git refuses to read a worktree whose repository claims to be bare.
 		{name: "parallel child makes source unreadable", outcome: "batch_failed", checkMode: "pass", tasks: 2, iterations: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"git", "-C", "SOURCE", "config", "core.bare", "true"},

@@ -90,6 +90,26 @@ func (d *LoopDiagnostic) addMutationOnce(code, when string, details ...string) {
 	d.MutationViolations = append(d.MutationViolations, MachineViolation{Code: code, Message: message})
 }
 
+// validateParallelSource validates the source as the batch left it and reports the
+// next allowed task there. A task of the batch never counts: if unpublished, it is
+// pending, and after a remote merge the source still lists it as todo (T-441).
+func (s *Service) validateParallelSource(ctx context.Context, diagnostic *LoopDiagnostic) {
+	diagnostic.Validation = loopValidation(s.loopPostflightValidation())
+	selection, err := rereadInterrupted(ctx, func() (TaskLoopSelectionResult, error) {
+		return s.taskLoopSelectOutside(diagnostic.Parallel.Plan.Frontier)
+	})
+	diagnostic.RemainingTask = selection.SelectedTask
+	// Without this, a source that became unreadable since would look like one
+	// without remaining work.
+	switch {
+	case !diagnostic.Validation.Valid:
+	case err != nil:
+		diagnostic.Validation = loopValidation(ValidationResult{Violations: []string{err.Error()}})
+	case selection.Action == "invalid":
+		diagnostic.Validation = LoopValidation{Violations: selection.Violations}
+	}
+}
+
 func (s *Service) observedLoopGitDiagnostic(ctx context.Context, snapshot LoopPreflightSnapshot, git LoopGitSnapshot) LoopGitDiagnostic {
 	ref := git.Ref
 	if git.Detached { // name the frozen ref, as sequential diagnostics do

@@ -225,11 +225,11 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 		s.finishParallelDelivery(ctx, snapshot, &diagnostic, &batch)
 	}
 	loopParallelFinishInterrupt(ctx, &diagnostic, &batch)
-	diagnostic.Validation = loopValidation(s.loopPostflightValidation())
+	s.validateParallelSource(ctx, &diagnostic)
 	if cleanup := s.cleanupParallelWorkspaces(owner, invocation.KeepWorkspaces, &batch); len(cleanup) != 0 {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, cleanup...)
 		if diagnostic.Outcome == "batch_pass" {
-			diagnostic.Outcome, diagnostic.NextAction = "batch_partial", "All selected parallel tasks were published."
+			diagnostic.Outcome = "batch_partial"
 		}
 		diagnostic.NextAction += " Inspect retained workspaces because parallel cleanup failed."
 	} else if invocation.KeepWorkspaces == "never" && len(batch.Delivery.PendingTasks) != 0 {
@@ -258,7 +258,7 @@ func (s *Service) loopParallelReviewPreflight(ctx context.Context, invocation Lo
 	}
 	diagnostic.Outcome = "batch_failed"
 	diagnostic.NextAction = "Review delivery is unsupported or its read-only capability probe failed; inspect the retained receipt before another invocation."
-	diagnostic.Validation = loopValidation(s.loopPostflightValidation())
+	s.validateParallelSource(ctx, diagnostic)
 	refusal := errors.Join(negotiationErr, bindingErr)
 	if negotiationErr != nil && batch.interrupted(ctx, "while it asked the review adapter for its capabilities", refusal) {
 		batch.Delivery.Publication = "refused"

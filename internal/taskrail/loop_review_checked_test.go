@@ -34,7 +34,7 @@ func TestCheckedCombinedReviewPublication(t *testing.T) {
 			writeFile(t, filepath.Join(repo, "go.mod"), "module example.com/reviewfixture\n\ngo 1.26\n")
 			writeFile(t, filepath.Join(repo, "api.go"), "package fixture\nfunc Old() {}\n")
 			writeFile(t, filepath.Join(repo, ".gitattributes"), "*.go text eol=lf\nindependent.txt text eol=lf\n")
-			for _, id := range []string{"T-001-ready", "T-002-ready", "T-003-ready"} {
+			for _, id := range []string{"T-001-ready", "T-002-ready", "T-003-ready", "T-004-ready"} {
 				writeTask(t, repo, id, id, "todo", "high", "specs/v0.1.0.md#summary", nil)
 				setLoopPolicy(t, repo, id, "allow", "independent work")
 			}
@@ -154,6 +154,10 @@ func TestCheckedCombinedReviewPublication(t *testing.T) {
 			if mode != "schema-zero" && !strings.HasPrefix(mode, "cli-") {
 				requireLoopReportContract(t, report)
 			}
+			// The source still lists even merged tasks as todo (T-441).
+			if report.RemainingTask == nil || report.RemainingTask.TaskID != "T-004-ready" {
+				t.Fatalf("remaining task, want T-004-ready: %s", data)
+			}
 			batch := report.Parallel
 			if mode == "preflight-drift" {
 				entries, _ := os.ReadDir(workspace)
@@ -239,6 +243,9 @@ func TestCheckedCombinedReviewPublication(t *testing.T) {
 			}
 			if err != nil || strings.TrimSpace(string(head)) != wantHead {
 				t.Fatalf("target = %s %v; want %s", head, err, wantHead)
+			}
+			if (publication == "applied" && mode != "cli-recovery") != strings.Contains(report.NextAction, "local branch") {
+				t.Fatalf("advice after publication %s = %q", publication, report.NextAction)
 			}
 			if publication != "applied" {
 				if len(batch.Delivery.PublishedTasks) != 0 || batch.Delivery.HeadAfter != nil || len(batch.Delivery.PendingTasks) != 3 || batch.Integration.Workspace == nil {

@@ -85,6 +85,11 @@ func buildTaskLoopListResult(s *Service, state *State, tasks []*Task, violations
 // priority and ID ordering as ordinary status selection. It is read-only and
 // returns invalid input as an inspectable report for loop dry-run to gate.
 func (s *Service) TaskLoopSelect() (TaskLoopSelectionResult, error) {
+	return s.taskLoopSelectOutside(nil)
+}
+
+// taskLoopSelectOutside is TaskLoopSelect without the tasks of a batch frontier.
+func (s *Service) taskLoopSelectOutside(frontier []ParallelTaskPlan) (TaskLoopSelectionResult, error) {
 	state, err := s.loadState()
 	if err != nil {
 		return TaskLoopSelectionResult{}, err
@@ -107,7 +112,8 @@ func (s *Service) TaskLoopSelect() (TaskLoopSelectionResult, error) {
 	}
 	candidates := make([]int, 0)
 	for i, row := range result.Tasks {
-		if row.Eligible && row.Source == "explicit" && row.EffectivePolicy == "allow" {
+		inFrontier := slices.ContainsFunc(frontier, func(item ParallelTaskPlan) bool { return item.Task.TaskID == row.TaskID })
+		if row.Eligible && row.Source == "explicit" && row.EffectivePolicy == "allow" && !inFrontier {
 			candidates = append(candidates, i)
 		}
 	}

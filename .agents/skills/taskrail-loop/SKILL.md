@@ -60,11 +60,13 @@ then checks the final unchanged aggregate-child head before local publication.
 Failed candidates roll back while later independent work can proceed; mutation
 stops the batch fail-closed. Diagnostics retain checked-head and process evidence.
 Never replace this deterministic executable gate with an agent's own claim that
-checks passed. Effective width is `min(--parallel, --max-iterations)`, not frontier
-size. Parallel `--delivery review` with a check refuses `unsupported` before
-workspaces, workers, or adapter calls; missing-check refusals take precedence.
-Stop on this restriction: safe review publication needs a separate adapter
-protocol change, and no remote rollback is implied.
+checks passed. Effective width is `min(--parallel, --max-iterations)`, not
+frontier size. One parallel invocation runs exactly one frontier, so with
+`--parallel` above one never offer a larger `--max-iterations`. Parallel
+`--delivery review` with a check refuses `unsupported` before workspaces, workers,
+or adapter calls; missing-check refusals take precedence. Stop on this
+restriction: safe review publication needs a separate adapter protocol change, and
+no remote rollback is implied.
 
 For parallel execution, ask for a positive width, an optional existing private
 workspace root outside the repository, clone depth, and retention policy. For
@@ -146,9 +148,11 @@ it exists as a schema envelope. A `result` carries the terminal diagnostic.
 A postflight `error` carries that diagnostic under `error.details`. A common error may include a recovery record in `error.details.recovery`; report that
 record without inferring worker, integration, or delivery facts. A malformed
 file, or an absent file, means terminal evidence is unavailable. In every case,
-report only available `outcome`, `next_action`, worker, integration, delivery,
-retained-workspace, and result-file facts; do not invent missing fields. Preserve
-the coordinator's process result and do not claim that an interrupt succeeded.
+report only available `outcome`, `next_action`, `validation`, `remaining_task`,
+worker, integration, delivery, retained-workspace, and result-file facts; do not
+invent missing fields. A null `remaining_task` with invalid `validation` means not
+determined, not that no work is left. Preserve the coordinator's process result
+and do not claim that an interrupt succeeded.
 
 Report each parallel worker in deterministic rank, not completion order: task,
 lifecycle outcome, candidate head/commit, containment or violations,

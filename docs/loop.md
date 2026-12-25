@@ -97,7 +97,9 @@ unchanged head before local fast-forward publication. Candidate and final
 diagnostics retain the checked head and process evidence, including after
 rollback.
 
-Effective width is `min(--parallel, --max-iterations)`, not frontier size.
+Effective width is `min(--parallel, --max-iterations)`, not frontier size. With
+`--parallel` above one, a larger `--max-iterations` is refused; see
+[one frontier per invocation](#one-frontier-per-invocation).
 Parallel `--delivery review` still refuses `unsupported` before workspaces,
 workers, or adapter calls unless the caller explicitly supplies
 `--review-protocol checked-combined-v1`. Missing-check refusal takes precedence.
@@ -136,6 +138,31 @@ separate integration clone, and fast-forwards the source branch only after
 aggregate validation. `--clone-depth full` opts out of the shallow boundary;
 `--keep-workspaces` retains failed workspaces by default.
 
+### One frontier per invocation
+
+**One parallel invocation runs exactly one frontier.** It never launches a second
+one, even when a published task unlocks more work. With `--parallel` above one, a
+larger `--max-iterations` therefore refuses with `invalid_arguments` before any
+workspace exists, in a dry run too. A smaller value narrows the batch, and the
+default of `1` makes the loop sequential. Sequential loops with `--parallel 1`
+accept any positive value.
+
+After a parallel batch, `remaining_task` names the highest-ranked allowed task that
+is eligible in the source repository and was not part of the frontier. A task that
+the batch just unlocked can appear there. It never names a task of the batch:
+those not confirmed as published are in `delivery.pending_tasks`. If it is `null`
+while `validation.valid` is `true`, no other task is eligible. If
+`validation.valid` is `false`, `null` can also mean that Taskrail could not tell,
+and the terminal report says `not determined`.
+
+**A new invocation selects from the source again**, so tasks of this batch that are
+still `todo` there compete with the remaining one. After review delivery, that
+includes the merged tasks. Bring the merge into your local branch first, or the
+next loop can run them again. Only then do tasks that depend on them become
+eligible.
+
+### Exported Git variables
+
 Parallel loops ignore exported variables that point Git at a repository, such as
 `GIT_DIR`, `GIT_WORK_TREE`, and `GIT_INDEX_FILE`, which a Git hook or wrapper
 script may set. Taskrail finds the source repository from its working directory,
@@ -158,6 +185,8 @@ hook, and so does `GIT_ALTERNATE_OBJECT_DIRECTORIES`. Use that variable instead 
 `GIT_OBJECT_DIRECTORY` for objects kept outside the source. A `pre-commit` hook of
 `git commit -a` or `git commit <path>` exports a temporary `GIT_INDEX_FILE`. The
 loop refuses it, because the child's commit would leave the real index outdated.
+
+### Validation and publication
 
 **Repository validation covers Taskrail's planning files and specs, not your
 product.** Two candidates can replay cleanly and still conflict in meaning, for

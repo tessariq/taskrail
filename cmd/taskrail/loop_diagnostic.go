@@ -152,6 +152,8 @@ func loopRemainingText(report taskrail.LoopDiagnostic) string {
 		return loopPolicyText(*report.RemainingTask)
 	case report.Outcome == "no_work":
 		return "no eligible task"
+	case report.Parallel != nil && report.Validation.Valid:
+		return "no eligible task beyond this batch"
 	}
 	return "not determined"
 }

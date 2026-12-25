@@ -28,6 +28,8 @@ const loopLongHelp = "Select tracked work deterministically and execute it: the 
 	"roll back; mutating checks, unverified rollbacks, and processes that " +
 	"may still be running stop the batch fail-closed. Effective width " +
 	"is min(--parallel, --max-iterations), not eligible-frontier size. " +
+	"A parallel invocation runs exactly one frontier, so --max-iterations " +
+	"must not exceed a --parallel value above one. " +
 	"Parallel --delivery review is unsupported unless explicitly enabled " +
 	"with --review-protocol checked-combined-v1. That protocol requires a " +
 	"cooperating schema-2 adapter and --timeout; it publishes one combined " +

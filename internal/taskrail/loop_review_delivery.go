@@ -161,6 +161,9 @@ func (s *Service) loopParallelFinishReview(ctx context.Context, snapshot LoopPre
 		}
 		diagnostic.NextAction = "Preserve receipts and inspect/reconcile adapter outcomes and source drift before another invocation; do not retry uncertain operations."
 	}
+	if len(batch.Delivery.PublishedTasks) != 0 {
+		diagnostic.NextAction += " Bring the merge into the local branch before another loop invocation, which would otherwise run the merged tasks again."
+	}
 }
 
 // refuse records a stop before merge_change, unless an operation whose effect

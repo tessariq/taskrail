@@ -22,7 +22,7 @@ func TestLoopParallelRetainsUnpublishedIntegration(t *testing.T) {
 	for _, retention := range []string{"failure", "always", "never"} {
 		t.Run(retention, func(t *testing.T) {
 			repo, svc := loopFixture(t)
-			for _, id := range []string{"T-001-ready", "T-002-ready"} {
+			for _, id := range []string{"T-001-ready", "T-002-ready", "T-003-ready"} {
 				writeTask(t, repo, id, id, "todo", "high", "specs/v0.1.0.md#summary", nil)
 				setLoopPolicy(t, repo, id, "allow", "independent work")
 			}
@@ -73,6 +73,10 @@ func TestLoopParallelRetainsUnpublishedIntegration(t *testing.T) {
 			}
 			if got := strings.Join(batch.Delivery.PendingTasks, ","); got != "T-001-ready,T-002-ready" {
 				t.Errorf("pending tasks = %q", got)
+			}
+			// The unpublished tasks are still todo and rank higher (T-441).
+			if report.RemainingTask == nil || report.RemainingTask.TaskID != "T-003-ready" {
+				t.Errorf("remaining task = %+v, want T-003-ready", report.RemainingTask)
 			}
 			if head, err := gitCommand(repo, "rev-parse", "HEAD"); err != nil || head != base {
 				t.Fatalf("source head = %q, %v; want %q", head, err, base)

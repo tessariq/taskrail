@@ -36,6 +36,13 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `loop` with `--parallel` above one now refuses a larger `--max-iterations` with
+  `invalid_arguments`, also in a dry run. Before, it silently ran one batch and
+  ignored the rest of the budget.
+- A parallel `loop` now reports the next eligible task outside its batch as
+  `remaining_task` and in the terminal report. Before, both left it out. After a
+  review delivery that merged tasks, `next_action` also says to bring the merge
+  into the local branch first, because another loop would run those tasks again.
 - A `--json` command now reports an unknown flag or a malformed flag value as an
   `invalid_arguments` envelope even when the mistake comes before `--json`. Before,
   it printed only text to stderr.

@@ -424,6 +424,9 @@ func validateParallelInvocation(invocation LoopInvocation) error {
 	if invocation.Parallel <= 0 {
 		return invalidArgumentsf("--parallel must be a positive integer")
 	}
+	if invocation.Parallel > 1 && invocation.MaxIterations > invocation.Parallel {
+		return invalidArgumentsf("--max-iterations must not exceed --parallel when --parallel is greater than 1, because one parallel invocation runs exactly one frontier")
+	}
 	if invocation.CheckSet && invocation.Check == "" {
 		return invalidArgumentsf("--check requires an executable path")
 	}

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-25T06:40:44Z"
+updated_at: "2026-12-25T08:01:52Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-434-emit-machine-envelopes-for-early-argument-errors at 2026-12-25T06:40:44Z id 40fc304b0532b33001714d24794a366d
-last_verification_id: 40fc304b0532b33001714d24794a366d
-last_verified_completion_id: 23ada5b58c6b6ece4f1e5c2979bc57d9
+last_verification_result: pass for T-441-clarify-one-frontier-per-parallel-invocation at 2026-12-25T08:01:39Z id d080eb8fa33ffc35a55b3681d335a32a
+last_verification_id: d080eb8fa33ffc35a55b3681d335a32a
+last_verified_completion_id: c0f26ba03cd236d821747da527901558
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-434-emit-machine-envelopes-for-early-argument-errors at 2026-12-25T06:40:44Z id 40fc304b0532b33001714d24794a366d
+- pass for T-441-clarify-one-frontier-per-parallel-invocation at 2026-12-25T08:01:39Z id d080eb8fa33ffc35a55b3681d335a32a
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 83
 - in_progress: 0
-- completed: 406
+- completed: 407
 - blocked: 0
 - cancelled: 0

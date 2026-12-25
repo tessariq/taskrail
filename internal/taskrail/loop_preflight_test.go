@@ -79,9 +79,10 @@ func TestParseLoopInvocationRejectsStaleParallelIntent(t *testing.T) {
 		{"--dry-run", "--clone-depth", "1"},
 		{"--dry-run", "--parallel", "2", "--max-iterations", "1", "--keep-workspaces", "always"},
 		{"--dry-run", "--delivery", "review", "--review-adapter", "/tmp/adapter"},
+		{"--dry-run", "--parallel", "2", "--max-iterations", "3"},
 	} {
-		if _, err := ParseLoopInvocation(args); err == nil {
-			t.Fatalf("ParseLoopInvocation(%q) succeeded", args)
+		if _, err := ParseLoopInvocation(args); MachineFailureFor(err).Code != MachineCodeInvalidArguments {
+			t.Fatalf("ParseLoopInvocation(%q) = %v, want invalid_arguments", args, err)
 		}
 	}
 }
@@ -431,14 +432,14 @@ func TestLoopDryRunBuildsParallelFrontierWithoutMutation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot Git config before dry run: %v", err)
 	}
-	report, err := svc.LoopDryRun(LoopInvocation{DryRun: true, MaxIterations: 3, Parallel: 2, Check: passingLoopCheck(t)})
+	report, err := svc.LoopDryRun(LoopInvocation{DryRun: true, MaxIterations: 2, Parallel: 3, Check: passingLoopCheck(t)})
 	if err != nil {
 		t.Fatalf("LoopDryRun: %v", err)
 	}
 	if report.Action != "run" || report.SelectedTask != nil || report.Prompt != nil || report.Parallel == nil {
 		t.Fatalf("parallel report = %+v", report)
 	}
-	if report.Parallel.RequestedWidth != 2 || report.Parallel.EffectiveWidth != 2 || report.Parallel.Delivery != "local" || report.Parallel.Workspace.CloneDepth == nil || *report.Parallel.Workspace.CloneDepth != 1 || len(report.Parallel.Frontier) != 2 {
+	if report.Parallel.RequestedWidth != 3 || report.Parallel.EffectiveWidth != 2 || report.Parallel.Delivery != "local" || report.Parallel.Workspace.CloneDepth == nil || *report.Parallel.Workspace.CloneDepth != 1 || len(report.Parallel.Frontier) != 2 {
 		t.Fatalf("parallel plan = %+v", report.Parallel)
 	}
 	if report.Parallel.Frontier[0].Task.TaskID != "T-001-ready" || report.Parallel.Frontier[1].Task.TaskID != "T-002-ready" {

@@ -94,7 +94,7 @@ func runLoopTestCommands(commands [][]string) error {
 // T-473: the terminal must say why a loop stopped, what it left behind, and what
 // to do next, whether a result file was requested, published, or lost.
 func TestLoopTerminalOutputExplainsRun(t *testing.T) {
-	const first, second = "T-001-ready", "T-002-ready"
+	const first, second, dependent = "T-001-ready", "T-002-ready", "T-003-dependent"
 	const noFile, published, occupied = 0, 1, 2
 	for _, test := range []struct {
 		name       string
@@ -118,15 +118,15 @@ func TestLoopTerminalOutputExplainsRun(t *testing.T) {
 		{name: "sequential branch and recovery", reject: "none", stray: true, code: taskrail.MachineCodeRecoveryPending,
 			want: []string{"outcome:invalid_postflight", "git: HEAD moved from ", "(started on refs/heads/", "delivery_ref_changed", "mutation violation: recovery_pending: repository recovery is pending; the loop itself ended with invalid_postflight: Inspect " + first, "next: Inspect recovery state"}},
 		{name: "parallel pass", parallel: true, reject: "none", resultFile: published,
-			want:   []string{"task " + first + ": published as ", "task " + second + ": published as ", "violations: none"},
+			want:   []string{"task " + first + ": published as ", "task " + second + ": published as ", "violations: none", "remaining work: " + dependent},
 			absent: []string{"warning:", "retained", "not published"}},
 		{name: "parallel rejected candidate", parallel: true, reject: second + ".txt", resultFile: published, code: "batch_partial",
 			want: []string{"task " + first + ": published as ", "task " + second + ": not published", "selected: " + second, "  completion: none -> ", ", exit 9",
-				"integration_failed: integration check failed on ", "retained workspace with candidate ", "next: Inspect retained"},
+				"integration_failed: integration check failed on ", "retained workspace with candidate ", "remaining work: no eligible task beyond this batch\n", "next: Inspect retained"},
 			absent: []string{"violations: none"}},
 		{name: "parallel invalid worker", parallel: true, reject: "none", invalid: second, code: "batch_partial",
 			want: []string{"\nvalidation: valid", "task " + second + ": not published, worker outcome invalid_postflight",
-				"  worker validation: invalid\n    repository_invalid: task " + second + " has invalid status \"finished\"", "retained workspace: "}},
+				"  worker validation: invalid\n    repository_invalid: task " + second + " has invalid status \"finished\"", "retained workspace: ", "remaining work: no eligible task beyond this batch\n"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupLoopRun(t, first, second)
@@ -141,6 +141,7 @@ func TestLoopTerminalOutputExplainsRun(t *testing.T) {
 			if test.parallel {
 				useLoopWorkspaces(t)
 				args = append(args, "--parallel", "2", "--max-iterations", "2")
+				allowLoopTask(t, dependent, second)
 			}
 			resultFile := filepath.Join(t.TempDir(), "result.json")
 			if test.resultFile != noFile {
@@ -202,6 +203,9 @@ func requireLoopReportFields(t *testing.T, stdout, resultFile string) {
 	if last := report.LastIteration; last != nil {
 		want = append(want, *last.CompletionIDAfter, *last.VerificationIDAfter, last.Policy.Reason, last.Prompt.TemplateSHA256, last.Prompt.RenderedSHA256)
 	}
+	if report.RemainingTask != nil {
+		want = append(want, "remaining work: "+report.RemainingTask.TaskID)
+	}
 	if batch := report.Parallel; batch != nil {
 		for _, worker := range batch.Workers {
 			if worker.Workspace != nil {
@@ -243,6 +247,23 @@ func setupLoopRun(t *testing.T, ids ...string) {
 	}
 	runLoopGit(t, root, "add", ".")
 	runLoopGit(t, root, "commit", "-m", "allow loop tasks")
+}
+
+// allowLoopTask commits one more allowed task that waits for dependency.
+func allowLoopTask(t *testing.T, id, dependency string) {
+	t.Helper()
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTask(t, root, id, "todo", dependency)
+	for _, args := range [][]string{{"repair", "--apply"}, {"task", "loop", "allow", id, "--reason", "dependent work"}} {
+		if output, err := runRoot(t, args...); err != nil {
+			t.Fatalf("%v: %v (%s)", args, err, output)
+		}
+	}
+	runLoopGit(t, root, "add", ".")
+	runLoopGit(t, root, "commit", "-m", "allow dependent task")
 }
 
 // useLoopWorkspaces gives parallel workspaces a private parent. Windows refuses an
@@ -325,7 +346,7 @@ func TestRenderLoopDiagnosticStaysWithinTheEvidence(t *testing.T) {
 		MutationViolations: violation("postflight_evidence_missing"),
 		Parallel:           &taskrail.ParallelBatch{Integration: taskrail.ParallelIntegration{Workspace: &partial, CleanupFailed: true}},
 	})
-	for _, want := range []string{"1 local commit, not clean or not confirmed clean", "integration workspace may be incomplete after a failed cleanup"} {
+	for _, want := range []string{"1 local commit, not clean or not confirmed clean", "integration workspace may be incomplete after a failed cleanup", "remaining work: not determined"} {
 		if !strings.Contains(unconfirmed, want) {
 			t.Errorf("report of an unconfirmed tree lacks %q", want)
 		}
