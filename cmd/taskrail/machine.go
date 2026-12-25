@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -193,17 +194,56 @@ func publishMachineError(cmd *cobra.Command, cause error, warnings []taskrail.Wa
 // selecting a command and running its body. It is limited to commands the
 // inventory says already publish the envelope, so a command still on its
 // inherited shape keeps failing exactly as it does today.
-//
-// As a flag-error handler it sees only the flags pflag parsed before the
-// rejected one, so `status --json --nope` publishes an envelope while
-// `status --nope --json` cannot: the mode was never selected. Recovering the
-// intent would mean re-scanning the raw argument vector behind pflag's back,
-// which is a worse trade than a prose failure for a malformed invocation.
 func publishSelectionError(cmd *cobra.Command, cause error) error {
 	if !machinePublishesEnvelope(cmd) {
 		return cause
 	}
 	return publishMachineError(cmd, taskrail.WithMachineErrorCode(taskrail.MachineCodeInvalidArguments, cause), nil)
+}
+
+// flagErrorPublisher publishes a flag rejection of the invocation args. pflag
+// stops at the flag it rejects and never reads a `--json` behind it, so the mode
+// is taken from the whole argument vector, whatever the flag order (T-434).
+func flagErrorPublisher(args []string) func(*cobra.Command, error) error {
+	return func(cmd *cobra.Command, cause error) error {
+		if flag := cmd.Flags().Lookup("json"); flag != nil {
+			// The operands and flags cobra handed to the already selected command.
+			_, commandArgs, _ := cmd.Root().Find(args)
+			if err := flag.Value.Set(strconv.FormatBool(argsRequestJSON(cmd, commandArgs))); err != nil {
+				return err
+			}
+		}
+		return publishSelectionError(cmd, cause)
+	}
+}
+
+// argsRequestJSON reads `--json` as pflag would if it skipped what it rejects:
+// nothing after `--` counts, the value of another flag does not count, and the
+// last valid value wins. No Taskrail shorthand takes a value, so single-dash
+// arguments cannot hide one.
+func argsRequestJSON(cmd *cobra.Command, args []string) bool {
+	requested := false
+	for i := 0; i < len(args) && args[i] != "--"; i++ {
+		long, isLong := strings.CutPrefix(args[i], "--")
+		name, value, hasValue := strings.Cut(long, "=")
+		flag := cmd.Flags().Lookup(name)
+		if !isLong || flag == nil {
+			continue
+		}
+		if !hasValue {
+			if flag.NoOptDefVal == "" {
+				i++ // the next argument is this flag's value
+				continue
+			}
+			value = flag.NoOptDefVal
+		}
+		if name == "json" {
+			if parsed, err := strconv.ParseBool(value); err == nil {
+				requested = parsed
+			}
+		}
+	}
+	return requested
 }
 
 // envelopeWarnings assembles the document's warning array: the ambient

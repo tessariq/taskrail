@@ -14,6 +14,7 @@ func newStatsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "stats",
 		Short: "Report aggregate tracked-work statistics (read-only)",
+		Args:  machineArgs(cobra.NoArgs),
 		Long: "Print detailed aggregate statistics computed snapshot-only from the " +
 			"current task files and STATE.md: counts and percentages by status, the " +
 			"blocked ratio and recorded-blocker count, spec-coverage with a per-area " +

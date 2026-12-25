@@ -141,10 +141,9 @@ func TestLoopReportsInterrupts(t *testing.T) {
 				}()
 			}
 			var stdout bytes.Buffer
-			command := newRootCmd()
+			command := newRootCmd(append(args, "--", helper, "loop-child"))
 			command.SetContext(ctx)
 			command.SetOut(&stdout)
-			command.SetArgs(append(args, "--", helper, "loop-child"))
 
 			err = command.Execute()
 

@@ -36,6 +36,11 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- A `--json` command now reports an unknown flag or a malformed flag value as an
+  `invalid_arguments` envelope even when the mistake comes before `--json`. Before,
+  it printed only text to stderr.
+- `next`, `status`, `validate`, and `stats` now refuse extra arguments. Before, they
+  ignored them, and `next` still wrote `STATE.md`.
 - On macOS, `loop` no longer sometimes reports a passing `--check` as failed when
   the check exits without reading its standard input.
 - `loop` now prints why it stopped, what it left behind, and what to do next, even

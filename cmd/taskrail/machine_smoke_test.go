@@ -266,6 +266,36 @@ func TestReadOnlyFailuresPublishRegisteredErrorEnvelopes(t *testing.T) {
 			args:  []string{"status", "--json", "--nonsense"},
 			code:  taskrail.MachineCodeInvalidArguments,
 		},
+		{
+			name:  "unknown flag before json",
+			setup: func(t *testing.T) { setupRepo(t) },
+			args:  []string{"task", "loop", "allow", "T-001-x", "--reason", "r", "--bogus", "--json"},
+			code:  taskrail.MachineCodeInvalidArguments,
+		},
+		{
+			name:  "malformed flag value before json",
+			setup: func(t *testing.T) { setupRepo(t) },
+			args:  []string{"coverage", "--min", "abc", "--json"},
+			code:  taskrail.MachineCodeInvalidArguments,
+		},
+		{
+			name:  "extra status operand",
+			setup: func(t *testing.T) { setupRepo(t) },
+			args:  []string{"status", "extra", "--json"},
+			code:  taskrail.MachineCodeInvalidArguments,
+		},
+		{
+			name:  "extra validate operand",
+			setup: func(t *testing.T) { setupRepo(t) },
+			args:  []string{"validate", "extra", "--json"},
+			code:  taskrail.MachineCodeInvalidArguments,
+		},
+		{
+			name:  "extra stats operand",
+			setup: func(t *testing.T) { setupRepo(t) },
+			args:  []string{"stats", "extra", "--json"},
+			code:  taskrail.MachineCodeInvalidArguments,
+		},
 	}
 
 	for _, tc := range cases {
@@ -304,6 +334,26 @@ func TestReadOnlyFailuresPublishRegisteredErrorEnvelopes(t *testing.T) {
 				t.Errorf("text mode wrote a machine document: %q", textOut)
 			}
 		})
+	}
+}
+
+// A rejected flag must not turn a `--json` that pflag would not read as a true
+// `--json` flag into a request for machine output (T-434).
+func TestRejectedFlagsKeepTextErrorsWithoutAJSONRequest(t *testing.T) {
+	setupRepo(t)
+	for _, args := range [][]string{
+		{"loop", "--bogus", "--", "child", "--json"},
+		{"task", "loop", "allow", "T-001-x", "--bogus", "--reason", "--json"},
+		{"status", "--json", "--bogus", "--json=false"},
+		{"version", "--bogus", "--json"},
+	} {
+		stdout, _, err := runRootSplit(t, args...)
+		if err == nil || err.Error() != "unknown flag: --bogus" {
+			t.Errorf("%v: error = %v, want the unknown flag", args, err)
+		}
+		if stdout != "" {
+			t.Errorf("%v wrote to stdout: %q", args, stdout)
+		}
 	}
 }
 

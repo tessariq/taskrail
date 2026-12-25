@@ -19,11 +19,10 @@ func runRoot(t *testing.T, args ...string) (string, error) {
 // machine-readable stdout.
 func runRootSplit(t *testing.T, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
-	cmd := newRootCmd()
+	cmd := newRootCmd(args)
 	var out, errOut bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
-	cmd.SetArgs(args)
 	err = cmd.Execute()
 	return out.String(), errOut.String(), err
 }

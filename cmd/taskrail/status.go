@@ -12,6 +12,7 @@ func newStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Report the current tracked-work snapshot (read-only)",
+		Args:  machineArgs(cobra.NoArgs),
 		Long: "Print a strictly read-only overview of current tracked-work state: " +
 			"active spec, task counts, the next eligible task (computed but not " +
 			"persisted), blocked tasks with reasons, the last verification result, " +

@@ -10,6 +10,7 @@ func newNextCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "next",
 		Short: "Select the next eligible task deterministically",
+		Args:  machineArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runCommand(cmd, func(svc *taskrail.Service) (commandResult, error) {
 				result, err := selectNext(svc, includeOffSpec)

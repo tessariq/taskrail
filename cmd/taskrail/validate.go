@@ -12,6 +12,7 @@ func newValidateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "validate",
 		Short: "Validate Taskrail structure, state, and tasks",
+		Args:  machineArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runCommand(cmd, func(svc *taskrail.Service) (commandResult, error) {
 				result, err := svc.Validate()

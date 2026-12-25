@@ -2,7 +2,9 @@ package main
 
 import "github.com/spf13/cobra"
 
-func newRootCmd() *cobra.Command {
+// newRootCmd builds the command tree for one invocation. The flag-error handler
+// needs the arguments too, and cobra does not expose the ones it was given.
+func newRootCmd(args []string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "taskrail",
 		Short:         "Deterministic execution harness for repo-native tracked work",
@@ -17,7 +19,8 @@ func newRootCmd() *cobra.Command {
 	cmd.SetVersionTemplate("{{.Version}}\n")
 	// A rejected flag is an argument failure of an already-selected command, so
 	// a machine invocation gets its error envelope rather than prose-only stderr.
-	cmd.SetFlagErrorFunc(publishSelectionError)
+	cmd.SetFlagErrorFunc(flagErrorPublisher(args))
+	cmd.SetArgs(args)
 
 	cmd.AddCommand(
 		newInitCmd(),

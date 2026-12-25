@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	cmd := newRootCmd()
+	cmd := newRootCmd(os.Args[1:])
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cmd.SetContext(ctx)

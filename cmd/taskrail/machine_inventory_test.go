@@ -42,7 +42,7 @@ func constructedCommands(cmd *cobra.Command, prefix string) []constructedCommand
 
 func TestMachineRegistrationsMatchJSONCapableCommands(t *testing.T) {
 	var registrations []taskrail.MachineRegistration
-	for _, constructed := range constructedCommands(newRootCmd(), "") {
+	for _, constructed := range constructedCommands(newRootCmd(nil), "") {
 		if constructed.cmd.Flags().Lookup("json") == nil {
 			continue
 		}
@@ -62,7 +62,7 @@ func TestMachineRegistrationsMatchJSONCapableCommands(t *testing.T) {
 
 func TestMachineInventoryOriginMatchesConstructedCommands(t *testing.T) {
 	constructed := map[string]bool{}
-	for _, leaf := range constructedCommands(newRootCmd(), "") {
+	for _, leaf := range constructedCommands(newRootCmd(nil), "") {
 		if len(leaf.cmd.Commands()) == 0 {
 			constructed[leaf.path] = true
 		}

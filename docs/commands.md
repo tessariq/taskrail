@@ -62,7 +62,10 @@ Every `--json` command — including the `start`, `complete`, and `block`
 lifecycle writers — emits one versioned envelope: `schema_version`, the
 canonical `command`, `warnings`, and exactly one of `result` or `error`. A
 failure carries a registered `error.code` plus `details` recording whether the
-operation committed and which paths it touched.
+operation committed and which paths it touched. That includes a flag the
+command cannot parse, such as an unknown flag or a malformed value, wherever
+`--json` appears among its flags. A `--json` after `--` or used as another
+flag's value is not a request for machine output.
 
 This is the one-time v0.5 break from pre-v0.5 bare result objects: consumers
 read command payloads under `result`, and there is no legacy-output switch.
