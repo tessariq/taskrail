@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-25T16:18:44Z"
+updated_at: "2026-12-25T17:04:00Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-492-keep-note-text-from-breaking-the-task-file at 2026-12-25T16:18:44Z id c2199b2cd8813e061c8cffdf44e6cafe
-last_verification_id: c2199b2cd8813e061c8cffdf44e6cafe
-last_verified_completion_id: 1b9cc4a0bd7eb70399224ad6df1faa59
+last_verification_result: pass for T-485-publish-unparsable-loop-flags-to-the-result-file at 2026-12-25T17:04:00Z id 8aab57544990a49a4a0d263b4b72e7f5
+last_verification_id: 8aab57544990a49a4a0d263b4b72e7f5
+last_verified_completion_id: 52abdc030f6bd011d0d5332d45d501ac
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-492-keep-note-text-from-breaking-the-task-file at 2026-12-25T16:18:44Z id c2199b2cd8813e061c8cffdf44e6cafe
+- pass for T-485-publish-unparsable-loop-flags-to-the-result-file at 2026-12-25T17:04:00Z id 8aab57544990a49a4a0d263b4b72e7f5
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 83
+- todo: 82
 - in_progress: 0
-- completed: 411
+- completed: 412
 - blocked: 0
 - cancelled: 0

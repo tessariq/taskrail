@@ -280,8 +280,24 @@ Execution keeps child output streaming, so local delivery may use
 one terminal schema-1 envelope. The target must be absent in an existing,
 non-symlinked directory outside the worktree and Git metadata; Taskrail rechecks
 that directory and creates the file without replacement after postflight.
-A refused argument, such as an empty `--check`, is published there too. A flag
-that cannot be parsed, such as an unknown flag or `--timeout abc`, is only printed.
+A refused argument, such as an empty `--check`, is published there too, and so is
+a flag that cannot be parsed, such as an unknown flag or `--timeout abc`, wherever
+`--result-file` stands before the `--` separator. A dry run never writes the file.
+An argument that another flag takes as its value does not count as a flag, so
+`--timeout --dry-run` is not a dry run.
+
+For a flag that cannot be parsed, Taskrail only prints the error when it cannot
+tell whether this is a dry run or where the file should go:
+
+- `--dry-run` has a malformed value.
+- The last `--result-file` has no value, or another flag took the only one as its
+  value, as in `--timeout --result-file out.json`.
+- A flag took the `--` separator as its value, as in `--timeout -- agent`, and
+  the arguments after it would change the destination or make this a dry run.
+
+An unset shell variable can cause the last two; write `--timeout="$LIMIT"`
+instead of `--timeout $LIMIT`.
+
 Taskrail decides "outside" by which directory the path reaches: a different
 letter case on a case-insensitive filesystem or a bind mount of a repository
 directory is still refused with `path_blocked`. The check cannot see a bind

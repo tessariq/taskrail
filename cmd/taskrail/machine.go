@@ -156,14 +156,23 @@ func implicitLocalBootstrapCommand(cmd *cobra.Command) bool {
 	}
 }
 
-// publishMachineError writes cause as this command's error envelope when the
-// invocation asked for machine output, and always returns cause so the process
-// exit stays the one human mode would use. The failure itself carries the facts
-// the details report: the registered code, whether the complete semantic
-// operation committed, and the managed paths a partial write left behind.
+// publishMachineError writes cause as this command's error envelope and returns
+// cause, so the process exit stays the one human mode would use.
 func publishMachineError(cmd *cobra.Command, cause error, warnings []taskrail.Warning) error {
+	if err := writeMachineError(cmd, cause, warnings); err != nil {
+		return err
+	}
+	return cause
+}
+
+// writeMachineError writes cause as this command's error envelope when the
+// invocation asked for machine output, and returns only a failure to write. The
+// cause itself carries the facts the details report: the registered code, whether
+// the complete semantic operation committed, and the managed paths a partial
+// write left behind.
+func writeMachineError(cmd *cobra.Command, cause error, warnings []taskrail.Warning) error {
 	if !machineJSONRequested(cmd) {
-		return cause
+		return nil
 	}
 	failure := taskrail.MachineFailureFor(cause)
 	outcome := taskrail.MachineOutcome{
@@ -184,10 +193,7 @@ func publishMachineError(cmd *cobra.Command, cause error, warnings []taskrail.Wa
 			},
 		},
 	}
-	if err := taskrail.EmitMachineDocument(cmd.OutOrStdout(), outcome); err != nil {
-		return err
-	}
-	return cause
+	return taskrail.EmitMachineDocument(cmd.OutOrStdout(), outcome)
 }
 
 // publishSelectionError publishes an argument failure cobra detects between
@@ -202,27 +208,33 @@ func publishSelectionError(cmd *cobra.Command, cause error) error {
 }
 
 // flagErrorPublisher publishes a flag rejection of the invocation args. pflag
-// stops at the flag it rejects and never reads a `--json` behind it, so the mode
-// is taken from the whole argument vector, whatever the flag order (T-434).
+// stops at the flag it rejects and never reads a `--json`, `--result-file` or
+// `--dry-run` behind it, so these are taken from the whole argument vector,
+// whatever the flag order (T-434, T-485).
 func flagErrorPublisher(args []string) func(*cobra.Command, error) error {
 	return func(cmd *cobra.Command, cause error) error {
+		// The operands and flags cobra handed to the already selected command.
+		_, commandArgs, _ := cmd.Root().Find(args)
 		if flag := cmd.Flags().Lookup("json"); flag != nil {
-			// The operands and flags cobra handed to the already selected command.
-			_, commandArgs, _ := cmd.Root().Find(args)
-			if err := flag.Value.Set(strconv.FormatBool(argsRequestJSON(cmd, commandArgs))); err != nil {
+			if err := flag.Value.Set(strconv.FormatBool(requestsJSON(givenFlagValues(cmd, commandArgs)["json"]))); err != nil {
 				return err
 			}
+		}
+		if path, ok := rejectedLoopResultFile(cmd, commandArgs); ok {
+			refusal := taskrail.WithMachineErrorCode(taskrail.MachineCodeInvalidArguments, cause)
+			return runLoopWithResultFile(cmd, taskrail.LoopInvocation{ResultFile: path}, refusal)
 		}
 		return publishSelectionError(cmd, cause)
 	}
 }
 
-// argsRequestJSON reads `--json` as pflag would if it skipped what it rejects:
-// nothing after `--` counts, the value of another flag does not count, and the
-// last valid value wins. No Taskrail shorthand takes a value, so single-dash
-// arguments cannot hide one.
-func argsRequestJSON(cmd *cobra.Command, args []string) bool {
-	requested := false
+// givenFlagValues reads the values args give each flag, in order, as pflag would
+// if it skipped what it rejects: nothing after `--` counts, and the value of
+// another flag does not count. A flag that ends args without its value counts as
+// empty, so an earlier value cannot stand in for it. No Taskrail shorthand takes a
+// value, so single-dash arguments cannot hide one.
+func givenFlagValues(cmd *cobra.Command, args []string) map[string][]string {
+	given := map[string][]string{}
 	for i := 0; i < len(args) && args[i] != "--"; i++ {
 		long, isLong := strings.CutPrefix(args[i], "--")
 		name, value, hasValue := strings.Cut(long, "=")
@@ -231,16 +243,25 @@ func argsRequestJSON(cmd *cobra.Command, args []string) bool {
 			continue
 		}
 		if !hasValue {
-			if flag.NoOptDefVal == "" {
-				i++ // the next argument is this flag's value
-				continue
-			}
 			value = flag.NoOptDefVal
-		}
-		if name == "json" {
-			if parsed, err := strconv.ParseBool(value); err == nil {
-				requested = parsed
+			if value == "" {
+				i++ // the next argument is this flag's value
+				if i < len(args) {
+					value = args[i]
+				}
 			}
+		}
+		given[name] = append(given[name], value)
+	}
+	return given
+}
+
+// requestsJSON lets the last valid value win.
+func requestsJSON(values []string) bool {
+	requested := false
+	for _, value := range values {
+		if parsed, err := strconv.ParseBool(value); err == nil {
+			requested = parsed
 		}
 	}
 	return requested

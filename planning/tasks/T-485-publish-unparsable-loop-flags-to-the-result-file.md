@@ -1,11 +1,16 @@
 ---
 id: T-485-publish-unparsable-loop-flags-to-the-result-file
 title: Publish unparsable loop flags to the result file
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-25T01:28:55Z"
+updated_at: "2026-12-25T17:04:00Z"
+completion_id: "52abdc030f6bd011d0d5332d45d501ac"
+last_verification_id: "8aab57544990a49a4a0d263b4b72e7f5"
+last_verification_result: pass
+last_verified_at: "2026-12-25T17:04:00Z"
+last_verified_completion_id: "52abdc030f6bd011d0d5332d45d501ac"
 ---
 
 # T-485-publish-unparsable-loop-flags-to-the-result-file Publish unparsable loop flags to the result file
@@ -39,3 +44,6 @@ spec states which refusals cannot. A spec change needs maintainer approval.
 - CLI test with `--timeout abc` before and after `--result-file`, and with `--dry-run` as control.
 
 ## Implementation Notes
+
+- 2026-12-25T17:03:59Z: A flag that loop cannot parse, malformed or unknown, is published as one invalid_arguments envelope to a valid --result-file in any flag order. Nothing is written for a dry run, a malformed --dry-run, a missing destination, or when a flag took the -- separator as its value and the arguments behind it change the destination or the dry run. An unusable destination keeps its own error and names the refused argument.
+- 2026-12-25T17:04:00Z: verification pass id 8aab57544990a49a4a0d263b4b72e7f5 previous none completion 52abdc030f6bd011d0d5332d45d501ac

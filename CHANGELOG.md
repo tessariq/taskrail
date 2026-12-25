@@ -97,6 +97,11 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - `loop` now writes argument refusals, such as an empty `--check` or a missing
   child command, to a valid `--result-file`. Before, it only printed them. An
   unusable result file is now reported before a refused argument.
+- `loop` now also writes a flag it cannot parse, such as an unknown flag or
+  `--timeout abc`, to a valid `--result-file`, whichever comes first. Before, it
+  only printed the error. If that file is unusable, the error names both the file
+  and the flag, and `--json` still prints the envelope of the flag error. The same
+  now holds for a refused argument such as an empty `--check`.
 - `loop` no longer sets up local storage in a repository without Taskrail before
   it refuses an empty `--allow-prompt-override-sha256`, a `--check` that cannot be
   resolved, or parallel review delivery without `--review-protocol`.

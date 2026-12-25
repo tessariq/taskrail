@@ -70,6 +70,10 @@ func TestLoopResultFileStaysOutsideRepositoryWhenDiscoveryFails(t *testing.T) {
 	t.Run("argument refusal in a repository that cannot be loaded", func(t *testing.T) {
 		assertLoopResultRefusal(t, worktree, worktree, taskrail.MachineCodePathBlocked, "--check", "", "--", "not-run")
 		assertLoopResultRefusal(t, worktree, outside, taskrail.MachineCodeInvalidArguments, "--check", "", "--", "not-run")
+		stdout, _, _ := runRootSplit(t, "loop", "--json", "--check", "", "--result-file", filepath.Join(worktree, "result.json"))
+		if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeInvalidArguments {
+			t.Fatalf("stdout = %s, want the envelope of the refused argument", stdout)
+		}
 	})
 
 	t.Run("symlinks through one repository into another", func(t *testing.T) {
@@ -221,9 +225,12 @@ func TestLoopArgumentRefusalsReachTheResultFileOnly(t *testing.T) {
 			_ = probe.Close()
 			t.Skip("directory permissions do not stop writes here")
 		}
-		_, _, err := runRootSplit(t, "loop", "--result-file", filepath.Join(dir, "result.json"), "--check", "", "--", "not-run")
+		stdout, _, err := runRootSplit(t, "loop", "--json", "--result-file", filepath.Join(dir, "result.json"), "--check", "", "--", "not-run")
 		if err == nil || taskrail.MachineFailureFor(err).Code != "result_file_publish_failed" || !strings.Contains(err.Error(), "--check requires") {
 			t.Fatalf("loop error = %v, want result_file_publish_failed naming the refusal", err)
+		}
+		if failure := decodeMachineError(t, stdout); failure.Code != invalid {
+			t.Fatalf("stdout = %s, want the envelope of the refused argument", stdout)
 		}
 	})
 
@@ -245,6 +252,109 @@ func TestLoopArgumentRefusalsReachTheResultFileOnly(t *testing.T) {
 		}
 		if content, err := os.ReadFile(result); err != nil || string(content) != string(published) {
 			t.Fatalf("existing destination = %q (%v), want it untouched", content, err)
+		}
+	})
+}
+
+// T-485: pflag stops at the flag it rejects, so the destination and the dry run
+// must be read from the whole argument list.
+func TestLoopFlagsThatCannotBeParsedReachTheResultFile(t *testing.T) {
+	repo := setupUninitializedGitRepo(t)
+	outside := t.TempDir()
+	result, other := filepath.Join(outside, "result.json"), filepath.Join(outside, "other.json")
+	inside := filepath.Join(repo, "result.json")
+	existing := filepath.Join(outside, "existing.json")
+	writeLoopFixture(t, existing, "keep")
+	relative, err := filepath.Rel(repo, result)
+	if err != nil {
+		t.Skipf("no relative path to the destination: %v", err)
+	}
+	invalid := taskrail.MachineCodeInvalidArguments
+	for _, test := range []struct {
+		name string
+		// invalid means published. An empty code means nothing is published, and the
+		// code of the terminal error is not checked.
+		code string
+		args []string
+	}{
+		{"malformed value before", invalid, []string{"--timeout", "abc", "--result-file", result, "--", "not-run"}},
+		{"malformed value after", invalid, []string{"--result-file", result, "--timeout", "abc", "--", "not-run"}},
+		{"unknown flag, relative path", invalid, []string{"--nope", "--result-file=" + relative, "--", "not-run"}},
+		{"last destination wins", invalid, []string{"--result-file", other, "--nope", "operand", "--result-file", result}},
+		{"dry run switched off", invalid, []string{"--dry-run", "--nope", "--result-file", result, "--dry-run=false"}},
+		{"dry run of the child", invalid, []string{"--nope", "--result-file", result, "--", "not-run", "--dry-run"}},
+		{"destination before a separator taken as a value", invalid, []string{"--result-file", result, "--timeout", "--", "not-run"}},
+		{"dry run as a value", invalid, []string{"--nope", "--check", "--dry-run", "--result-file", result}},
+
+		{"dry run before", "", []string{"--dry-run", "--nope", "--result-file", result}},
+		{"dry run after", "", []string{"--nope", "--result-file", result, "--dry-run=true"}},
+		{"malformed dry run", "", []string{"--dry-run=maybe", "--dry-run=false", "--result-file", result}},
+		{"destination after a separator taken as a value", "", []string{"--result-file", other, "--timeout", "--", "not-run", "--result-file", result}},
+		{"dry run after a separator taken as a value", "", []string{"--result-file", result, "--check", "--", "--nope", "--dry-run"}},
+		{"last destination missing", "", []string{"--result-file", result, "--nope", "--result-file"}},
+		{"destination inside the repository", taskrail.MachineCodePathBlocked, []string{"--nope", "--result-file", inside}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Cleanup(func() { _ = os.Remove(result) })
+			_, _, err := runRootSplit(t, slices.Concat([]string{"loop"}, test.args)...)
+			if err == nil || (test.code != "" && taskrail.MachineFailureFor(err).Code != test.code) {
+				t.Fatalf("loop error = %v, want code %s", err, test.code)
+			}
+			if !strings.Contains(err.Error(), "unknown flag: --nope") && !strings.Contains(err.Error(), "invalid argument") {
+				t.Errorf("loop error = %v, want it to name the rejected flag", err)
+			}
+			document, readErr := os.ReadFile(result)
+			if test.code == invalid {
+				if readErr != nil || decodeMachineError(t, string(document)).Message != err.Error() {
+					t.Fatalf("result file = %s (%v), want the envelope of %v", document, readErr, err)
+				}
+			} else if !os.IsNotExist(readErr) {
+				t.Fatalf("result file = %s (%v), want none", document, readErr)
+			}
+			for _, path := range []string{other, inside} {
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Errorf("%s was written: %v", path, err)
+				}
+			}
+			assertNoLocalBootstrap(t, repo)
+		})
+	}
+
+	t.Run("empty destination keeps its own error", func(t *testing.T) {
+		_, _, err := runRootSplit(t, "loop", "--nope", "--result-file", "")
+		if err == nil || !strings.Contains(err.Error(), "non-empty path") || !strings.Contains(err.Error(), "--nope") {
+			t.Fatalf("loop error = %v, want the empty destination and the rejected flag", err)
+		}
+	})
+
+	t.Run("JSON output keeps its envelope", func(t *testing.T) {
+		for path, code := range map[string]string{result: invalid, existing: taskrail.MachineCodeDestinationExists} {
+			stdout, _, err := runRootSplit(t, "loop", "--nope", "--result-file", path, "--json")
+			if failure := decodeMachineError(t, stdout); failure.Code != invalid || failure.Message != "unknown flag: --nope" {
+				t.Errorf("stdout = %s, want the envelope of the rejected flag", stdout)
+			}
+			if err == nil || taskrail.MachineFailureFor(err).Code != code {
+				t.Errorf("loop error = %v, want code %s", err, code)
+			}
+		}
+		if content, err := os.ReadFile(existing); err != nil || string(content) != "keep" {
+			t.Errorf("existing destination = %q (%v), want it untouched", content, err)
+		}
+	})
+
+	t.Run("unwritable stdout does not hide the errors", func(t *testing.T) {
+		closed, err := os.Create(filepath.Join(outside, "stdout"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := closed.Close(); err != nil {
+			t.Fatal(err)
+		}
+		cmd := newRootCmd([]string{"loop", "--nope", "--result-file", existing, "--json"})
+		cmd.SetOut(closed)
+		err = cmd.Execute()
+		if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeDestinationExists || !strings.Contains(err.Error(), "--nope") {
+			t.Fatalf("loop error = %v, want the existing destination and the rejected flag", err)
 		}
 	})
 }

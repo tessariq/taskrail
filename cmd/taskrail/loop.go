@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -177,31 +178,73 @@ func refuseRedirectedLoop(cmd *cobra.Command, svc *taskrail.Service) error {
 	return svc.RefuseRedirectedLoop(taskrail.LoopInvocation{Parallel: parallel, MaxIterations: iterations})
 }
 
+// rejectedLoopResultFile returns the destination that args, whose flags were
+// rejected, give for publishing the refusal. A flag may have taken the first `--`
+// as its value, as in `--timeout -- agent`, and then the arguments behind it could
+// be the child's, so there is a destination only if they make no difference.
+func rejectedLoopResultFile(cmd *cobra.Command, args []string) (string, bool) {
+	path, ok := givenResultFile(givenFlagValues(cmd, args))
+	if end := slices.Index(args, "--"); end >= 0 {
+		pathBefore, okBefore := givenResultFile(givenFlagValues(cmd, args[:end]))
+		ok = ok && okBefore && path == pathBefore
+	}
+	return path, ok
+}
+
+// givenResultFile returns the last destination given. There is none for a dry run
+// or a malformed --dry-run, which may have been meant as one.
+func givenResultFile(given map[string][]string) (string, bool) {
+	dryRun := false
+	for _, value := range given["dry-run"] {
+		var err error
+		if dryRun, err = strconv.ParseBool(value); err != nil {
+			return "", false
+		}
+	}
+	paths := given["result-file"]
+	if dryRun || len(paths) == 0 {
+		return "", false
+	}
+	return paths[len(paths)-1], true
+}
+
 // runLoopWithResultFile publishes refusal, an argument refusal the caller already
 // found, only after it has validated the destination, whose own refusal goes first.
 func runLoopWithResultFile(cmd *cobra.Command, input taskrail.LoopInvocation, refusal error) error {
-	result, err := taskrail.PrepareLoopResultFile(input.ResultFile)
-	if err != nil {
+	invalidForm := refusal != nil
+	// failDestination reports an unusable destination without hiding the refusal
+	// that could not be written to it. The contract of stdout has no code for a
+	// destination, so --json still describes the refusal there.
+	failDestination := func(err error) error {
+		if refusal != nil {
+			err = fmt.Errorf("%w (the loop had already refused: %v)", err, refusal)
+		}
+		if invalidForm {
+			err = errors.Join(err, writeMachineError(cmd, refusal, nil))
+		}
 		return err
 	}
-	invalidForm := refusal != nil
+	result, err := taskrail.PrepareLoopResultFile(input.ResultFile)
+	if err != nil {
+		return failDestination(err)
+	}
 	if !invalidForm {
 		refusal = refuseLoopExecutionArguments(cmd, input)
 	}
 	svc, err := serviceFromCmd(cmd)
 	if err != nil {
 		if blockedErr := result.ValidateOutsideUndiscovered("."); blockedErr != nil {
-			return fmt.Errorf("%w (Taskrail also could not load the repository: %v)", blockedErr, err)
+			return failDestination(fmt.Errorf("%w (Taskrail also could not load the repository: %v)", blockedErr, err))
 		}
 		if refusal == nil {
 			refusal = err
 		}
 	} else if err := svc.ValidateLoopResultFile(result); err != nil {
-		return err
+		return failDestination(err)
 	}
 	if refusal != nil {
 		if publishErr := publishLoopResultFile(cmd, result, nil, refusal, nil); publishErr != nil {
-			return fmt.Errorf("%w (the loop had already refused: %v)", publishErr, refusal)
+			return failDestination(publishErr)
 		}
 		if invalidForm {
 			return publishMachineError(cmd, refusal, nil)
