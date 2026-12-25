@@ -124,6 +124,14 @@ func TestLoopIntegrityRefusesUnprovenReportsAroundCompletion(t *testing.T) {
 			after[report] = []byte(strings.Replace(string(after[report]), `"previous_verification_id": null`, `"previous_verification_id": "`+id+`"`, 1))
 			after[selected] = []byte(strings.Replace(string(after[selected]), "id "+id+" previous none", "id "+id+" previous "+id, 1))
 		}},
+		// Validation reads only the place where a report belongs (T-491).
+		{"report moved deeper", "start complete pass", func(_ *testing.T, _ *Service, after map[string][]byte) {
+			dir := loopNotedReportDir(after, selected, 0)
+			for _, name := range []string{"plan.md", "report.json", "report.md"} {
+				after[path.Dir(dir)+"/moved/"+path.Base(dir)+"/"+name] = after[dir+"/"+name]
+				delete(after, dir+"/"+name)
+			}
+		}},
 		{"rolled back audit", "start complete pass", func(t *testing.T, svc *Service, after map[string][]byte) {
 			runLoopSequence(t, svc, "fail")
 			audited := loopSequenceInputs(t, svc)

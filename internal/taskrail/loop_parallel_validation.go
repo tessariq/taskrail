@@ -85,7 +85,7 @@ func requireStagedParallelInputs(service *Service) error {
 
 // validateParallelCandidateTree validates an export of the index. The worktree
 // can satisfy the validator with bytes no commit carries, such as files inside
-// a nested repository or an untracked verification report.
+// a nested repository.
 func validateParallelCandidateTree(service *Service) error {
 	root := service.paths.WorktreeRoot
 	// MkdirTemp appends at most 10 digits, so the name is never longer than the

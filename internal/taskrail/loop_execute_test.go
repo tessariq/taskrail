@@ -85,6 +85,70 @@ func TestLoopExecuteDeliversTwoFreshVerifications(t *testing.T) {
 	}
 }
 
+// reworkTask leaves a todo task whose latest verification failed, and returns
+// the ID of that verification.
+func reworkTask(t *testing.T, svc *Service, taskID string) string {
+	t.Helper()
+	if _, err := svc.Block(taskID, "stuck"); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := svc.Verify(VerifyInput{TaskID: taskID, Result: "fail", Summary: "stuck"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Unblock(taskID, "ready"); err != nil {
+		t.Fatal(err)
+	}
+	return failed.VerificationID
+}
+
+// Validation accepts a missing report, so the workspace that claims a fresh pass
+// must itself insist on the report (T-491).
+func TestLoopExecuteRefusesPassWithoutItsFreshReport(t *testing.T) {
+	clearLoopChildEnvironment(t)
+	t.Setenv("GO_WANT_LOOP_CHILD", "1")
+	binary := buildTaskrailExecutable(t)
+	previous := loopExecutablePath
+	loopExecutablePath = func() (string, error) { return binary, nil }
+	t.Cleanup(func() { loopExecutablePath = previous })
+	check := passingLoopCheck(t)
+	for _, width := range []int{1, 2} {
+		t.Run(fmt.Sprintf("parallel %d", width), func(t *testing.T) {
+			repo, svc := loopFixture(t)
+			for _, id := range []string{"T-001-ready", "T-002-ready"} {
+				writeTask(t, repo, id, "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
+				setLoopPolicy(t, repo, id, "allow", "independent work")
+			}
+			t.Setenv("LOOP_CHILD_KEEP_ONLY_REPORT", reworkTask(t, svc, "T-001-ready"))
+			runGit(t, repo, "add", ".")
+			runGit(t, repo, "commit", "-m", "allow tasks")
+			head := gitOutput(t, repo, "rev-parse", "HEAD")
+			child := []string{os.Args[0], "-test.run=^TestLoopLaunchChildHelper$", "--", "parallel-worker", "unused"}
+
+			report, err := svc.LoopExecute(context.Background(), LoopInvocation{MaxIterations: width, Parallel: width, Check: check, Child: child})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if width == 1 {
+				if report.Outcome != "invalid_postflight" || report.LastIteration.LifecycleCandidate != nil || report.LastIteration.Check != nil ||
+					!hasLoopIntegrityCode(report.MutationViolations, "verification_report_missing") {
+					t.Fatalf("report = %+v, iteration = %+v", report, report.LastIteration)
+				}
+				return
+			}
+			if report.Outcome != "batch_failed" || gitOutput(t, repo, "rev-parse", "HEAD") != head {
+				t.Fatalf("report = %+v", report)
+			}
+			for _, worker := range report.Parallel.Workers {
+				if worker.Outcome != "invalid_postflight" || worker.CandidateCommit != nil || worker.Integrated ||
+					!hasLoopIntegrityCode(worker.Violations, "verification_report_missing") {
+					t.Fatalf("worker = %+v", worker)
+				}
+			}
+		})
+	}
+}
+
 func TestLoopExecuteReportsInitialNoWorkWithoutLaunchingChild(t *testing.T) {
 	clearLoopChildEnvironment(t)
 	_, svc := loopFixture(t)

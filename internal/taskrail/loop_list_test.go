@@ -1,7 +1,6 @@
 package taskrail
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -178,9 +177,7 @@ func TestTaskLoopSelectRejectsInvalidVerificationEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("verify fixture: %v", err)
 	}
-	if err := os.Remove(filepath.Join(repo, verification.ReportPath)); err != nil {
-		t.Fatalf("remove verification report: %v", err)
-	}
+	writeFile(t, filepath.Join(repo, verification.ReportPath), "{")
 
 	result, err := svc.TaskLoopSelect()
 	if err != nil {

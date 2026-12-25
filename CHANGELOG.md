@@ -36,6 +36,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- A missing verification report, or an unrelated one left by another branch, no
+  longer makes a repository invalid. Before, a parallel `loop` could end as
+  `batch_pass` and leave a source that `validate` and the next `loop` rejected.
 - `loop` no longer rejects finished work because the child verified the task again
   or the task had failed verification before it was completed. A pass followed by a
   failed audit now ends as `completed_audit_fail`.

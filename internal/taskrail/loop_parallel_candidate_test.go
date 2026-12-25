@@ -238,9 +238,7 @@ func TestParallelCandidateRejectsInvalidLeftoverReport(t *testing.T) {
 	if _, err := prepareParallelCandidateCommit(root); err != nil {
 		t.Fatalf("candidate without local reports: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(service.paths.VerifyDir, "T-001-ready", "incomplete"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(service.paths.VerifyDir, "T-001-ready", "incomplete", "report.json"), "{")
 	if _, err := prepareParallelCandidateCommit(root); err == nil || !strings.Contains(err.Error(), "repository validation failed") {
 		t.Fatalf("candidate preparation = %v, want the leftover report rejected", err)
 	}

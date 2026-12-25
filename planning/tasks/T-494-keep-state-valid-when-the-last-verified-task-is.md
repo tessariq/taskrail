@@ -1,0 +1,40 @@
+---
+id: T-494-keep-state-valid-when-the-last-verified-task-is
+title: Keep state valid when the last verified task is renamed
+status: todo
+priority: medium
+spec_ref: specs/v0.5.0.md#canonical-transition-order
+dependencies:
+    - T-491-keep-the-source-valid-when-an-old-verification
+updated_at: "2026-12-25T12:00:43Z"
+---
+
+# T-494-keep-state-valid-when-the-last-verified-task-is Keep state valid when the last verified task is renamed
+
+## Description
+
+Bug, reproduced on Linux with the real CLI while reviewing T-491; older than that
+task. Renaming the task that `STATE.md` records as last verified prints
+`validation: valid`, but the next `taskrail validate` fails with
+`state verification tuple must match the task latest verification tuple`. The
+state summary still names the old ID, so loops refuse to start until another
+verification replaces it.
+
+T-454 and T-459 cover other state fields that a rename leaves on the old ID.
+
+Outcome: renaming the last verified task keeps the repository valid.
+
+## Acceptance
+
+- After `complete`, `verify --result pass`, and `task rename` of one task, `taskrail validate` passes and a loop can start.
+- The state summary names the new ID and keeps its result, time, and verification ID.
+- The same holds when `complete` cleared the task's verification after the last repository verification.
+- A rename of any other task leaves the state summary unchanged.
+- `task rename` and its dry run never report a repository as valid that `validate` rejects.
+
+## Verification Notes
+
+- Failing-first test that verifies, renames, and validates through the public service methods.
+- Run the sequence with the real CLI before and after the fix.
+
+## Implementation Notes

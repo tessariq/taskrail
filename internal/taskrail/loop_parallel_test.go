@@ -147,6 +147,11 @@ func TestLoopExecuteDeliversParallelCloneBatch(t *testing.T) {
 	writeTask(t, repo, "T-002-ready", "Second", "todo", "medium", "specs/v0.1.0.md#summary", nil)
 	setLoopPolicy(t, repo, "T-001-ready", "allow", "independent work")
 	setLoopPolicy(t, repo, "T-002-ready", "allow", "independent work")
+	writeTask(t, repo, "T-003-ready", "Third", "todo", "low", "specs/v0.1.0.md#summary", nil)
+	setLoopPolicy(t, repo, "T-003-ready", "allow", "independent work")
+	// The report of this failure stays in the source, while the report of the
+	// later pass exists only in the worker clone (T-491).
+	reworkTask(t, svc, "T-001-ready")
 	runGit(t, repo, "add", ".")
 	runGit(t, repo, "commit", "-m", "allow parallel tasks")
 
@@ -182,8 +187,14 @@ func TestLoopExecuteDeliversParallelCloneBatch(t *testing.T) {
 	if err != nil || len(repair.BodyDiff) != 0 {
 		t.Fatalf("published state needs reprojection: %+v, %v", repair, err)
 	}
-	if validation, err := svc.Validate(); err != nil || !validation.Valid {
-		t.Fatalf("published validation = %+v, %v", validation, err)
+	if validation, err := svc.Validate(); err != nil || !validation.Valid || !report.Validation.Valid {
+		t.Fatalf("published validation = %+v, %v; reported %+v", validation, err, report.Validation)
+	}
+	if report.RemainingTask == nil || report.RemainingTask.TaskID != "T-003-ready" {
+		t.Fatalf("remaining task = %+v, want T-003-ready", report.RemainingTask)
+	}
+	if _, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: child}); err != nil {
+		t.Fatalf("next loop refused: %v", err)
 	}
 	for _, worker := range report.Parallel.Workers {
 		if worker.IntegratedCommit == nil {
@@ -869,6 +880,14 @@ func runParallelLoopChild(conflictMode string) int {
 		{"git", "commit", "-m", "complete " + taskID},
 	}
 	for _, args := range commands {
+		if kept := os.Getenv("LOOP_CHILD_KEEP_ONLY_REPORT"); kept != "" && args[0] == "git" && args[1] == "add" {
+			dirs, _ := filepath.Glob(filepath.Join("planning", "artifacts", "verify", taskID, "*"))
+			for _, dir := range dirs {
+				if !strings.HasSuffix(dir, kept) && os.RemoveAll(dir) != nil {
+					return 94
+				}
+			}
+		}
 		command := exec.Command(args[0], args[1:]...)
 		if args[0] == "git" && args[1] == "commit" {
 			command.Env = append(os.Environ(),

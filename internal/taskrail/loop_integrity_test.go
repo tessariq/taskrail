@@ -183,6 +183,11 @@ func TestLoopIntegrityUsesConfiguredPlanningRoot(t *testing.T) {
 	preflight := loopIntegrityPreflight(after)
 	after["work/tasks/T-001-selected.md"] = loopIntegritySelectedLifecycleBytes(t, before["planning/tasks/T-001-selected.md"])
 	after["work/STATE.md"] = loopIntegrityState("after lifecycle")
+	reports := make(map[string][]byte)
+	loopIntegrityAddFollowupReport(t, reports, "")
+	for inputPath, data := range reports {
+		after[strings.Replace(inputPath, "planning/", "work/", 1)] = data
+	}
 	evidence := loopIntegrityEvidenceFor(preflight, "T-001-selected", after)
 	evidence.PlanningDir = "work"
 	evidence.VerifyDir = "work/artifacts/verify"

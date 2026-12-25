@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-25T10:35:51Z"
+updated_at: "2026-12-25T12:52:37Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-488-accept-a-second-verification-by-the-same-loop-child at 2026-12-25T10:30:24Z id 2ee3cba439f7a88b3e9f20fe63f0cde0
-last_verification_id: 2ee3cba439f7a88b3e9f20fe63f0cde0
-last_verified_completion_id: 7f370cd2630b8d733f35fe1bba71c66d
+last_verification_result: pass for T-491-keep-the-source-valid-when-an-old-verification at 2026-12-25T12:52:37Z id e7e3d5ad95465450edc3bc154d4fdb12
+last_verification_id: e7e3d5ad95465450edc3bc154d4fdb12
+last_verified_completion_id: 6e270a3ed4c5bdcb8ff34bff60e95cd6
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-488-accept-a-second-verification-by-the-same-loop-child at 2026-12-25T10:30:24Z id 2ee3cba439f7a88b3e9f20fe63f0cde0
+- pass for T-491-keep-the-source-valid-when-an-old-verification at 2026-12-25T12:52:37Z id e7e3d5ad95465450edc3bc154d4fdb12
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 83
+- todo: 84
 - in_progress: 0
-- completed: 408
+- completed: 409
 - blocked: 0
 - cancelled: 0

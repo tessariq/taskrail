@@ -53,8 +53,15 @@ verification metadata without changing repository-level verification history.
 If the last repository verification was for this task before completion,
 `validate`, `task loop list`, and `loop --dry-run` check it against the latest
 unbound verification in Implementation Notes and any available reports.
-A clone needs no local reports. Even an earlier pass leaves the new completion
-unverified.
+A missing report never makes a repository invalid, whether it is a clone, a
+cleaned checkout, or the source of a parallel loop. For each task whose
+verification is checked, every report present must be readable, and every report
+with a verification ID must name that task. The latest report must agree with
+the task, and the predecessors must not form a cycle. While completion has
+cleared the last repository verification from its task, every noted report of
+that task must agree with its note. An unrelated report, such as one left by
+another branch, has no further effect. Even an earlier pass leaves the new
+completion unverified.
 
 ## Machine output envelope
 

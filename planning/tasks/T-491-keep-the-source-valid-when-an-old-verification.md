@@ -1,12 +1,17 @@
 ---
 id: T-491-keep-the-source-valid-when-an-old-verification
 title: Keep the source valid when an old verification report exists
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#canonical-transition-order
 dependencies:
     - T-441-clarify-one-frontier-per-parallel-invocation
-updated_at: "2026-12-25T08:01:52Z"
+updated_at: "2026-12-25T12:52:37Z"
+completion_id: "6e270a3ed4c5bdcb8ff34bff60e95cd6"
+last_verification_id: "e7e3d5ad95465450edc3bc154d4fdb12"
+last_verification_result: pass
+last_verified_at: "2026-12-25T12:52:37Z"
+last_verified_completion_id: "6e270a3ed4c5bdcb8ff34bff60e95cd6"
 ---
 
 # T-491-keep-the-source-valid-when-an-old-verification Keep the source valid when an old verification report exists
@@ -46,3 +51,6 @@ Outcome: a missing ignored report never makes published work invalid.
 - Run the reproduction with the real CLI before and after the fix.
 
 ## Implementation Notes
+
+- 2026-12-25T12:52:36Z: Validation accepts any missing verification report and ignores a report that another branch left behind; present reports are still checked. Loop postflight now names a lost fresh report and refuses one moved out of its place. An earlier report that contradicts its own note is still not detected, as before (T-493).
+- 2026-12-25T12:52:37Z: verification pass id e7e3d5ad95465450edc3bc154d4fdb12 previous none completion 6e270a3ed4c5bdcb8ff34bff60e95cd6

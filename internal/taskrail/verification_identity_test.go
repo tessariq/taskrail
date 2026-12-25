@@ -1,7 +1,9 @@
 package taskrail
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,22 +136,27 @@ func TestVerifyPublishesStableIdentityAndPredecessor(t *testing.T) {
 	if validation, err := cloneSvc.Validate(); err != nil || !validation.Valid {
 		t.Fatalf("artifact-free clone rejected: validation=%+v err=%v", validation, err)
 	}
-	task.Body = strings.Replace(task.Body, "verification fail id "+secondVerificationID, "verification fail id "+firstVerificationID, 1)
+	body := task.Body
+	task.Body = strings.Replace(body, "verification fail id "+secondVerificationID, "verification fail id "+firstVerificationID, 1)
 	if err := svc.saveTask(task); err != nil {
 		t.Fatalf("tamper task note: %v", err)
 	}
 	if validation, err := svc.Validate(); err != nil || validation.Valid || !hasViolation(validation.Violations, "task note") {
 		t.Fatalf("tampered task note accepted: validation=%+v err=%v", validation, err)
 	}
-	task.Body = strings.Replace(task.Body, "verification fail id "+firstVerificationID, "verification fail id "+secondVerificationID, 1)
+	task.Body = body
 	if err := svc.saveTask(task); err != nil {
 		t.Fatalf("restore task note: %v", err)
 	}
-	if err := os.Remove(filepath.Join(repo, first.ReportPath)); err != nil {
-		t.Fatalf("remove predecessor report: %v", err)
-	}
-	if validation, err := svc.Validate(); err != nil || validation.Valid || !hasViolation(validation.Violations, "verification evidence") {
-		t.Fatalf("missing report in available predecessor artifact rejected: validation=%+v err=%v", validation, err)
+	// Reports are gitignored, so losing any of them must not invalidate the
+	// committed task (T-491).
+	for _, lost := range []string{"nothing", second.ReportPath, second.ArtifactDir, first.ReportPath} {
+		if err := os.RemoveAll(filepath.Join(repo, lost)); err != nil {
+			t.Fatal(err)
+		}
+		if validation, err := svc.Validate(); err != nil || !validation.Valid {
+			t.Fatalf("task rejected without %s: validation=%+v err=%v", lost, validation, err)
+		}
 	}
 }
 
@@ -208,8 +215,45 @@ func TestValidateAllowsMissingPredecessorArtifactInFreshClone(t *testing.T) {
 func TestValidateRejectsAvailableMalformedOrContradictoryPredecessorEvidence(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
+		first  string
 		mutate func(t *testing.T, path string)
 	}{
+		{
+			name:  "pass bound to another completion",
+			first: "pass",
+			mutate: func(t *testing.T, path string) {
+				var report VerificationArtifact
+				if err := json.Unmarshal([]byte(readBytes(t, path)), &report); err != nil {
+					t.Fatal(err)
+				}
+				other := strings.Repeat("c", 32)
+				report.ObservedCompletionID = &other
+				data, err := json.Marshal(report)
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, path, string(data))
+			},
+		},
+		{
+			name: "directory in place of the report",
+			mutate: func(t *testing.T, path string) {
+				if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o755)); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "dangling link in place of the report",
+			mutate: func(t *testing.T, path string) {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink("absent.json", path); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+			},
+		},
 		{
 			name: "malformed report",
 			mutate: func(t *testing.T, path string) {
@@ -266,19 +310,81 @@ func TestValidateRejectsAvailableMalformedOrContradictoryPredecessorEvidence(t *
 				ids = ids[1:]
 				return id, nil
 			}
-			first, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: "fail", Summary: "first"})
+			first, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: cmp.Or(tt.first, "fail"), Summary: "first"})
 			if err != nil {
 				t.Fatalf("first verify: %v", err)
 			}
-			if _, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: "fail", Summary: "second"}); err != nil {
+			second, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: "fail", Summary: "second"})
+			if err != nil {
 				t.Fatalf("second verify: %v", err)
 			}
 
 			tt.mutate(t, filepath.Join(repo, first.ReportPath))
-			if validation, err := svc.Validate(); err != nil || validation.Valid || !hasViolation(validation.Violations, "verification evidence") {
-				t.Fatalf("invalid available predecessor accepted: validation=%+v err=%v", validation, err)
+			for _, latest := range []string{"present", "missing"} {
+				if validation, err := svc.Validate(); err != nil || validation.Valid || !hasViolation(validation.Violations, "verification evidence") {
+					t.Fatalf("invalid predecessor accepted with latest report %s: validation=%+v err=%v", latest, validation, err)
+				}
+				if err := os.RemoveAll(filepath.Join(repo, second.ArtifactDir)); err != nil {
+					t.Fatal(err)
+				}
 			}
 		})
+	}
+}
+
+// Each wrong field differs from what the task records, so every case needs its own
+// comparison (T-491).
+func TestValidateRejectsContradictoryLatestReport(t *testing.T) {
+	repo := seedFixtureRepo(t)
+	writeTask(t, repo, "T-001", "One", "completed", "high", "specs/v0.1.0.md#summary", nil)
+	svc := newTestService(t, repo, time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC))
+	if _, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: "pass", Summary: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	latest, err := svc.Verify(VerifyInput{TaskID: "T-001", Result: "pass", Summary: "second"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportPath := filepath.Join(repo, latest.ReportPath)
+	original := readBytes(t, reportPath)
+	unused := strings.Repeat("c", 32)
+	for name, change := range map[string]map[string]any{
+		"task":             {"task_id": "T-002"},
+		"result":           {"result": "fail"},
+		"time":             {"generated_at": "2026-08-21T12:00:01Z"},
+		"binding":          {"observed_completion_id": unused},
+		"no binding":       {"observed_completion_id": nil},
+		"predecessor":      {"previous_verification_id": unused},
+		"no predecessor":   {"previous_verification_id": nil},
+		"wrong directory":  {"verification_id": unused},
+		"identity missing": {"verification_id": ""},
+	} {
+		var fields map[string]any
+		if err := json.Unmarshal([]byte(original), &fields); err != nil {
+			t.Fatal(err)
+		}
+		for key, value := range change {
+			if _, ok := fields[key]; !ok {
+				t.Fatalf("report has no field %s", key)
+			}
+			fields[key] = value
+		}
+		data, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, reportPath, string(data))
+		if validation, err := svc.Validate(); err != nil || validation.Valid {
+			t.Errorf("accepted contradictory %s: %+v, %v", name, validation, err)
+		}
+	}
+	writeFile(t, reportPath, original)
+	if validation, err := svc.Validate(); err != nil || !validation.Valid {
+		t.Fatalf("original report rejected: %+v, %v", validation, err)
+	}
+	writeFile(t, filepath.Join(svc.paths.VerifyDir, "T-001", "copy-"+latest.VerificationID, "report.json"), original)
+	if validation, err := svc.Validate(); err != nil || validation.Valid {
+		t.Errorf("accepted repeated report ID: %+v, %v", validation, err)
 	}
 }
 

@@ -48,7 +48,8 @@ func checkLoopIntegrity(evidence loopIntegrityEvidence) []MachineViolation {
 	postTasks := loopTaskInputs(evidence.Inputs, planningDir)
 	postReports := loopVerificationReports(evidence.Inputs, verifyDir)
 	selectedPath := loopSelectedTaskPath(planningDir, evidence.SelectedTask)
-	allowedArtifacts, provenFollowups := loopFreshVerificationAllowances(loopFrozenVerificationIDs(inputs, planningDir, verifyDir), postReports, postTasks[selectedPath], evidence.SelectedTask, verifyDir, evidence.Inputs)
+	frozenIDs := loopFrozenVerificationIDs(inputs, planningDir, verifyDir)
+	allowedArtifacts, provenFollowups := loopFreshVerificationAllowances(frozenIDs, postReports, postTasks[selectedPath], evidence.SelectedTask, verifyDir, evidence.Inputs)
 	if !sameLoopFrozenState(inputs[planningDir+"/STATE.md"], evidence.Inputs[planningDir+"/STATE.md"]) {
 		statePath := planningDir + "/STATE.md"
 		violations = append(violations, loopIntegrityViolation("state_mutation", "frozen state fields changed during child execution", &statePath))
@@ -57,6 +58,7 @@ func checkLoopIntegrity(evidence loopIntegrityEvidence) []MachineViolation {
 	violations = append(violations, loopIntegrityFrozenInputViolations(inputs, evidence.Inputs, planningDir, verifyDir)...)
 	violations = append(violations, loopIntegrityLedgerViolations(preTasks, postTasks, selectedPath, evidence.SelectedTask, provenFollowups)...)
 	violations = append(violations, loopIntegrityVerificationViolations(inputs, evidence.Inputs, verifyDir, allowedArtifacts)...)
+	violations = append(violations, loopIntegrityFreshReportViolations(frozenIDs, postReports, postTasks[selectedPath], selectedPath)...)
 	violations = append(violations, loopIntegrityGitViolations(evidence)...)
 	sortLoopIntegrityViolations(violations)
 	return violations
@@ -159,6 +161,21 @@ func loopIntegrityVerificationViolations(inputs, post map[string][]byte, verifyD
 		}
 	}
 	return violations
+}
+
+// loopIntegrityFreshReportViolations names a fresh verification whose report the
+// child lost. Repository validation accepts a missing report (T-491).
+func loopIntegrityFreshReportViolations(frozenIDs map[string]bool, reports map[string]VerificationArtifact, task []byte, taskPath string) []MachineViolation {
+	frontmatter, _, err := parseFrontmatter[TaskFrontmatter](task)
+	if err != nil || frontmatter.LastVerificationID == "" || frozenIDs[frontmatter.LastVerificationID] {
+		return nil
+	}
+	for _, report := range reports {
+		if report.VerificationID == frontmatter.LastVerificationID {
+			return nil
+		}
+	}
+	return []MachineViolation{loopIntegrityViolation("verification_report_missing", "the report of fresh verification "+frontmatter.LastVerificationID+" is missing or unreadable", &taskPath)}
 }
 
 func loopIntegrityGitViolations(evidence loopIntegrityEvidence) []MachineViolation {
@@ -422,7 +439,7 @@ func loopFreshVerificationAllowances(preIDs map[string]bool, post map[string]Ver
 			continue
 		}
 		dir := path.Dir(reportPath)
-		if path.Base(dir) == "" || !strings.HasSuffix(path.Base(dir), "-"+report.VerificationID) || !strings.HasPrefix(dir, verifyDir+"/"+selected+"/") {
+		if !strings.HasSuffix(path.Base(dir), "-"+report.VerificationID) || path.Dir(dir) != verifyDir+"/"+selected {
 			continue
 		}
 		if _, present := fresh[report.VerificationID]; present {

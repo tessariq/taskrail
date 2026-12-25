@@ -76,6 +76,21 @@ func TestCompletePersistsInjectedIdentityAndClearsTaskVerification(t *testing.T)
 		t.Errorf("accepted identity-named report without ID: %+v err=%v", v, err)
 	}
 	writeFile(t, firstPath, firstReport)
+	// A report that another branch left behind says nothing about this one, but a
+	// report of another task never belongs in this directory (T-491).
+	strayPath := filepath.Join(svc.paths.VerifyDir, "T-001", "20260818T110000Z-"+secondCompletionID, "report.json")
+	stray := strings.ReplaceAll(firstReport, first.VerificationID, secondCompletionID)
+	writeFile(t, strayPath, stray)
+	if v, err := svc.Validate(); err != nil || !v.Valid {
+		t.Errorf("rejected report from another branch: %+v err=%v", v, err)
+	}
+	writeFile(t, strayPath, strings.ReplaceAll(stray, "T-001", "T-002"))
+	if v, err := svc.Validate(); err != nil || v.Valid {
+		t.Errorf("accepted report of another task: %+v err=%v", v, err)
+	}
+	if err := os.RemoveAll(filepath.Dir(strayPath)); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, dir := range []string{filepath.Dir(reportPath), filepath.Dir(firstPath), svc.paths.VerifyDir} {
 		if err := os.RemoveAll(dir); err != nil {
