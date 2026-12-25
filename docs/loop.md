@@ -237,6 +237,8 @@ Execution keeps child output streaming, so local delivery may use
 one terminal schema-1 envelope. The target must be absent in an existing,
 non-symlinked directory outside the worktree and Git metadata; Taskrail rechecks
 that directory and creates the file without replacement after postflight.
+A refused argument, such as an empty `--check`, is published there too. A flag
+that cannot be parsed, such as an unknown flag or `--timeout abc`, is only printed.
 Taskrail decides "outside" by which directory the path reaches: a different
 letter case on a case-insensitive filesystem or a bind mount of a repository
 directory is still refused with `path_blocked`. The check cannot see a bind

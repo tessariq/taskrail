@@ -1,11 +1,16 @@
 ---
 id: T-483-publish-loop-argument-refusals-to-the-result-file
 title: Publish loop argument refusals to the result file
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-24T23:50:25Z"
+updated_at: "2026-12-25T01:36:47Z"
+completion_id: "47ee50838f6d468926ba7a64faafcaed"
+last_verification_id: "a2bf6424a378c1e208711e9ab063e3bb"
+last_verification_result: pass
+last_verified_at: "2026-12-25T01:36:47Z"
+last_verified_completion_id: "47ee50838f6d468926ba7a64faafcaed"
 ---
 
 # T-483-publish-loop-argument-refusals-to-the-result-file Publish loop argument refusals to the result file
@@ -43,3 +48,6 @@ repository unchanged.
 - CLI test with an empty `--check`, a zero `--timeout`, and a missing child, each with a valid destination, plus one invalid destination as control. `assertLoopResultRefusal` in `cmd/taskrail/loop_result_file_test.go` already checks both kinds.
 
 ## Implementation Notes
+
+- 2026-12-25T01:36:46Z: With a valid --result-file, every ValidateLoopInvocation refusal and a repeated flag now publish one envelope. The destination is checked first and keeps its own error. Refusals that need no repository, including an empty prompt authorization and an unresolvable --check, come before the implicit local bootstrap. An authorization without a replacement prompt depends on repository prompts, and parallel execution depends on committed storage, so both still refuse after the bootstrap, as the spec allows. Flags that cannot be parsed are T-485; refusals lost when publication fails later are T-486.
+- 2026-12-25T01:36:47Z: verification pass id a2bf6424a378c1e208711e9ab063e3bb previous none completion 47ee50838f6d468926ba7a64faafcaed

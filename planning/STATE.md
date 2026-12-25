@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-25T00:33:50Z"
+updated_at: "2026-12-25T01:36:47Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-481-print-validation-violations-in-human-output at 2026-12-25T00:28:18Z id 5bd335fa63a17482a0919b96b8399675
-last_verification_id: 5bd335fa63a17482a0919b96b8399675
-last_verified_completion_id: da9486b29940493f3edc754e234e8547
+last_verification_result: pass for T-483-publish-loop-argument-refusals-to-the-result-file at 2026-12-25T01:36:47Z id a2bf6424a378c1e208711e9ab063e3bb
+last_verification_id: a2bf6424a378c1e208711e9ab063e3bb
+last_verified_completion_id: 47ee50838f6d468926ba7a64faafcaed
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-481-print-validation-violations-in-human-output at 2026-12-25T00:28:18Z id 5bd335fa63a17482a0919b96b8399675
+- pass for T-483-publish-loop-argument-refusals-to-the-result-file at 2026-12-25T01:36:47Z id a2bf6424a378c1e208711e9ab063e3bb
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 81
+- todo: 82
 - in_progress: 0
-- completed: 402
+- completed: 403
 - blocked: 0
 - cancelled: 0

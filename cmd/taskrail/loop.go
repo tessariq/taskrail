@@ -56,33 +56,42 @@ func newLoopCmd() *cobra.Command {
 	reviewAdapter := loopStringFlag{target: &input.ReviewAdapter}
 	reviewProtocol := loopStringFlag{target: &input.ReviewProtocol}
 	check := loopStringFlag{target: &input.Check}
+	refuseRepeated := func() error {
+		for _, flag := range []struct {
+			name  string
+			count int
+		}{{"--parallel", parallel.count}, {"--workspace-root", workspaceRoot.count}, {"--clone-depth", cloneDepth.count}, {"--keep-workspaces", keepWorkspaces.count}, {"--delivery", delivery.count}, {"--review-adapter", reviewAdapter.count}, {"--review-protocol", reviewProtocol.count}, {"--check", check.count}} {
+			if flag.count > 1 {
+				return invalidArgumentsf("loop flag %s is repeated", flag.name)
+			}
+		}
+		return nil
+	}
 	cmd := &cobra.Command{
 		Use:   "loop [flags] -- <command> <args...>",
 		Short: "Run deterministic unattended task execution",
 		Long:  loopLongHelp,
-		Args: machineArgs(func(cmd *cobra.Command, args []string) error {
-			if err := cobra.ArbitraryArgs(cmd, args); err != nil {
-				return err
-			}
-			captureLoopInput(cmd, &input, maxReviewRounds, timeout, args)
-			return taskrail.ValidateLoopInvocation(input)
-		}),
+		Args:  machineArgs(cobra.ArbitraryArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			captureLoopInput(cmd, &input, maxReviewRounds, timeout, args)
-			if input.DryRun && input.ResultFile != "" {
-				return invalidArgumentsf("loop --dry-run does not support --result-file")
+			// Not in Args or PreRunE, which cannot publish to --result-file (T-483).
+			refusal := taskrail.ValidateLoopInvocation(input)
+			if refusal == nil {
+				refusal = refuseRepeated()
 			}
 			if !input.DryRun && input.ResultFile != "" {
-				return runLoopWithResultFile(cmd, input)
+				return runLoopWithResultFile(cmd, input, refusal)
 			}
-			if !input.DryRun && len(input.Child) == 0 {
-				return invalidArgumentsf("loop execution requires a child command after --")
-			}
-			if !input.DryRun && machineJSONRequested(cmd) {
-				return invalidArgumentsf("loop execution does not support --json")
+			if refusal != nil {
+				return publishMachineError(cmd, refusal, nil)
 			}
 			if input.DryRun && len(input.Child) != 0 {
 				return invalidArgumentsf("loop --dry-run does not accept a child command")
+			}
+			if !input.DryRun {
+				if err := refuseLoopExecutionArguments(cmd, input); err != nil {
+					return err
+				}
 			}
 			return runCommand(cmd, func(svc *taskrail.Service) (commandResult, error) {
 				if !input.DryRun {
@@ -120,18 +129,17 @@ func newLoopCmd() *cobra.Command {
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "per-child timeout")
 	cmd.Flags().StringVar(&input.ResultFile, "result-file", "", "publish the terminal machine envelope outside the repository (required for --delivery review)")
 	addMachineJSONFlag(cmd)
-	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
-		for _, flag := range []struct {
-			name  string
-			count int
-		}{{"--parallel", parallel.count}, {"--workspace-root", workspaceRoot.count}, {"--clone-depth", cloneDepth.count}, {"--keep-workspaces", keepWorkspaces.count}, {"--delivery", delivery.count}, {"--review-adapter", reviewAdapter.count}, {"--review-protocol", reviewProtocol.count}, {"--check", check.count}} {
-			if flag.count > 1 {
-				return publishSelectionError(cmd, invalidArgumentsf("loop flag %s is repeated", flag.name))
-			}
-		}
-		return nil
-	}
 	return cmd
+}
+
+// refuseLoopExecutionArguments makes the refusals that follow a valid argument
+// form and still need no repository.
+func refuseLoopExecutionArguments(cmd *cobra.Command, input taskrail.LoopInvocation) error {
+	if machineJSONRequested(cmd) {
+		return invalidArgumentsf("loop execution does not support --json")
+	}
+	_, err := taskrail.ResolveLoopArguments(input)
+	return err
 }
 
 func captureLoopInput(cmd *cobra.Command, input *taskrail.LoopInvocation, maxReviewRounds int, timeout time.Duration, args []string) {
@@ -167,37 +175,36 @@ func refuseRedirectedLoop(cmd *cobra.Command, svc *taskrail.Service) error {
 	return svc.RefuseRedirectedLoop(taskrail.LoopInvocation{Parallel: parallel, MaxIterations: iterations})
 }
 
-func runLoopWithResultFile(cmd *cobra.Command, input taskrail.LoopInvocation) error {
+// runLoopWithResultFile publishes refusal, an argument refusal the caller already
+// found, only after it has validated the destination, whose own refusal goes first.
+func runLoopWithResultFile(cmd *cobra.Command, input taskrail.LoopInvocation, refusal error) error {
 	result, err := taskrail.PrepareLoopResultFile(input.ResultFile)
 	if err != nil {
 		return err
+	}
+	invalidForm := refusal != nil
+	if !invalidForm {
+		refusal = refuseLoopExecutionArguments(cmd, input)
 	}
 	svc, err := serviceFromCmd(cmd)
 	if err != nil {
 		if blockedErr := result.ValidateOutsideUndiscovered("."); blockedErr != nil {
 			return fmt.Errorf("%w (Taskrail also could not load the repository: %v)", blockedErr, err)
 		}
-		if publishErr := publishLoopResultFile(cmd, result, nil, err, nil); publishErr != nil {
-			return publishErr
+		if refusal == nil {
+			refusal = err
 		}
+	} else if err := svc.ValidateLoopResultFile(result); err != nil {
 		return err
 	}
-	if err := svc.ValidateLoopResultFile(result); err != nil {
-		return err
-	}
-	if len(input.Child) == 0 {
-		err := invalidArgumentsf("loop execution requires a child command after --")
-		if publishErr := publishLoopResultFile(cmd, result, nil, err, nil); publishErr != nil {
-			return publishErr
+	if refusal != nil {
+		if publishErr := publishLoopResultFile(cmd, result, nil, refusal, nil); publishErr != nil {
+			return fmt.Errorf("%w (the loop had already refused: %v)", publishErr, refusal)
 		}
-		return err
-	}
-	if machineJSONRequested(cmd) {
-		err := invalidArgumentsf("loop execution does not support --json")
-		if publishErr := publishLoopResultFile(cmd, result, nil, err, nil); publishErr != nil {
-			return publishErr
+		if invalidForm {
+			return publishMachineError(cmd, refusal, nil)
 		}
-		return err
+		return refusal
 	}
 	warnings, svc, err := bootstrapLocalForCommand(cmd, svc)
 	if err != nil {

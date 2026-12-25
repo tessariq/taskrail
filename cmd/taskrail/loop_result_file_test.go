@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tessariq/taskrail/internal/taskrail"
@@ -65,6 +66,11 @@ func TestLoopResultFileStaysOutsideRepositoryWhenDiscoveryFails(t *testing.T) {
 			assertLoopResultRefusal(t, test.start, test.dir, test.code)
 		})
 	}
+
+	t.Run("argument refusal in a repository that cannot be loaded", func(t *testing.T) {
+		assertLoopResultRefusal(t, worktree, worktree, taskrail.MachineCodePathBlocked, "--check", "", "--", "not-run")
+		assertLoopResultRefusal(t, worktree, outside, taskrail.MachineCodeInvalidArguments, "--check", "", "--", "not-run")
+	})
 
 	t.Run("symlinks through one repository into another", func(t *testing.T) {
 		first, second := filepath.Join(plain, "first"), filepath.Join(links, "second")
@@ -140,18 +146,6 @@ func TestLoopRefusesEmptyFlagValuesBeforeAnyChild(t *testing.T) {
 	const authorization = "--allow-prompt-override-sha256"
 	assertAllModesRefuse(t, "--result-file")
 	assertAllModesRefuse(t, authorization)
-	t.Run("published refusal", func(t *testing.T) {
-		result := filepath.Join(t.TempDir(), "result.json")
-		assertRefused(t, []string{"--result-file", result, authorization, ""}, child)
-		document, err := os.ReadFile(result)
-		if err != nil {
-			t.Fatal(err)
-		}
-		envelope, err := taskrail.DecodeMachineEnvelope(document)
-		if err != nil || envelope.Error == nil || envelope.Error.Code != taskrail.MachineCodeInvalidArguments {
-			t.Fatalf("envelope = %s (decode error %v), want invalid_arguments", document, err)
-		}
-	})
 
 	_, _, err = runRootSplit(t, slices.Concat([]string{"loop"}, child)...)
 	if loopGitOutput(t, root, "log", "-1", "--format=%s") != "child ran\n" {
@@ -170,15 +164,103 @@ func TestLoopRefusesEmptyFlagValuesBeforeAnyChild(t *testing.T) {
 	t.Run("replacement prompt", func(t *testing.T) { assertAllModesRefuse(t, authorization) })
 }
 
+// T-483: an argument refusal reaches a valid destination and comes before the
+// implicit bootstrap. An unusable destination is still the error reported.
+func TestLoopArgumentRefusalsReachTheResultFileOnly(t *testing.T) {
+	repo := setupUninitializedGitRepo(t)
+	outside := t.TempDir()
+	invalid := taskrail.MachineCodeInvalidArguments
+	child := []string{"--", "not-run"}
+	review := []string{"--parallel", "2", "--max-iterations", "2", "--check", "git", "--delivery", "review", "--review-adapter", "git"}
+	for _, test := range []struct {
+		name, code string
+		args       []string
+	}{
+		{"empty check", invalid, slices.Concat([]string{"--check", ""}, child)},
+		{"zero timeout", invalid, slices.Concat([]string{"--timeout", "0s"}, child)},
+		{"missing child", invalid, []string{"--max-iterations", "1"}},
+		{"repeated flag", invalid, slices.Concat([]string{"--check", "git", "--check", "git"}, child)},
+		{"empty authorization", invalid, slices.Concat([]string{"--allow-prompt-override-sha256", ""}, child)},
+		{"unresolvable check", invalid, slices.Concat([]string{"--check", filepath.Join(outside, "missing")}, child)},
+		{"JSON requested", invalid, slices.Concat([]string{"--json"}, child)},
+		{"review without a protocol", taskrail.MachineCodeUnsupported, slices.Concat(review, child)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			assertLoopResultRefusal(t, repo, outside, test.code, test.args...)
+			assertNoLocalBootstrap(t, repo)
+		})
+	}
+
+	t.Run("no result file", func(t *testing.T) {
+		_, _, err := runRootSplit(t, "loop", "--allow-prompt-override-sha256", "", "--", "not-run")
+		if err == nil || taskrail.MachineFailureFor(err).Code != invalid {
+			t.Fatalf("loop error = %v, want %s", err, invalid)
+		}
+		assertNoLocalBootstrap(t, repo)
+	})
+
+	t.Run("dry run", func(t *testing.T) {
+		result := filepath.Join(outside, "dry-run.json")
+		_, _, err := runRootSplit(t, "loop", "--dry-run", "--result-file", result)
+		if err == nil || taskrail.MachineFailureFor(err).Code != invalid {
+			t.Fatalf("loop error = %v, want %s", err, invalid)
+		}
+		if _, err := os.Stat(result); !os.IsNotExist(err) {
+			t.Fatalf("dry run wrote a result file: %v", err)
+		}
+	})
+
+	t.Run("failed publication", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+		if probe, err := os.Create(filepath.Join(dir, "probe")); err == nil {
+			_ = probe.Close()
+			t.Skip("directory permissions do not stop writes here")
+		}
+		_, _, err := runRootSplit(t, "loop", "--result-file", filepath.Join(dir, "result.json"), "--check", "", "--", "not-run")
+		if err == nil || taskrail.MachineFailureFor(err).Code != "result_file_publish_failed" || !strings.Contains(err.Error(), "--check requires") {
+			t.Fatalf("loop error = %v, want result_file_publish_failed naming the refusal", err)
+		}
+	})
+
+	t.Run("destination inside the repository", func(t *testing.T) {
+		assertLoopResultRefusal(t, repo, repo, taskrail.MachineCodePathBlocked, "--check", "", "--", "not-run")
+	})
+
+	t.Run("JSON output, then an existing destination", func(t *testing.T) {
+		result := filepath.Join(outside, "json.json")
+		args := []string{"loop", "--json", "--result-file", result, "--check", "", "--", "not-run"}
+		stdout, _, _ := runRootSplit(t, args...)
+		published, err := os.ReadFile(result)
+		if err != nil || decodeMachineError(t, stdout).Code != invalid || decodeMachineError(t, string(published)).Code != invalid {
+			t.Fatalf("stdout %s, result file %s (%v), want %s in both", stdout, published, err, invalid)
+		}
+		_, _, err = runRootSplit(t, args...)
+		if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeDestinationExists {
+			t.Fatalf("loop error = %v, want %s", err, taskrail.MachineCodeDestinationExists)
+		}
+		if content, err := os.ReadFile(result); err != nil || string(content) != string(published) {
+			t.Fatalf("existing destination = %q (%v), want it untouched", content, err)
+		}
+	})
+}
+
 // assertLoopResultRefusal runs the loop from start and requires code, with an
-// envelope carrying it in dir unless dir itself is what was refused.
-func assertLoopResultRefusal(t *testing.T, start, dir, code string) {
+// envelope carrying it in dir unless dir itself is what was refused. Without
+// args the invocation is valid.
+func assertLoopResultRefusal(t *testing.T, start, dir, code string, args ...string) {
 	t.Helper()
 	t.Chdir(start)
 	result := filepath.Join(dir, "result.json")
 	t.Cleanup(func() { _ = os.Remove(result) })
 
-	_, _, err := runRootSplit(t, "loop", "--result-file", result, "--", "not-run")
+	if len(args) == 0 {
+		args = []string{"--", "not-run"}
+	}
+	_, _, err := runRootSplit(t, slices.Concat([]string{"loop", "--result-file", result}, args)...)
 	if err == nil || taskrail.MachineFailureFor(err).Code != code {
 		t.Fatalf("loop error = %v, want code %s", err, code)
 	}

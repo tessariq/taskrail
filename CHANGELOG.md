@@ -52,6 +52,12 @@ All notable user-visible changes to Taskrail will be documented in this file.
   shell variable. Before, it ran without writing a result file.
 - `loop` now refuses an empty `--allow-prompt-override-sha256` value with
   `invalid_arguments`. Before, it ignored the flag and ran with built-in prompts.
+- `loop` now writes argument refusals, such as an empty `--check` or a missing
+  child command, to a valid `--result-file`. Before, it only printed them. An
+  unusable result file is now reported before a refused argument.
+- `loop` no longer sets up local storage in a repository without Taskrail before
+  it refuses an empty `--allow-prompt-override-sha256`, a `--check` that cannot be
+  resolved, or parallel review delivery without `--review-protocol`.
 - Parallel loops now ignore exported variables that point Git at a repository,
   such as `GIT_DIR`. Before, workers could commit to the source branch.
 - Sequential loops now refuse with `git_state` when an exported variable such as

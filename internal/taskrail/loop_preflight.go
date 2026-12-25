@@ -282,20 +282,9 @@ func positiveLoopInt(name, value string) (int, error) {
 // It takes no lock and does not select work, so it cannot change managed state.
 func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapshot, error) {
 	invocation = normalizeLoopInvocation(invocation)
-	if err := ValidateLoopInvocation(invocation); err != nil {
-		return LoopPreflightSnapshot{}, err
-	}
-	// Not in ValidateLoopInvocation: the CLI runs that before it can publish a
-	// refusal to --result-file (T-479).
-	if invocation.AllowPromptOverrideSet && invocation.AllowPromptOverrideSHA256 == "" {
-		return LoopPreflightSnapshot{}, invalidArgumentsf("--allow-prompt-override-sha256 requires a non-empty SHA-256")
-	}
-	check, err := resolveLoopCheck(invocation)
+	check, err := ResolveLoopArguments(invocation)
 	if err != nil {
 		return LoopPreflightSnapshot{}, err
-	}
-	if min(invocation.Parallel, invocation.MaxIterations) > 1 && invocation.Delivery == "review" && check != nil && invocation.ReviewProtocol != "checked-combined-v1" {
-		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeUnsupported, errors.New("parallel review delivery requires explicit --review-protocol checked-combined-v1 and a cooperating schema-2 adapter"))
 	}
 	if s.paths.WorktreeRoot == "" || s.paths.GitDir == "" || s.paths.GitCommonDir == "" {
 		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeGitState, errors.New("loop requires a Git worktree"))
@@ -370,6 +359,26 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 		review:  review, lock: LoopLockSnapshot{Available: true}, rootRefs: cloneLoopBytes(rootRefs), gitConfig: cloneLoopGitConfig(gitConfig), check: check}, nil
 }
 
+// ResolveLoopArguments makes the argument refusals that come before repository
+// preflight and returns the resolved check. The CLI also calls it before the
+// implicit local bootstrap, so that such a refusal changes nothing (T-483).
+func ResolveLoopArguments(invocation LoopInvocation) (*LoopCheck, error) {
+	if err := ValidateLoopInvocation(invocation); err != nil {
+		return nil, err
+	}
+	if invocation.AllowPromptOverrideSet && invocation.AllowPromptOverrideSHA256 == "" {
+		return nil, invalidArgumentsf("--allow-prompt-override-sha256 requires a non-empty SHA-256")
+	}
+	check, err := resolveLoopCheck(invocation)
+	if err != nil {
+		return nil, err
+	}
+	if min(invocation.Parallel, invocation.MaxIterations) > 1 && invocation.Delivery == "review" && check != nil && invocation.ReviewProtocol != "checked-combined-v1" {
+		return nil, WithMachineErrorCode(MachineCodeUnsupported, errors.New("parallel review delivery requires explicit --review-protocol checked-combined-v1 and a cooperating schema-2 adapter"))
+	}
+	return check, nil
+}
+
 func normalizeLoopInvocation(invocation LoopInvocation) LoopInvocation {
 	if invocation.Parallel == 0 {
 		invocation.Parallel = 1
@@ -389,6 +398,9 @@ func normalizeLoopInvocation(invocation LoopInvocation) LoopInvocation {
 // ValidateLoopInvocation rejects repository-independent loop forms before any
 // repository discovery, workspace allocation, or adapter invocation.
 func ValidateLoopInvocation(invocation LoopInvocation) error {
+	if invocation.ResultFileSet && invocation.ResultFile == "" {
+		return invalidArgumentsf("--result-file requires a non-empty path")
+	}
 	if invocation.MaxIterations <= 0 {
 		return invalidArgumentsf("--max-iterations must be a positive integer")
 	}
@@ -404,13 +416,7 @@ func ValidateLoopInvocation(invocation LoopInvocation) error {
 	if !invocation.DryRun && len(invocation.Child) == 0 {
 		return invalidArgumentsf("loop execution requires a child command after --")
 	}
-	if err := validateParallelInvocation(invocation); err != nil {
-		return err
-	}
-	if invocation.ResultFileSet && invocation.ResultFile == "" {
-		return invalidArgumentsf("--result-file requires a non-empty path")
-	}
-	return nil
+	return validateParallelInvocation(invocation)
 }
 
 func validateParallelInvocation(invocation LoopInvocation) error {
