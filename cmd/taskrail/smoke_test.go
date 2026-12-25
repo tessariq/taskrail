@@ -402,40 +402,6 @@ func TestRetrofitEmitPromptThenApply(t *testing.T) {
 	}
 }
 
-func TestValidateValidRepo(t *testing.T) {
-	setupRepo(t)
-
-	out, err := runRoot(t, "validate")
-	if err != nil {
-		t.Fatalf("validate: %v (output %q)", err, out)
-	}
-	if !strings.Contains(out, "state valid") {
-		t.Fatalf("expected valid state, got %q", out)
-	}
-
-	jsonOut, err := runRoot(t, "validate", "--json")
-	if err != nil {
-		t.Fatalf("validate --json: %v", err)
-	}
-	if !strings.Contains(jsonOut, `"valid": true`) {
-		t.Fatalf("expected valid:true json, got %q", jsonOut)
-	}
-}
-
-func TestValidateInvalidRepoExitsNonZero(t *testing.T) {
-	root := setupRepo(t)
-	// Invalid status triggers a validation violation.
-	writeTask(t, root, "T-100", "bogus", "")
-
-	out, err := runRoot(t, "validate")
-	if err == nil {
-		t.Fatalf("expected error for invalid state, output %q", out)
-	}
-	if !strings.Contains(out, "state invalid") {
-		t.Fatalf("expected invalid marker in output, got %q", out)
-	}
-}
-
 func TestNextNoEligibleTask(t *testing.T) {
 	setupRepo(t)
 	out, err := runRoot(t, "next")

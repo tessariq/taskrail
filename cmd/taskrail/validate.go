@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/tessariq/taskrail/internal/taskrail"
@@ -22,7 +23,7 @@ func newValidateCmd() *cobra.Command {
 				if !result.Valid {
 					return commandResult{
 						shape: "ValidateResult", value: result,
-						text: "state invalid", gate: errors.New("state invalid"),
+						text: renderInvalidState(result.Violations), gate: errors.New("state invalid"),
 					}, nil
 				}
 				return commandResult{shape: "ValidateResult", value: result, text: "state valid"}, nil
@@ -31,4 +32,16 @@ func newValidateCmd() *cobra.Command {
 	}
 	addMachineJSONFlag(cmd)
 	return cmd
+}
+
+// renderInvalidState names every violation, because an operator sent here by a
+// stopped loop needs the reasons (T-481). Violations quote repository text, so
+// each one is escaped onto its own line.
+func renderInvalidState(violations []string) string {
+	var b strings.Builder
+	b.WriteString("state invalid")
+	for _, violation := range violations {
+		b.WriteString("\n  - " + terminalSafe(violation))
+	}
+	return b.String()
 }

@@ -46,6 +46,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - Parallel loops now count each worker child that ran in `iterations_completed` and
   in the terminal report, whether or not its task was published. Before, both
   always showed 0.
+- `taskrail validate` now lists every violation in human output. Before, it printed
+  only `state invalid`, and the reasons appeared only with `--json`.
 - `loop` now refuses an empty `--result-file` value, for example from an unset
   shell variable. Before, it ran without writing a result file.
 - `loop` now refuses an empty `--allow-prompt-override-sha256` value with

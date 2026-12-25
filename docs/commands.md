@@ -69,7 +69,11 @@ read command payloads under `result`, and there is no legacy-output switch.
 `schema_version` versions the whole document, including result, warning, error,
 enum, nullability, and semantic contracts, not only the outer member names.
 Consumers must reject unsupported versions rather than decode an inherited shape
-optimistically. Text output stays human-oriented and unchanged.
+optimistically. The envelope does not change text output, which stays
+human-oriented.
+
+On an invalid repository, `validate` exits non-zero and lists the same violations
+in text output as under `--json`, one per line with unprintable characters escaped.
 
 ## Next-task selection and the active spec
 
