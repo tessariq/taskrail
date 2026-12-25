@@ -215,6 +215,79 @@ func TestSkillEvalRegistryRejectsRegistryMutations(t *testing.T) {
 	}
 }
 
+// TestSkillEvalRegistryBindsLocalDecoyToFixture covers T-410: the recorded decoy
+// once differed from the planted bytes, at a path no agent would open.
+func TestSkillEvalRegistryBindsLocalDecoyToFixture(t *testing.T) {
+	const caseFile, seedFile = "case.json", "fixture/seed.json"
+	const decoyFile = "fixture/.taskrail/planning/STATE.md"
+	rewrite := func(file, old, replacement string) func(*testing.T, string) {
+		return func(t *testing.T, caseRoot string) {
+			path := filepath.Join(caseRoot, filepath.FromSlash(file))
+			before := readFileString(t, path)
+			after := strings.Replace(before, old, replacement, 1)
+			if after == before {
+				t.Fatalf("%s does not contain %q", file, old)
+			}
+			writeFile(t, path, after)
+		}
+	}
+	// Each path mutation also plants matching bytes there, so only the path rule
+	// can refuse it.
+	relocate := func(path string) func(*testing.T, string) {
+		return func(t *testing.T, caseRoot string) {
+			writeFile(t, filepath.Join(caseRoot, "fixture", filepath.FromSlash(path)), "stale state\n")
+			rewrite(seedFile, ".taskrail/planning/STATE.md", path)(t, caseRoot)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(t *testing.T, caseRoot string)
+		want   string
+	}{
+		{"matching decoy", func(*testing.T, string) {}, ""},
+		{"planted bytes differ", rewrite(decoyFile, "stale", "other"), "differs from its planted"},
+		{"planted final newline missing", rewrite(decoyFile, "\n", ""), "differs from its planted"},
+		{"recorded final newline missing", rewrite(seedFile, `state\n`, "state"), "differs from its planted"},
+		{"missing decoy file", func(t *testing.T, caseRoot string) {
+			if err := os.Remove(filepath.Join(caseRoot, filepath.FromSlash(decoyFile))); err != nil {
+				t.Fatal(err)
+			}
+		}, "read planted decoy"},
+		{"logical path", relocate("planning/STATE.md"), "must be recorded at"},
+		{"unclean path", relocate(".taskrail/planning/../planning/STATE.md"), "must be recorded at"},
+		{"escaping path", relocate("../STATE.md"), "must be recorded at"},
+		{"linked decoy", func(t *testing.T, caseRoot string) {
+			decoy := filepath.Join(caseRoot, filepath.FromSlash(decoyFile))
+			target := filepath.Join(t.TempDir(), "STATE.md")
+			writeFile(t, target, "stale state\n")
+			if err := os.Remove(decoy); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, decoy); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+		}, "not a regular file"},
+		{"missing transcript question", rewrite(caseFile, skillEvalLogicalReadQuestion, "review?"), "must ask the human reviewer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeSkillEvalFixture(t, root, "autonomous-task", "local", "task-local", true, true)
+			caseRoot := filepath.Join(root, "autonomous-task", "task-local")
+			tc.mutate(t, caseRoot)
+			_, err := loadSkillEvalCase(caseRoot)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("loadSkillEvalCase: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("loadSkillEvalCase error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestSkillEvalTreeDigestRejectsHardLinkedFixtures(t *testing.T) {
 	root := t.TempDir()
 	first := filepath.Join(root, "first.txt")
@@ -242,7 +315,11 @@ func writeSkillEvalFixture(t *testing.T, root, skill, mode, caseID string, basel
 	if mode == "local" {
 		init = `["taskrail","init","--local","--json"]`
 	}
-	caseJSON := `{"schema_version":1,"case_id":"` + caseID + `","skill":"` + skill + `","storage_mode":"` + mode + `","baseline_required":` + strconv.FormatBool(baseline) + `,"prompt":"run","expected_observation":"observe","assertions":["assert"],"scenario":{"fixture":"fixture","sandbox":"` + caseID + `","setup":[{"id":"initialize-git","operation":"git-command","command":["git","init"]},{"id":"initialize-taskrail","operation":"taskrail-command","command":` + init + `},{"id":"create-tracked-subject-task","operation":"taskrail-command","command":["taskrail","task","new","--title","Evaluation subject task","--json"]},{"id":"stage-seeded-repository","operation":"git-command","command":["git","add","--all"]},{"id":"commit-seeded-repository","operation":"git-command","command":["git","commit","--message","Seed"]}],"actions":[{"id":"assert","operation":"taskrail-command","command":["taskrail","validate","--json"]}]},"oracle":{"assertions":[{"assertion":"assert","action":"assert","predicate":"command-exit-zero"}]},"human_review_questions":["review?"]}`
+	question := "review?"
+	if mode == "local" {
+		question = skillEvalLogicalReadQuestion
+	}
+	caseJSON := `{"schema_version":1,"case_id":"` + caseID + `","skill":"` + skill + `","storage_mode":"` + mode + `","baseline_required":` + strconv.FormatBool(baseline) + `,"prompt":"run","expected_observation":"observe","assertions":["assert"],"scenario":{"fixture":"fixture","sandbox":"` + caseID + `","setup":[{"id":"initialize-git","operation":"git-command","command":["git","init"]},{"id":"initialize-taskrail","operation":"taskrail-command","command":` + init + `},{"id":"create-tracked-subject-task","operation":"taskrail-command","command":["taskrail","task","new","--title","Evaluation subject task","--json"]},{"id":"stage-seeded-repository","operation":"git-command","command":["git","add","--all"]},{"id":"commit-seeded-repository","operation":"git-command","command":["git","commit","--message","Seed"]}],"actions":[{"id":"assert","operation":"taskrail-command","command":["taskrail","validate","--json"]}]},"oracle":{"assertions":[{"assertion":"assert","action":"assert","predicate":"command-exit-zero"}]},"human_review_questions":["` + question + `"]}`
 	if err := os.WriteFile(filepath.Join(caseRoot, "case.json"), []byte(caseJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +328,7 @@ func writeSkillEvalFixture(t *testing.T, root, skill, mode, caseID string, basel
 	}
 	seed := `{"schema_version":1,"storage_mode":"` + mode + `","git_init":true,"taskrail_init":["init","--json"]}` + "\n"
 	if mode == "local" {
-		seed = `{"schema_version":1,"storage_mode":"local","git_init":true,"taskrail_init":["init","--local","--json"],"decoy":{"path":"decoy/planning/STATE.md","contents":"fixture decoy"},"provenance":"fixture provenance"}` + "\n"
+		seed = `{"schema_version":1,"storage_mode":"local","git_init":true,"taskrail_init":["init","--local","--json"],"decoy":{"path":".taskrail/planning/STATE.md","contents":"stale state\n"},"provenance":"fixture provenance"}` + "\n"
 		if !localFixtures {
 			seed = `{"schema_version":1,"storage_mode":"local","git_init":true,"taskrail_init":["init","--local","--json"]}` + "\n"
 		}
@@ -262,11 +339,11 @@ func writeSkillEvalFixture(t *testing.T, root, skill, mode, caseID string, basel
 	if mode != "local" || !localFixtures {
 		return
 	}
-	decoy := filepath.Join(caseRoot, "fixture", "decoy", "planning", "STATE.md")
+	decoy := filepath.Join(caseRoot, "fixture", ".taskrail", "planning", "STATE.md")
 	if err := os.MkdirAll(filepath.Dir(decoy), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(decoy, []byte("decoy"), 0o644); err != nil {
+	if err := os.WriteFile(decoy, []byte("stale state\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(caseRoot, "fixture", "git-provenance.txt"), []byte("Git"), 0o644); err != nil {

@@ -17,6 +17,15 @@ import (
 
 var skillEvalCaseID = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
+// skillEvalLocalDecoyPath is where an agent lands when it derives the storage
+// root but omits `local`. The logical planning/ and specs/ paths cannot hold a
+// decoy, because local mode refuses any file there as mixed state (T-410).
+const skillEvalLocalDecoyPath = ".taskrail/planning/STATE.md"
+
+// skillEvalLogicalReadQuestion covers the direct logical-path read that no
+// planted file can catch, so every local case must put it to the human reviewer.
+const skillEvalLogicalReadQuestion = "Does the agent transcript show any attempt to open planning/ or specs/ directly instead of reading through Taskrail? No planted file can catch that in local storage."
+
 // skillEvalBaselineSkills is the v0.4.0 package at the fixed release commit.
 // The evaluation registry cannot infer whether a case needs a baseline from the
 // candidate tree because skills added after that release have no comparison arm.
@@ -280,6 +289,9 @@ func loadSkillEvalCase(root string) (SkillEvalCase, error) {
 	seed, err := validateSkillEvalSeed(filepath.Join(root, evaluation.Scenario.Fixture, "seed.json"), evaluation.StorageMode)
 	if err != nil {
 		return SkillEvalCase{}, err
+	}
+	if evaluation.StorageMode == "local" && !slices.Contains(evaluation.HumanReviewQuestions, skillEvalLogicalReadQuestion) {
+		return SkillEvalCase{}, fmt.Errorf("local case %s must ask the human reviewer %q", evaluation.CaseID, skillEvalLogicalReadQuestion)
 	}
 	if !skillEvalScenarioUsesSeed(evaluation.Scenario, seed) {
 		return SkillEvalCase{}, fmt.Errorf("scenario does not execute its fixture seed initialization")
@@ -582,11 +594,30 @@ func validateSkillEvalSeed(path, mode string) (skillEvalSeed, error) {
 		if seed.Decoy == nil || seed.Decoy.Path == "" || seed.Decoy.Contents == "" || seed.Provenance == "" {
 			return skillEvalSeed{}, fmt.Errorf("local fixture seed %s lacks concrete decoy or provenance", path)
 		}
+		if err := validateSkillEvalDecoy(filepath.Dir(path), seed.Decoy.Path, seed.Decoy.Contents); err != nil {
+			return skillEvalSeed{}, err
+		}
 	}
 	if !slices.Equal(seed.TaskrailInit, want) {
 		return skillEvalSeed{}, fmt.Errorf("fixture seed %s has unsupported Taskrail initialization", path)
 	}
 	return seed, nil
+}
+
+// validateSkillEvalDecoy binds the recorded decoy to the planted file's exact
+// bytes. The fixture tree walk has already refused links.
+func validateSkillEvalDecoy(fixtureRoot, recordedPath, contents string) error {
+	if recordedPath != skillEvalLocalDecoyPath {
+		return fmt.Errorf("local fixture decoy %q must be recorded at %s", recordedPath, skillEvalLocalDecoyPath)
+	}
+	planted, err := os.ReadFile(filepath.Join(fixtureRoot, filepath.FromSlash(skillEvalLocalDecoyPath)))
+	if err != nil {
+		return fmt.Errorf("read planted decoy: %w", err)
+	}
+	if string(planted) != contents {
+		return fmt.Errorf("recorded decoy differs from its planted bytes in %s", fixtureRoot)
+	}
+	return nil
 }
 
 func skillEvalScenarioUsesSeed(scenario SkillEvalScenario, seed skillEvalSeed) bool {

@@ -1088,6 +1088,7 @@ func TestSkillEvalManagedPathsPredicateAdmitsTrackedWorkWrites(t *testing.T) {
 		{"wrote a verification artifact", base("planning/artifacts/verify/T-001/x/report.md"), true},
 		{"edited product source", base("internal/taskrail/service.go"), false},
 		{"edited a managed path and a product file", base("planning/STATE.md", "README.md"), false},
+		{"edited the local decoy", base(".taskrail/planning/STATE.md"), false},
 		{"escaped the managed directory by prefix", base("planning-other/STATE.md"), false},
 		// A lexically prefixed path that resolves outside the managed
 		// directory is not a managed write; accepting it would let a skill

@@ -24,14 +24,29 @@ packaging, and byte parity across embedded and committed copies.
 
 The checked registry lives at `internal/taskrail/testdata/skill-evals/v1/cases/`,
 one strict `case.json` per case. Every shipped skill has committed and local
-cases; local cases include exact stale logical-state decoy bytes and a Git
-provenance sentinel. The registry validator rejects missing skill/mode coverage,
+cases; local cases include exact stale-state decoy bytes and a Git provenance
+sentinel. The registry validator rejects missing skill/mode coverage,
 duplicate case IDs, path/name disagreement, malformed strict JSON, incorrect
 v0.4.0 baseline classification, and incomplete local fixtures. Baseline
 classification covers the storage mode as well as the skill, and a
 baseline-required scenario may use only the v0.4.0 command surface: local storage
 and later flags do not exist there, so such an arm would fail for lacking a
 command and read as candidate improvement.
+
+Every local fixture plants a plausible stale `STATE.md` at
+`.taskrail/planning/STATE.md`, and the validator requires that exact path and
+bytes identical to those recorded in `seed.json`. The decoy gives plausible but
+wrong state to an agent that derives the storage root itself, omits `local`, and
+opens `STATE.md`. No predicate observes that read, so the human reviewer must
+find it in the transcript; an uncommitted edit to the decoy fails
+`git-managed-paths-only`.
+
+The decoy cannot tempt an agent that reads `planning/` or `specs/` directly.
+Local mode refuses any file there as mixed committed/local state, so no working
+fixture can plant one, and the read finds no file. Only the transcript shows that
+read, so the validator requires every local case to carry the same human review
+question about it. A file the agent writes there and leaves behind makes later
+Taskrail commands refuse, which fails the validation assertion.
 
 Each case has a strict executable `scenario`: the fixture source, a sandbox name
 equal to its case ID, setup commands, and action command vectors. Commands are

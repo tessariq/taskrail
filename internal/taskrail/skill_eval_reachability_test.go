@@ -46,13 +46,16 @@ func TestSkillEvalRegistryReachableSetup(t *testing.T) {
 			if !ok || !strings.Contains(evaluation.Prompt, claim) {
 				t.Errorf("prompt must name its checked setup condition %q", claim)
 			}
+			if strings.Contains(strings.ToLower(evaluation.Prompt), "decoy") {
+				t.Error("prompt must not announce the decoy to the agent")
+			}
 			if evaluation.BaselineRequired && (evaluation.Skill == "taskrail-gap" || evaluation.Skill == "taskrail-decompose") && strings.Contains(evaluation.Prompt, "covered") {
 				t.Error("baseline init predates T-399: prompt cannot claim a covered summary area")
 			}
 			sandbox := t.TempDir()
 			fixture := os.DirFS(filepath.Join(evaluation.fixtureRoot, evaluation.Scenario.Fixture))
 			if err := fs.WalkDir(fixture, ".", func(path string, entry fs.DirEntry, err error) error {
-				if err == nil && !entry.IsDir() && !slices.Contains([]string{"seed.json", "decoy/planning/STATE.md", "git-provenance.txt"}, path) {
+				if err == nil && !entry.IsDir() && !slices.Contains([]string{"seed.json", skillEvalLocalDecoyPath, "git-provenance.txt"}, path) {
 					t.Errorf("unexpected source input %s contradicts the missing-input cases", path)
 				}
 				return err
