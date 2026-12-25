@@ -28,8 +28,7 @@ Other reports were not checked.
 Outcome: text from a repository cannot control the terminal through a CLI warning
 or a human report.
 
-The v0.6.0 section names only CLI errors. Extending it to warnings and reports
-needs maintainer approval before this task starts.
+The maintainer approved extending the v0.6.0 rule to warnings and human reports.
 
 ## Acceptance
 
