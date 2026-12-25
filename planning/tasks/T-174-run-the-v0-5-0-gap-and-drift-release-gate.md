@@ -78,6 +78,10 @@ dependencies:
     - T-479-refuse-an-empty-loop-prompt-authorization
     - T-481-print-validation-violations-in-human-output
     - T-483-publish-loop-argument-refusals-to-the-result-file
+    - T-488-accept-a-second-verification-by-the-same-loop-child
+    - T-487-report-a-staged-executable-changed-by-the-last
+    - T-485-publish-unparsable-loop-flags-to-the-result-file
+    - T-490-refuse-the-remaining-ignored-arguments
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
