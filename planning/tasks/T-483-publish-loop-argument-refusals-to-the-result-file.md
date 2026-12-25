@@ -23,14 +23,20 @@ Cause: `newLoopCmd` runs `ValidateLoopInvocation` in cobra's `Args` step, which
 returns before `runLoopWithResultFile` prepares the destination. T-479 avoided
 this for its own refusal by checking in `LoopPreflight`.
 
-Outcome: an argument refusal reaches a valid result file.
+Related gap, reproduced at 390f7b3: T-479 checks for an empty
+`--allow-prompt-override-sha256` after the implicit local bootstrap. In a Git
+repository without Taskrail, the refusal therefore comes after `.taskrail` was
+created and `.git/info/exclude` was edited. An empty `--check` changes nothing.
+
+Outcome: an argument refusal reaches a valid result file and leaves the
+repository unchanged.
 
 ## Acceptance
 
 - With a valid `--result-file`, each refusal from `ValidateLoopInvocation` publishes one `invalid_arguments` envelope there, and no child starts.
 - An invalid destination keeps its own error code and writes nothing.
 - Without `--result-file`, argument refusals behave as before. Dry-run still rejects a result file.
-- Refusals come before the implicit local bootstrap, as they do today.
+- Argument refusals, including an empty `--allow-prompt-override-sha256`, come before the implicit local bootstrap and write nothing to the repository.
 
 ## Verification Notes
 
