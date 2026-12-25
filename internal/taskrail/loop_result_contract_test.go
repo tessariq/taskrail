@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -45,7 +46,8 @@ func loopResultShapes(t *testing.T) map[string]contractType {
 	companion := readCompanion(t)
 	shapes := map[string]contractType{}
 	for _, match := range contractShapeStart.FindAllStringSubmatchIndex(companion, -1) {
-		parser := contractParser{tokens: contractToken.FindAllString(companion[match[1]-1:], -1)}
+		block, _, _ := strings.Cut(companion[match[1]-1:], "\n\n") // tokenizing the rest each time is slow
+		parser := contractParser{tokens: contractToken.FindAllString(block, -1)}
 		shapes[companion[match[2]:match[3]]] = parser.parseType()
 	}
 	shapes["CommandResult"] = contractType{{token: "LoopDiagnostic"}}
@@ -242,10 +244,34 @@ func checkLoopResultDocument(shapes contractChecker, document []byte) (LoopDiagn
 	if report.Validation.Valid != (len(report.Validation.Violations) == 0) {
 		failures = append(failures, fmt.Errorf("validation does not explain itself: %+v", report.Validation))
 	}
+	if envelope.Error != nil && !loopFailureExplained(report) {
+		failures = append(failures, fmt.Errorf("nothing explains the failure %s", report.Outcome))
+	}
 	if key := internalTaskKey.Find(document); key != nil {
 		failures = append(failures, fmt.Errorf("document names the internal task %s", key))
 	}
 	return report, errors.Join(failures...)
+}
+
+// loopFailureExplained looks for a violation, a nonzero exit code, a signal, or a
+// timeout. An outcome alone does not say what went wrong (T-470).
+func loopFailureExplained(report LoopDiagnostic) bool {
+	ended := func(exitCode *int, signal *string, timedOut bool) bool {
+		return exitCode != nil && *exitCode != 0 || signal != nil || timedOut
+	}
+	child := func(c LoopIterationChild) bool { return ended(c.ExitCode, c.Signal, c.TimedOut) }
+	check := func(c LoopCheckEvidence) bool {
+		return ended(c.ExitCode, c.Signal, c.TimedOut) || len(c.MutationViolations)+len(c.ProcessViolations) != 0
+	}
+	if len(report.Validation.Violations)+len(report.MutationViolations)+len(report.ProcessViolations) != 0 {
+		return true
+	}
+	if last := report.LastIteration; last != nil {
+		return child(last.Child) || last.Check != nil && check(*last.Check)
+	}
+	return report.Parallel != nil && slices.ContainsFunc(report.Parallel.Workers, func(worker ParallelWorker) bool {
+		return len(worker.Violations) != 0 || child(worker.Child) || worker.Check != nil && check(worker.Check.Evidence)
+	})
 }
 
 func requireLoopResultContract(t *testing.T, document []byte) LoopDiagnostic {
@@ -269,6 +295,74 @@ func requireLoopReportContract(t *testing.T, report LoopDiagnostic) LoopDiagnost
 		t.Fatal(err)
 	}
 	return requireLoopResultContract(t, document)
+}
+
+// matchesGoType compares the members of a documented shape with the Go type that
+// encodes it. A pointer may stand for a value the shape requires, because the type
+// alone cannot say that it is always set.
+func (c contractChecker) matchesGoType(path string, shape contractType, typ reflect.Type) error {
+	nullable := slices.ContainsFunc(shape, func(a contractAlternative) bool { return a.token == "null" })
+	if typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	} else if nullable {
+		return fmt.Errorf("%s: documented as nullable, but %s is not", path, typ)
+	}
+	first := shape[0]
+	if named := c[first.token]; named != nil {
+		return c.matchesGoType(path, named, typ)
+	}
+	switch typ.Kind() {
+	case reflect.Struct:
+		var names []string
+		var failures []error
+		for i := range typ.NumField() {
+			field := typ.Field(i)
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if !field.IsExported() || name == "-" {
+				continue
+			}
+			names = append(names, name)
+			if at := slices.IndexFunc(first.object, func(f contractField) bool { return f.name == name }); at >= 0 {
+				failures = append(failures, c.matchesGoType(path+"."+name, first.object[at].typ, field.Type))
+			}
+		}
+		var want []string
+		for _, field := range first.object {
+			want = append(want, field.name)
+		}
+		if !slices.Equal(names, want) {
+			failures = append(failures, fmt.Errorf("%s: Go members are %v, documented are %v", path, names, want))
+		}
+		return errors.Join(failures...)
+	case reflect.Slice:
+		if len(first.list) != 0 {
+			return c.matchesGoType(path+"[]", first.list, typ.Elem())
+		}
+	}
+	documented := reflect.String
+	switch {
+	case first.list != nil:
+		documented = reflect.Slice
+	case first.object != nil:
+		documented = reflect.Struct
+	case first.token == "boolean":
+		documented = reflect.Bool
+	case first.token == "integer" || json.Valid([]byte(first.token)):
+		documented = reflect.Int
+	}
+	if kind := typ.Kind(); kind != documented && (kind != reflect.Int64 || documented != reflect.Int) {
+		return fmt.Errorf("%s: Go type %s does not encode the documented %+v", path, typ, shape)
+	}
+	return nil
+}
+
+// This runs in the documentation lane, where the tests that check real result
+// files are too slow (T-470).
+func TestLoopResultShapesMatchGoTypes(t *testing.T) {
+	shapes := contractChecker(loopResultShapes(t))
+	if err := shapes.matchesGoType("LoopDiagnostic", shapes["LoopDiagnostic"], reflect.TypeFor[LoopDiagnostic]()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // The checker must catch what a case-insensitive struct decode accepts.
@@ -338,7 +432,8 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 			verify: func(r LoopDiagnostic) bool { return r.RemainingTask != nil && r.LastIteration.Check != nil }},
 		{name: "child failure", outcome: "child_failed", tasks: 1, iterations: 1, child: helper("nonzero", record), replacePrompt: "task-implementation",
 			verify: func(r LoopDiagnostic) bool {
-				return r.Validation.Valid && r.LastIteration.Prompt.Source == "replacement" && r.LastIteration.Prompt.OverrideAuthorized
+				return r.Validation.Valid && r.LastIteration.Prompt.Source == "replacement" && r.LastIteration.Prompt.OverrideAuthorized &&
+					len(r.MutationViolations)+len(r.ProcessViolations) == 0 // the exit code says enough
 			}},
 		{name: "mutation in valid repository", outcome: "invalid_postflight", tasks: 1, iterations: 1, child: helper("mutate-git-config", record),
 			verify: func(r LoopDiagnostic) bool {
@@ -369,7 +464,14 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 				return len(r.Parallel.Workers[1].Violations) != 0 && r.Parallel.Workers[1].Check != nil
 			}},
 		{name: "parallel child breaks source", outcome: "batch_failed", checkMode: "pass", tasks: 2, iterations: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"git", "-C", "SOURCE", "rm", "--quiet", "planning/STATE.md"},
-			verify: func(r LoopDiagnostic) bool { return !r.Validation.Valid }},
+			verify: func(r LoopDiagnostic) bool {
+				return !r.Validation.Valid && !r.Git.Clean && r.Git.Descendant && len(r.MutationViolations) == 1 && r.MutationViolations[0].Code == "source_drift"
+			}},
+		// Git refuses to read a worktree whose repository claims to be bare.
+		{name: "parallel child makes source unreadable", outcome: "batch_failed", checkMode: "pass", tasks: 2, iterations: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"git", "-C", "SOURCE", "config", "core.bare", "true"},
+			verify: func(r LoopDiagnostic) bool {
+				return !r.Git.Clean && !r.Git.Descendant && hasLoopIntegrityCode(r.MutationViolations, "postflight_evidence_missing")
+			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, _ := loopFixture(t)

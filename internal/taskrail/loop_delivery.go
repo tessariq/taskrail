@@ -142,6 +142,9 @@ func loopDeliveryHistory(root, before, after string) (bool, []string) {
 	if root == "" || before == "" || after == "" {
 		return false, []string{}
 	}
+	if before == after { // needs no Git command, whose failure would look like an unread HEAD
+		return true, []string{}
+	}
 	if _, err := gitCommand(root, "merge-base", "--is-ancestor", before, after); err != nil {
 		return false, []string{}
 	}

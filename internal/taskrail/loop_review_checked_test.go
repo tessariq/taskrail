@@ -157,7 +157,8 @@ func TestCheckedCombinedReviewPublication(t *testing.T) {
 			batch := report.Parallel
 			if mode == "preflight-drift" {
 				entries, _ := os.ReadDir(workspace)
-				if fileExists(os.Getenv("REVIEW_LOG")) || len(entries) != 0 || len(batch.Workers) != 0 || batch.Delivery.Publication != "refused" {
+				if fileExists(os.Getenv("REVIEW_LOG")) || len(entries) != 0 || len(batch.Workers) != 0 || batch.Delivery.Publication != "refused" ||
+					report.Git.Clean || !hasLoopIntegrityCode(report.MutationViolations, "source_drift") {
 					t.Fatalf("preflight drift reached adapter/workers: %s", data)
 				}
 				return

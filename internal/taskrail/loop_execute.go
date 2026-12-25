@@ -29,6 +29,8 @@ type LoopDiagnostic struct {
 	Remote              string              `json:"remote"`
 	NextAction          string              `json:"next_action"`
 	Parallel            *ParallelBatch      `json:"parallel"`
+	// GitReread says that Git describes the repository after the last check, not before it.
+	GitReread bool `json:"-"`
 }
 
 // ProcessMayRemain reports whether a process that this loop started may still be
@@ -193,19 +195,27 @@ func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, prepar
 // outcome and the returned selection and snapshot must not be used.
 func (s *Service) loopExecuteAdvance(ctx context.Context, diagnostic *LoopDiagnostic, invocation LoopInvocation, snapshot LoopPreflightSnapshot) (TaskLoopSelectionResult, LoopPreflightSnapshot, bool) {
 	selection, err := rereadInterrupted(ctx, s.TaskLoopSelect)
+	fail := func(nextAction string) (TaskLoopSelectionResult, LoopPreflightSnapshot, bool) {
+		diagnostic.Outcome, diagnostic.NextAction = "invalid_postflight", nextAction
+		s.refreshLoopGit(ctx, snapshot, diagnostic)
+		return selection, snapshot, true
+	}
 	if err != nil {
-		diagnostic.Outcome = "invalid_postflight"
-		diagnostic.NextAction = "Inspect repository selection evidence before another loop invocation."
+		diagnostic.Validation = loopValidation(ValidationResult{Violations: []string{err.Error()}})
+		return fail("Inspect repository selection evidence before another loop invocation.")
+	}
+	if selection.Action != "none" && (selection.Action != "run" || selection.SelectedTask == nil) {
+		diagnostic.Validation = LoopValidation{Violations: selection.Violations}
+		return fail("Inspect repository validation and task loop policy before retrying manually.")
+	}
+	if ctx.Err() != nil {
+		diagnostic.interruptDelivered(ctx, nil)
+		diagnostic.RemainingTask = selection.SelectedTask
 		return selection, snapshot, true
 	}
 	if selection.Action == "none" {
 		diagnostic.Outcome = "no_work"
 		diagnostic.NextAction = "No eligible allowed task remains; inspect task loop policy before another invocation."
-		return selection, snapshot, true
-	}
-	if selection.Action != "run" || selection.SelectedTask == nil {
-		diagnostic.Outcome = "invalid_postflight"
-		diagnostic.NextAction = "Inspect repository validation and task loop policy before retrying manually."
 		return selection, snapshot, true
 	}
 	if diagnostic.IterationsCompleted >= invocation.MaxIterations {
@@ -216,18 +226,29 @@ func (s *Service) loopExecuteAdvance(ctx context.Context, diagnostic *LoopDiagno
 	}
 	next, err := rereadInterrupted(ctx, func() (LoopPreflightSnapshot, error) { return s.nextLoopIterationSnapshot(snapshot) })
 	if err != nil {
-		diagnostic.Outcome = "invalid_postflight"
-		diagnostic.NextAction = "Inspect repository postflight evidence before another loop invocation."
-		return selection, snapshot, true
+		diagnostic.addMutationOnce("postflight_evidence_missing", "could not read the repository before the next task: ", err.Error())
+		diagnostic.RemainingTask = selection.SelectedTask
+		return fail("Inspect repository postflight evidence before another loop invocation.")
 	}
 	if _, err := s.loopDryRunPrompt(next, *selection.SelectedTask); err != nil {
-		diagnostic.Outcome = "invalid_postflight"
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, MachineViolation{Code: "prompt_changed", Message: err.Error()})
 		diagnostic.RemainingTask = selection.SelectedTask
-		diagnostic.NextAction = "Inspect the replacement prompt files before another loop invocation."
-		return selection, snapshot, true
+		return fail("Inspect the replacement prompt files before another loop invocation.")
 	}
 	return selection, next, false
+}
+
+// refreshLoopGit looks at Git again after a delivered task, because the
+// repository has changed or become unreadable since (T-470).
+func (s *Service) refreshLoopGit(ctx context.Context, snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic) {
+	git, err := s.rereadLoopGitSnapshot(ctx)
+	if err != nil {
+		diagnostic.Git.markUnread()
+		diagnostic.addMutationOnce("postflight_evidence_missing", "could not read Git state before the next task: ", err.Error())
+		return
+	}
+	diagnostic.Git, diagnostic.GitReread = s.observedLoopGitDiagnostic(ctx, snapshot, git), true
+	diagnostic.Git.Ref = snapshot.Git().Ref // a sequential report names the branch the loop started on
 }
 
 func loopDiagnosticBase(snapshot LoopPreflightSnapshot, ownership *loopOwnership) LoopDiagnostic {
@@ -290,12 +311,15 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 	switch {
 	case execution.interrupted() && !execution.ExitedFirst:
 		process = append(process, loopInterruptViolation(ctx, "while the child for "+selected.TaskID+" ran"))
-	case execution.interrupted() && len(sequence) != 0:
-		// T-470 owns the reason for a sequential child in this state.
+	case execution.interrupted():
 		process = append(process, loopInterruptViolation(ctx, "after the child for "+selected.TaskID+" exited but before its output ended"))
 	}
 	if len(process) != 0 && iteration.Outcome == "completed_pass" {
 		iteration.Outcome = "child_failed"
+	}
+	if candidate := valueOrEmpty(iteration.LifecycleCandidate); candidate != "completed_pass" && iteration.Outcome == candidate {
+		// The child's own exit code says success, so it cannot explain the stop (T-470).
+		process = append(process, MachineViolation{Code: "task_not_passed", Message: fmt.Sprintf("the child exited successfully but left %s with status %s and lifecycle result %s", selected.TaskID, valueOrEmpty(iteration.StatusAfter), candidate)})
 	}
 	completed := 0
 	if execution.PID != 0 {
@@ -351,9 +375,7 @@ func (s *Service) loopPostflightLifecycle(taskID string) (*Task, *State, map[str
 func (s *Service) loopPostflightDelivery(ctx context.Context, snapshot LoopPreflightSnapshot, iteration LoopIteration, integrity []MachineViolation) LoopGitDiagnostic {
 	postflight, err := s.rereadLoopGitSnapshot(ctx)
 	if err != nil {
-		// The contract has no value for an unobserved HEAD, so this repeats the
-		// last observed one and claims neither a clean tree nor a descendant.
-		return LoopGitDiagnostic{Ref: snapshot.Git().Ref, HeadBefore: snapshot.Git().Head, HeadAfter: snapshot.Git().Head, Commits: []string{}}
+		return unreadLoopGitDiagnostic(snapshot)
 	}
 	inputs, _ := loopInputBytes(s.paths)
 	planningDir, verifyDir := s.loopManagedInputPaths()
@@ -364,6 +386,22 @@ func (s *Service) loopPostflightDelivery(ctx context.Context, snapshot LoopPrefl
 		delivery.Descendant, delivery.Commits = s.rereadLoopHistory(ctx, delivery.HeadBefore, delivery.HeadAfter)
 	}
 	return loopGitDiagnostic(delivery)
+}
+
+// unreadLoopGitDiagnostic stands for a repository that could not be read. The
+// contract has no value for an unobserved HEAD, so this repeats the last observed
+// one and claims neither a clean tree nor a descendant.
+func unreadLoopGitDiagnostic(snapshot LoopPreflightSnapshot) LoopGitDiagnostic {
+	return LoopGitDiagnostic{Ref: snapshot.Git().Ref, HeadBefore: snapshot.Git().Head, HeadAfter: snapshot.Git().Head, Commits: []string{}}
+}
+
+// markUnread records that a later look failed. A HEAD already seen to move stays
+// reported; an unmoved one reads as in unreadLoopGitDiagnostic.
+func (g *LoopGitDiagnostic) markUnread() {
+	g.Clean = false
+	if g.HeadAfter == g.HeadBefore {
+		g.Descendant = false
+	}
 }
 
 func (s *Service) loopManagedInputPaths() (string, string) {

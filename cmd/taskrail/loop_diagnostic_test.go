@@ -116,7 +116,7 @@ func TestLoopTerminalOutputExplainsRun(t *testing.T) {
 		{name: "sequential occupied result file", reject: first + ".txt", resultFile: occupied, code: "result_file_publish_failed",
 			want: []string{"outcome:check_failed", ", exit 9", "next: Inspect " + first}},
 		{name: "sequential branch and recovery", reject: "none", stray: true, code: taskrail.MachineCodeRecoveryPending,
-			want: []string{"outcome:invalid_postflight", "git: HEAD moved from ", "(started on refs/heads/", "delivery_ref_changed", "recovery: repository recovery is pending; the loop itself ended with invalid_postflight: Inspect " + first, "next: Inspect recovery state"}},
+			want: []string{"outcome:invalid_postflight", "git: HEAD moved from ", "(started on refs/heads/", "delivery_ref_changed", "mutation violation: recovery_pending: repository recovery is pending; the loop itself ended with invalid_postflight: Inspect " + first, "next: Inspect recovery state"}},
 		{name: "parallel pass", parallel: true, reject: "none", resultFile: published,
 			want:   []string{"task " + first + ": published as ", "task " + second + ": published as ", "violations: none"},
 			absent: []string{"warning:", "retained", "not published"}},
@@ -296,14 +296,14 @@ func TestRenderLoopDiagnosticStaysWithinTheEvidence(t *testing.T) {
 		},
 	}
 
-	text := renderLoopDiagnostic(report, hostile)
+	text := renderLoopDiagnostic(report)
 
 	for _, want := range []string{
 		"git: HEAD moved from a to b (started on refs/heads/main, now on refs/heads/side)", "task T-001-ready: publication not confirmed", "  integrated as c0ffee in the integration workspace",
 		"task T-002-ready: not published", "  child: no exit status", "  workspace missing: ",
 		"task T-003-ready: not published", "  workspace may be incomplete after a failed cleanup: " + partial,
 		"\nretained integration workspace: " + partial, "  workspace has no Git repository: " + gutted, "  workspace removed",
-		"process violation: survivors: " + escaped, "batch violation: publish_interrupted: " + escaped + " (" + escaped + ")", "recovery: " + escaped,
+		"process violation: survivors: " + escaped, "batch violation: publish_interrupted: " + escaped + " (" + escaped + ")",
 		"warning: a process started by this loop may still be running", "remaining work: T-004-ready", "\nnext: " + escaped,
 	} {
 		if !strings.Contains(text, want) {
@@ -314,21 +314,29 @@ func TestRenderLoopDiagnosticStaysWithinTheEvidence(t *testing.T) {
 		t.Error("report lets a value control the terminal or add a line")
 	}
 
-	unread := renderLoopDiagnostic(taskrail.LoopDiagnostic{LastIteration: &taskrail.LoopIteration{TaskID: "T-001-ready"}}, "")
+	unread := renderLoopDiagnostic(taskrail.LoopDiagnostic{LastIteration: &taskrail.LoopIteration{TaskID: "T-001-ready"}})
 	for _, want := range []string{"lifecycle: not observed", "git: could not be read afterwards"} {
 		if !strings.Contains(unread, want) {
 			t.Errorf("report of unread evidence lacks %q", want)
 		}
 	}
-	drifted := renderLoopDiagnostic(taskrail.LoopDiagnostic{
-		Git:                taskrail.LoopGitDiagnostic{Ref: "refs/heads/main", HeadBefore: "a", HeadAfter: "a", Clean: true, Descendant: true},
-		MutationViolations: violation("source_drift"),
-		Parallel: &taskrail.ParallelBatch{Plan: taskrail.ParallelPlan{BaseRef: "refs/heads/main"},
-			Integration: taskrail.ParallelIntegration{Workspace: &partial, CleanupFailed: true}},
-	}, "")
-	for _, want := range []string{"git: HEAD was at a on refs/heads/main when the batch started; it may have changed", "integration workspace may be incomplete after a failed cleanup"} {
-		if !strings.Contains(drifted, want) {
-			t.Errorf("report of a changed source lacks %q", want)
+	unconfirmed := renderLoopDiagnostic(taskrail.LoopDiagnostic{
+		Git:                taskrail.LoopGitDiagnostic{Ref: "refs/heads/main", HeadBefore: "a", HeadAfter: "b", Descendant: true, Commits: []string{"b"}},
+		MutationViolations: violation("postflight_evidence_missing"),
+		Parallel:           &taskrail.ParallelBatch{Integration: taskrail.ParallelIntegration{Workspace: &partial, CleanupFailed: true}},
+	})
+	for _, want := range []string{"1 local commit, not clean or not confirmed clean", "integration workspace may be incomplete after a failed cleanup"} {
+		if !strings.Contains(unconfirmed, want) {
+			t.Errorf("report of an unconfirmed tree lacks %q", want)
+		}
+	}
+	// A pending recovery also ends as invalid_postflight, but reads nothing again.
+	for _, reread := range []bool{false, true} {
+		checked := renderLoopDiagnostic(taskrail.LoopDiagnostic{Outcome: "invalid_postflight", GitReread: reread,
+			Git:           taskrail.LoopGitDiagnostic{HeadBefore: "a", HeadAfter: "b", Descendant: true},
+			LastIteration: &taskrail.LoopIteration{Check: &taskrail.LoopCheckEvidence{}}})
+		if strings.Contains(checked, "(observed before the check)") == reread {
+			t.Errorf("report with Git read again %t says it was observed before the check: %t", reread, reread)
 		}
 	}
 	if t.Failed() {

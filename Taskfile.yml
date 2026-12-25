@@ -182,10 +182,15 @@ tasks:
     # ci.yml ignores doc-only paths, so these run in planning.yml and the
     # lefthook docs hook; otherwise a reworded contract fails first on a later,
     # unrelated code PR. The list is every internal/taskrail test that fails when
-    # the documentation files are absent; keep it in step when adding one.
+    # the documentation files are absent; keep it in step when adding one. Left out
+    # are the tests that check a running loop against the machine contract: they take
+    # too long here. TestLoopResultShapesMatchGoTypes and
+    # TestLoopResultContractRejectsDeviations still catch a changed member name,
+    # order, or basic type in a loop diagnostic, but nothing in an error envelope
+    # and few enum values or nullable members.
     cmds:
       - go test ./internal/toolchain
-      - go test ./internal/taskrail -run '^TestGapGatingContractIsDocumentedAtSources$|^TestSkillsOverviewStatesGapMechanicalLimit$|^TestDocsSkillListsMatchShippableSet$|^TestWorkflowDocsKeepArtifactsEphemeral$|^TestAutonomousContractNamesCurrentSkillAndBinarySources$|^TestAutonomousContractCitesCanonicalLifecycleRegistry$|^TestV04ShippedPrerequisitesAreDocumented$|^TestWorkflowContractCurrentGuidanceRetiresSourceCheckoutLoopAndKeepsProviderBoundary$|^TestTaskImplementationSpecRejectsReportOnlyFindingDisposition$|^TestMachineInventoryMatchesCompanionRegistry$|^TestMachineRegistriesMatchNormativeSources$|^TestMachineInventoryErrorSubsetsMatchCompanionAssignment$|^TestMachineInventoryWarningSubsetsMatchCompanionAssignment$|^TestMachineExitPoliciesMatchTheSpecGatingList$'
+      - go test ./internal/taskrail -run '^TestGapGatingContractIsDocumentedAtSources$|^TestSkillsOverviewStatesGapMechanicalLimit$|^TestDocsSkillListsMatchShippableSet$|^TestWorkflowDocsKeepArtifactsEphemeral$|^TestAutonomousContractNamesCurrentSkillAndBinarySources$|^TestAutonomousContractCitesCanonicalLifecycleRegistry$|^TestV04ShippedPrerequisitesAreDocumented$|^TestWorkflowContractCurrentGuidanceRetiresSourceCheckoutLoopAndKeepsProviderBoundary$|^TestTaskImplementationSpecRejectsReportOnlyFindingDisposition$|^TestMachineInventoryMatchesCompanionRegistry$|^TestMachineRegistriesMatchNormativeSources$|^TestMachineInventoryErrorSubsetsMatchCompanionAssignment$|^TestMachineInventoryWarningSubsetsMatchCompanionAssignment$|^TestMachineExitPoliciesMatchTheSpecGatingList$|^TestLoopResultShapesMatchGoTypes$|^TestLoopResultContractRejectsDeviations$'
 
   check:state:
     desc: Fail if planning/STATE.md drifted from its task-file projection (repair would change it) or does not validate

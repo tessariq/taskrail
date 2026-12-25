@@ -285,6 +285,25 @@ read the result file.
 In the result file, `validation` describes only the repository. A loop can stop
 with `invalid_postflight` while `validation.valid` is `true`; look for the reasons
 in `mutation_violations` and `process_violations`, and follow `next_action`.
+
+Every failed loop names a reason: a violation, a nonzero exit code, a signal, or a
+timeout, in the report itself or in one of its workers or checks. These cases need
+explanation:
+
+- `task_not_passed` means that the child exited successfully but did not complete
+  and verify its task, for example because it blocked the task.
+- `git` describes the source as the loop last saw it, also after a batch that
+  published nothing. A sequential loop records it before `--check` runs, so it does
+  not show what the check changed. The loop reads it again only if it then cannot
+  select or prepare the next task. `source_drift` says that the source changed during
+  the batch.
+- `postflight_evidence_missing` says that part of the repository could not be read at
+  some point. If the last look at Git state failed, `git.clean` is `false` and means
+  "not confirmed"; otherwise it says what the loop saw. If `git.descendant` is `false`
+  too and both heads are equal, `git.head_after` only repeats the last known commit.
+- `recovery_pending` keeps the outcome and advice that the loop had before it found
+  the pending recovery.
+
 If final publication fails after review operations, Taskrail keeps the nonzero
 `result_file_publish_failed` error and writes the terminal JSON document to stderr
 between `TASKRAIL_LOOP_RESULT_RECOVERY_BEGIN` and
@@ -306,11 +325,16 @@ in `process_violations` names the signal and the step it stopped. These cases
 differ:
 
 - `invalid_postflight` takes precedence when an interrupted sequential child left
-  the repository in a state that breaks the loop's rules.
+  the repository in a state that breaks the loop's rules, when the next task cannot
+  be selected or prepared, or when a recovery is pending.
+- A parallel batch does not report an interrupt that arrives while it validates the
+  repository and cleans up its workspaces at the end.
+- A sequential loop whose child or check had already failed by itself keeps that
+  outcome, and the entry can be missing.
 - An interrupt that arrives once publication has begun does not undo it. If
   publication completes, the batch keeps its outcome and names no interrupt.
-- If the interrupt only ends the wait for the output of a child or check that had
-  already exited, the entry can be missing.
+- A child or check that had already failed by itself when the interrupt ended the
+  wait for its output keeps its own exit code.
 - If a service stop signals every process of the job, a child or check may exit
   before the loop acts on the signal. It then counts as interrupted only if the
   signal ended it or it exited with 130 or 143, the usual codes for `SIGINT` and

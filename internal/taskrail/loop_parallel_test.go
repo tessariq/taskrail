@@ -430,9 +430,8 @@ func TestParallelObservedGitDiagnosticOfRewrittenDetachedSource(t *testing.T) {
 	}
 	runGit(t, repo, "checkout", "--quiet", "--detach")
 	runGit(t, repo, "commit", "--quiet", "--amend", "-m", "rewritten")
-	git, _ := svc.parallelSourceObservation(snapshot)
 	var diagnostic LoopDiagnostic
-	svc.parallelObservedGitDiagnostic(context.Background(), snapshot, &diagnostic, git)
+	svc.reportParallelSource(context.Background(), snapshot, &diagnostic)
 	got := diagnostic.Git
 	if got.Ref != snapshot.Git().Ref || got.HeadAfter == got.HeadBefore || got.Descendant || got.Commits == nil || len(got.Commits) != 0 {
 		t.Fatalf("rewritten source evidence = %+v", got)

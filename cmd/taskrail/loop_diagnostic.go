@@ -64,8 +64,7 @@ func terminalSafe(text string) string {
 
 // renderLoopDiagnostic reports the fields the spec requires of post-child human
 // diagnostics (T-473). What to do next comes last, where a terminal shows it.
-// recovery describes a pending repository recovery and the outcome it replaced.
-func renderLoopDiagnostic(report taskrail.LoopDiagnostic, recovery string) string {
+func renderLoopDiagnostic(report taskrail.LoopDiagnostic) string {
 	out := &loopReport{}
 	if report.LastIteration == nil {
 		out.add("outcome:%s iterations:%d", report.Outcome, report.IterationsCompleted)
@@ -95,9 +94,6 @@ func renderLoopDiagnostic(report taskrail.LoopDiagnostic, recovery string) strin
 	if !out.violated {
 		out.add("violations: none")
 	}
-	if recovery != "" {
-		out.add("recovery: %s", recovery)
-	}
 	if report.ProcessMayRemain() {
 		out.add("warning: a process started by this loop may still be running and writing; find and stop it before you clean up or start another loop")
 	}
@@ -117,15 +113,6 @@ func loopGitText(report taskrail.LoopDiagnostic) string {
 	if git.HeadBefore == git.HeadAfter && !git.Descendant {
 		return fmt.Sprintf("could not be read afterwards; last known HEAD %s (%s)", git.HeadBefore, on)
 	}
-	// A batch that fails before publication does not read the source again, so
-	// starting values that did not change are reported only as such.
-	if batch := report.Parallel; batch != nil && report.Outcome != "no_work" &&
-		git.Clean && git.HeadBefore == git.HeadAfter && git.Ref == batch.Plan.BaseRef {
-		if loopViolated(report.MutationViolations, "source_drift", "publish_interrupted") {
-			return fmt.Sprintf("HEAD was at %s on %s when the batch started; it may have changed since, see the violations below", git.HeadBefore, git.Ref)
-		}
-		return fmt.Sprintf("HEAD at %s, clean, on %s (recorded before the batch started)", git.HeadBefore, git.Ref)
-	}
 	text := "HEAD unchanged at " + git.HeadAfter
 	if git.HeadBefore != git.HeadAfter {
 		text = fmt.Sprintf("HEAD moved from %s to %s", git.HeadBefore, git.HeadAfter)
@@ -144,12 +131,16 @@ func loopGitText(report taskrail.LoopDiagnostic) string {
 	default:
 		text += ", local commits " + strings.Join(git.Commits, " ")
 	}
-	if git.Clean {
+	switch {
+	case git.Clean:
 		text += ", clean"
-	} else {
+	case loopViolated(report.MutationViolations, "postflight_evidence_missing"):
+		// The failed read may or may not have been the one of Git state.
+		text += ", not clean or not confirmed clean"
+	default:
 		text += ", not clean"
 	}
-	if report.LastIteration != nil && report.LastIteration.Check != nil {
+	if report.LastIteration != nil && report.LastIteration.Check != nil && !report.GitReread {
 		text += " (observed before the check)"
 	}
 	return text
@@ -312,8 +303,8 @@ func loopUnpublishedText(report taskrail.LoopDiagnostic, worker taskrail.Paralle
 	return "not published"
 }
 
-func loopViolated(violations []taskrail.MachineViolation, codes ...string) bool {
-	return slices.ContainsFunc(violations, func(violation taskrail.MachineViolation) bool { return slices.Contains(codes, violation.Code) })
+func loopViolated(violations []taskrail.MachineViolation, code string) bool {
+	return slices.ContainsFunc(violations, func(violation taskrail.MachineViolation) bool { return violation.Code == code })
 }
 
 // workspace names a retained directory. A failed clone, rebuild, or cleanup, or

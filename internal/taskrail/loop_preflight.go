@@ -596,8 +596,11 @@ func loopInputBytes(paths Paths) (map[string][]byte, error) {
 
 func collectLoopInputTree(repo, root string, inputs map[string][]byte) error {
 	tree, err := durablefs.ObserveTree(repo, root)
-	if err != nil || !tree.Present {
+	if err != nil {
 		return WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("inspect loop input directory %s: %w", root, err))
+	}
+	if !tree.Present {
+		return WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("loop input directory %s is missing", root))
 	}
 	for _, entry := range tree.Entries {
 		if entry.Directory {

@@ -224,7 +224,7 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 	} else {
 		s.finishParallelDelivery(ctx, snapshot, &diagnostic, &batch)
 	}
-	loopParallelFinishInterrupt(&diagnostic, &batch)
+	loopParallelFinishInterrupt(ctx, &diagnostic, &batch)
 	diagnostic.Validation = loopValidation(s.loopPostflightValidation())
 	if cleanup := s.cleanupParallelWorkspaces(owner, invocation.KeepWorkspaces, &batch); len(cleanup) != 0 {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, cleanup...)
@@ -269,7 +269,8 @@ func (s *Service) loopParallelReviewPreflight(ctx context.Context, invocation Lo
 		batch.Delivery.PendingTasks = append(batch.Delivery.PendingTasks, item.Task.TaskID)
 	}
 	batch.Workers = []ParallelWorker{}
-	loopParallelFinishInterrupt(diagnostic, batch)
+	s.reportParallelSource(ctx, snapshot, diagnostic)
+	loopParallelFinishInterrupt(ctx, diagnostic, batch)
 	return sourceBefore, true, nil
 }
 
@@ -300,37 +301,6 @@ func loopParallelWorkspaceOwner(parent string) (parallelWorkspaceOwner, error) {
 		return parallelWorkspaceOwner{}, fmt.Errorf("bind parallel workspace identity: %w", err)
 	}
 	return owner, nil
-}
-
-// loopParallelFinishReview records source drift caused during review delivery
-// and downgrades the outcome when any mutation violation was observed.
-func (s *Service) loopParallelFinishReview(ctx context.Context, snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch) {
-	reported := len(diagnostic.MutationViolations)
-	if inputs, inputErr := loopInputBytes(s.paths); inputErr != nil || !reflect.DeepEqual(inputs, snapshot.Inputs()) {
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository inputs changed during review delivery"))
-	} else if git, gitErr := s.rereadLoopGitSnapshot(ctx); gitErr != nil || !reflect.DeepEqual(git, snapshot.Git()) {
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository Git state changed during review delivery"))
-		if gitErr == nil {
-			s.parallelObservedGitDiagnostic(ctx, snapshot, diagnostic, git)
-		}
-	} else if configs, configErr := loopGitConfigSnapshot(s.paths.GitDir, s.paths.GitCommonDir); configErr != nil || !reflect.DeepEqual(configs, snapshot.GitConfig()) {
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", "source repository Git configuration changed during review delivery"))
-	}
-	parallelOutcome(diagnostic, batch)
-	if len(diagnostic.MutationViolations) != 0 {
-		batch.Delivery.failed = true
-		if len(batch.Delivery.PublishedTasks) == 0 {
-			diagnostic.Outcome = "batch_failed"
-		} else {
-			diagnostic.Outcome = "batch_partial"
-		}
-		// Without a passing aggregate nothing was sent for publication, so there
-		// is no remote state to reconcile unless the source itself drifted.
-		if !batch.Integration.AggregatePass && len(diagnostic.MutationViolations) == reported {
-			return
-		}
-		diagnostic.NextAction = "Preserve receipts and inspect/reconcile adapter outcomes and source drift before another invocation; do not retry uncertain operations."
-	}
 }
 
 func canonicalParallelRoot(root string) (string, error) {

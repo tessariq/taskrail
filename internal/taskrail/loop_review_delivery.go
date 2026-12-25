@@ -141,6 +141,28 @@ func (s *Service) deliverParallelReviews(ctx context.Context, invocation LoopInv
 	return nil
 }
 
+// loopParallelFinishReview reports the source after review delivery and downgrades
+// the outcome when any mutation violation was observed.
+func (s *Service) loopParallelFinishReview(ctx context.Context, snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch) {
+	reported := len(diagnostic.MutationViolations)
+	s.reportParallelSource(ctx, snapshot, diagnostic)
+	parallelOutcome(diagnostic, batch)
+	if len(diagnostic.MutationViolations) != 0 {
+		batch.Delivery.failed = true
+		if len(batch.Delivery.PublishedTasks) == 0 {
+			diagnostic.Outcome = "batch_failed"
+		} else {
+			diagnostic.Outcome = "batch_partial"
+		}
+		// Without a passing aggregate nothing was sent for publication, so there
+		// is no remote state to reconcile unless the source drifted or could not be read.
+		if !batch.Integration.AggregatePass && len(diagnostic.MutationViolations) == reported {
+			return
+		}
+		diagnostic.NextAction = "Preserve receipts and inspect/reconcile adapter outcomes and source drift before another invocation; do not retry uncertain operations."
+	}
+}
+
 // refuse records a stop before merge_change, unless an operation whose effect
 // is unknown came first.
 func (d *ParallelDelivery) refuse() {
@@ -156,8 +178,11 @@ func reviewDeliveryRefusal(batch *ParallelBatch, err error) []MachineViolation {
 
 func (s *Service) reviewPublicationBinding(ctx context.Context, snapshot LoopPreflightSnapshot, sourceBefore loopCheckSnapshot, integration *Service, checked loopCheckSnapshot) error {
 	sourceAfter, err := rereadInterrupted(ctx, s.loopCheckSnapshot)
-	if err != nil || !reflect.DeepEqual(sourceBefore, sourceAfter) {
-		return fmt.Errorf("source repository changed before/during review publication: %v", err)
+	if err != nil {
+		return fmt.Errorf("could not read the source repository before/during review publication: %w", err)
+	}
+	if !reflect.DeepEqual(sourceBefore, sourceAfter) {
+		return errors.New("source repository changed before/during review publication")
 	}
 	if !reflect.DeepEqual(sourceAfter.Inputs, snapshot.Inputs()) || !reflect.DeepEqual(sourceAfter.Git, snapshot.Git()) ||
 		!reflect.DeepEqual(sourceAfter.RootRefs, snapshot.RootRefs()) || !reflect.DeepEqual(sourceAfter.GitConfig, snapshot.GitConfig()) {
@@ -165,8 +190,11 @@ func (s *Service) reviewPublicationBinding(ctx context.Context, snapshot LoopPre
 	}
 	if integration != nil {
 		after, err := rereadInterrupted(ctx, integration.loopCheckSnapshot)
-		if err != nil || !reflect.DeepEqual(checked, after) {
-			return fmt.Errorf("checked integration repository changed before/during review publication: %v", err)
+		if err != nil {
+			return fmt.Errorf("could not read the checked integration repository before/during review publication: %w", err)
+		}
+		if !reflect.DeepEqual(checked, after) {
+			return errors.New("checked integration repository changed before/during review publication")
 		}
 	}
 	check, err := resolveLoopCheck(LoopInvocation{Check: snapshot.check.Path})

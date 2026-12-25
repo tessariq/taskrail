@@ -140,31 +140,6 @@ echo `+name+` >>"$STARTS"
 	}
 }
 
-// interruptPublication prepares an attested integration clone one commit ahead of
-// the source, ready to publish.
-func interruptPublication(t *testing.T, invocation LoopInvocation) (*Service, LoopPreflightSnapshot, *ParallelBatch) {
-	t.Helper()
-	repo, svc := loopFixture(t)
-	snapshot, err := svc.LoopPreflight(invocation)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := ParallelPlan{BaseRef: snapshot.Git().Ref, BaseHead: snapshot.Git().Head}
-	root := filepath.Join(t.TempDir(), "integration")
-	if err := parallelClone(repo, root, plan.BaseRef, plan.BaseHead, 0); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(root, "candidate.txt"), "candidate\n")
-	runGit(t, root, "add", "candidate.txt")
-	runGit(t, root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "candidate")
-	head := strings.TrimSpace(gitOutput(t, root, "rev-parse", "HEAD"))
-	return svc, snapshot, &ParallelBatch{Plan: plan,
-		Workers: []ParallelWorker{{Task: TaskLoopRow{TaskID: "T-001-ready"}, Outcome: "completed_pass", Integrated: true}},
-		Integration: ParallelIntegration{AggregatePass: true, Head: &head, Workspace: &root, AcceptedTasks: []string{"T-001-ready"},
-			Check:    &ParallelCheck{Head: head, Evidence: LoopCheckEvidence{ExitCode: new(int)}},
-			Children: []ParallelIntegrationChild{{Role: "aggregate_gate", BoundHead: head, Outcome: "pass"}}}}
-}
-
 // T-474: an interrupt prevents a publication that has not begun. One that has is
 // reported as the source shows it.
 func TestParallelPublicationReportsInterrupt(t *testing.T) {
@@ -214,7 +189,7 @@ func TestParallelPublicationReportsInterrupt(t *testing.T) {
 			var report LoopDiagnostic
 
 			svc.finishParallelDelivery(ctx, snapshot, &report, batch)
-			loopParallelFinishInterrupt(&report, batch)
+			loopParallelFinishInterrupt(ctx, &report, batch)
 
 			var process, mutation string
 			for _, violation := range report.ProcessViolations {
@@ -392,7 +367,7 @@ func TestLoopInterruptEndsGitCommand(t *testing.T) {
 			run: func(t *testing.T, ctx context.Context, svc *Service, snapshot LoopPreflightSnapshot, batch *ParallelBatch) string {
 				var report LoopDiagnostic
 				svc.finishParallelDelivery(ctx, snapshot, &report, batch)
-				loopParallelFinishInterrupt(&report, batch)
+				loopParallelFinishInterrupt(ctx, &report, batch)
 				if len(report.ProcessViolations) != 1 || len(report.MutationViolations) != 0 {
 					return fmt.Sprintf("%+v", report)
 				}
@@ -432,6 +407,39 @@ func shimGit(t *testing.T, argument, script string) {
 	writeLoopScript(t, filepath.Join(dir, "git"), `case " $* " in *" `+argument+` "*) `+script+` ;; esac
 exec "`+git+`" "$@"`)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// T-470: a failed read must not take back the published commit that the loop saw.
+func TestParallelPublicationKeepsObservedHead(t *testing.T) {
+	svc, snapshot, batch := interruptPublication(t, LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
+	t.Cleanup(func() { testHookParallelPublishAfterFastForward = nil })
+	testHookParallelPublishAfterFastForward = func() error {
+		writeFile(t, filepath.Join(svc.paths.WorktreeRoot, "stray.txt"), "stray\n")
+		seen := filepath.Join(t.TempDir(), "seen")
+		shimGit(t, "symbolic-ref", `[ ! -e "`+seen+`" ] || exit 3; : >"`+seen+`"`)
+		return nil
+	}
+	report := loopDiagnosticBase(snapshot, &loopOwnership{})
+
+	svc.finishParallelDelivery(context.Background(), snapshot, &report, batch)
+
+	if report.Git.HeadAfter != *batch.Integration.Head || report.Git.Clean || !strings.Contains(report.NextAction, "Do not retry") {
+		t.Errorf("report = %+v, want the fast-forwarded HEAD %s", report, *batch.Integration.Head)
+	}
+}
+
+// T-470: an unmoved HEAD that was read must not look unread.
+func TestParallelBatchReadsUnmovedHeadWithoutHistory(t *testing.T) {
+	svc, snapshot, batch := interruptPublication(t, LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
+	batch.Integration.AggregatePass = false
+	shimGit(t, "merge-base", "exit 128")
+	report := loopDiagnosticBase(snapshot, &loopOwnership{})
+
+	svc.finishParallelDelivery(context.Background(), snapshot, &report, batch)
+
+	if !report.Git.Descendant || !report.Git.Clean || len(report.MutationViolations) != 0 {
+		t.Errorf("report = %+v, want an unchanged source", report)
+	}
 }
 
 // T-474: a candidate that repository validation rejects keeps that verdict when
@@ -483,11 +491,7 @@ func TestParallelInterruptKeepsFailureWithHeldOutput(t *testing.T) {
 			shortenLoopChildGrace(t, 100*time.Millisecond)
 			path := filepath.Join(t.TempDir(), "program")
 			script := writeLoopScript(t, path, escapeWithPipes+"\necho $$ >\"$0.pid\"; exit 7")
-			ctx := newInterruptWhen(t, func() bool {
-				data, _ := os.ReadFile(path + ".pid")
-				pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-				return err == nil && errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) // the loop has seen it exit
-			})
+			ctx := newInterruptWhen(t, func() bool { return reapedScript(path) })
 			go ctx.watch()
 			invocation := LoopInvocation{MaxIterations: 1, Child: []string{script}}
 			fixtures := []parallelFixture{{"T-001-ready", map[string]string{"first.txt": "first"}}}
@@ -524,4 +528,55 @@ func TestParallelInterruptForgetsWorkspaceNeverCreated(t *testing.T) {
 			}
 		})
 	}
+}
+
+// T-470: a sequential child that succeeded, and whose held output an interrupt
+// then stopped waiting for, is explained by that interrupt. One that failed by
+// itself needs no more than its exit code.
+func TestLoopExplainsInterruptedWaitForChildOutput(t *testing.T) {
+	for _, exit := range []int{0, 7} {
+		t.Run(fmt.Sprint("exit ", exit), func(t *testing.T) {
+			clearLoopChildEnvironment(t)
+			enableEscapeHelper(t)
+			repo, svc := loopFixture(t)
+			writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
+			setLoopPolicy(t, repo, "T-001-ready", "allow", "independent work")
+			runGit(t, repo, "add", ".")
+			runGit(t, repo, "commit", "-m", "allow task")
+			path := filepath.Join(t.TempDir(), "child")
+			hold := strings.Replace(escapeWithPipes, "exec sleep 5", `i=0; while [ ! -e "$0.release" ] && [ $i -lt 1000 ]; do sleep 0.01; i=$((i+1)); done`, 1)
+			child := writeLoopScript(t, path, hold+"\necho $$ >\"$0.pid\"; exit "+strconv.Itoa(exit))
+			ctx := newInterruptWhen(t, func() bool { return reapedScript(path) })
+			go func() {
+				ctx.watch()
+				time.Sleep(200 * time.Millisecond) // the loop must see the interrupt before the output ends
+				_ = os.WriteFile(path+".release", nil, 0o600)
+			}()
+
+			report, err := svc.LoopExecute(ctx, LoopInvocation{MaxIterations: 1, Child: []string{child}})
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireLoopReportContract(t, report)
+			var process []string
+			for _, violation := range report.ProcessViolations {
+				process = append(process, violation.Code+": "+violation.Message)
+			}
+			want := ""
+			if exit == 0 {
+				want = "interrupted: the loop was interrupted after the child for T-001-ready exited but before its output ended: test interrupt"
+			}
+			if report.Outcome != "child_failed" || strings.Join(process, "\n") != want || len(report.MutationViolations) != 0 {
+				t.Errorf("report = %+v, want process violations %q", report, want)
+			}
+		})
+	}
+}
+
+// reapedScript says that the loop has seen the script exit that recorded its PID.
+func reapedScript(path string) bool {
+	data, _ := os.ReadFile(path + ".pid")
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	return err == nil && errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }

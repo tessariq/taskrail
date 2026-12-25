@@ -138,8 +138,9 @@ func (b *ParallelBatch) interrupted(ctx context.Context, when string, err error)
 
 // loopParallelFinishInterrupt reports a batch that an interrupt kept from
 // publishing. Uncertain publication keeps its own advice.
-func loopParallelFinishInterrupt(diagnostic *LoopDiagnostic, batch *ParallelBatch) {
-	if batch.interrupt == nil {
+func loopParallelFinishInterrupt(ctx context.Context, diagnostic *LoopDiagnostic, batch *ParallelBatch) {
+	published := len(batch.Delivery.PublishedTasks) != 0
+	if batch.interrupt == nil && (published || !batch.interrupted(ctx, "before the batch ended", nil)) {
 		return
 	}
 	next := "The batch published nothing. Inspect what it left behind before another loop invocation."

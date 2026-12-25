@@ -1,12 +1,17 @@
 ---
 id: T-470-explain-every-stopped-loop-in-the-result-file
 title: Explain every stopped loop in the result file
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies:
     - T-432-make-loop-result-file-diagnostics-match-schema
-updated_at: "2026-12-24T07:35:02Z"
+updated_at: "2026-12-25T05:48:41Z"
+completion_id: "d7ec60453119e6aa9870dce00c0c364b"
+last_verification_id: "e111cff227ee65998731808954225cb6"
+last_verification_result: pass
+last_verified_at: "2026-12-25T05:48:41Z"
+last_verified_completion_id: "d7ec60453119e6aa9870dce00c0c364b"
 ---
 
 # T-470-explain-every-stopped-loop-in-the-result-file Explain every stopped loop in the result file
@@ -42,3 +47,6 @@ the schema but break that:
   `loop_result_contract_test.go`; an ordinary nonzero exit gains no violation.
 
 ## Implementation Notes
+
+- 2026-12-25T05:48:41Z: Every failed loop now names a violation, nonzero exit, signal, or timeout, and a parallel batch that publishes nothing reports the source as last observed. Follow-ups: T-488, T-489.
+- 2026-12-25T05:48:41Z: verification pass id e111cff227ee65998731808954225cb6 previous none completion d7ec60453119e6aa9870dce00c0c364b

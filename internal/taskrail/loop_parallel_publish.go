@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"reflect"
 	"slices"
 	"strings"
 )
@@ -16,6 +15,10 @@ func (s *Service) finishParallelDelivery(ctx context.Context, snapshot LoopPrefl
 		if !slices.Contains(batch.Delivery.PublishedTasks, worker.Task.TaskID) {
 			batch.Delivery.PendingTasks = append(batch.Delivery.PendingTasks, worker.Task.TaskID)
 		}
+	}
+	// A completed or uncertain publication has already reported what it saw.
+	if batch.Delivery.HeadAfter == nil && !loopViolationReported(diagnostic.MutationViolations, "publish_interrupted") {
+		s.reportParallelSource(ctx, snapshot, diagnostic)
 	}
 	parallelOutcome(diagnostic, batch)
 }
@@ -31,7 +34,7 @@ func (s *Service) publishParallelBatch(ctx context.Context, snapshot LoopPreflig
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("aggregate_unattested", "parallel publication requires a passing aggregate gate bound to the exact integration head"))
 		return
 	}
-	if !s.parallelSourceUnchanged(ctx, snapshot, diagnostic, batch, "source repository changed before parallel publication") {
+	if !s.parallelSourceUnchanged(ctx, snapshot, diagnostic, batch, "before publication") {
 		return
 	}
 	if batch.Integration.Workspace == nil {
@@ -48,7 +51,7 @@ func (s *Service) publishParallelBatch(ctx context.Context, snapshot LoopPreflig
 	if testHookParallelPublishAfterFetch != nil {
 		testHookParallelPublishAfterFetch()
 	}
-	if !s.parallelSourceUnchanged(ctx, snapshot, diagnostic, batch, "source repository changed after fetch and before parallel publication") {
+	if !s.parallelSourceUnchanged(ctx, snapshot, diagnostic, batch, "after the fetch for publication") {
 		return
 	}
 	if testHookParallelPublishBeforeFastForward != nil {
@@ -69,6 +72,9 @@ func (s *Service) publishParallelBatch(ctx context.Context, snapshot LoopPreflig
 	}
 	git, gitErr := s.rereadLoopGitSnapshot(ctx)
 	if gitErr != nil || git.Head != *batch.Integration.Head || git.Ref != snapshot.Git().Ref || !git.Clean {
+		if gitErr == nil {
+			diagnostic.Git = s.observedLoopGitDiagnostic(ctx, snapshot, git)
+		}
 		s.parallelPublicationFailure(ctx, snapshot, diagnostic, batch, errors.New("fast-forward postflight did not prove the exact clean target head"))
 		return
 	}
@@ -84,20 +90,21 @@ func (s *Service) publishParallelBatch(ctx context.Context, snapshot LoopPreflig
 
 // parallelSourceUnchanged also refuses publication after an interrupt, which can
 // make the observation itself fail.
-func (s *Service) parallelSourceUnchanged(ctx context.Context, snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch, drift string) bool {
-	git, matches := s.parallelSourceObservation(snapshot)
-	var err error
-	if !matches {
-		err = errors.New("the source repository could not be confirmed unchanged")
+func (s *Service) parallelSourceUnchanged(ctx context.Context, snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch, when string) bool {
+	source := s.observeParallelSource(ctx, snapshot)
+	err := source.err()
+	if err == nil && !source.unchanged() {
+		err = errors.New("the source repository changed")
 	}
+	unchanged := err == nil
 	if batch.interrupted(ctx, "before publication", err) {
-		return false
+		// The last look repeats a read that the interrupt may have ended.
+		unchanged, source.unread = false, nil
 	}
-	if !matches {
-		s.parallelObservedGitDiagnostic(ctx, snapshot, diagnostic, git)
-		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("source_drift", drift))
+	if !source.unchanged() {
+		s.recordParallelSource(ctx, snapshot, diagnostic, source, when)
 	}
-	return matches
+	return unchanged
 }
 
 func parallelAggregateAttested(integration ParallelIntegration) bool {
@@ -115,24 +122,14 @@ func parallelAggregateAttested(integration ParallelIntegration) bool {
 	return false
 }
 
-func (s *Service) parallelSourceObservation(snapshot LoopPreflightSnapshot) (LoopGitSnapshot, bool) {
-	inputs, inputErr := loopInputBytes(s.paths)
-	git, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
-	configs, configErr := loopGitConfigSnapshot(s.paths.GitDir, s.paths.GitCommonDir)
-	matches := inputErr == nil && gitErr == nil && configErr == nil && reflect.DeepEqual(inputs, snapshot.Inputs()) &&
-		reflect.DeepEqual(git, snapshot.Git()) && reflect.DeepEqual(configs, snapshot.GitConfig())
-	return git, matches
-}
-
 func (s *Service) parallelPublicationFailure(ctx context.Context, snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, batch *ParallelBatch, err error) {
-	var git LoopGitSnapshot
-	var matches bool
+	var source parallelSource
 	retryInterruptedUntil(ctx, func() bool {
-		git, matches = s.parallelSourceObservation(snapshot)
-		return matches
+		source = s.observeParallelSource(ctx, snapshot) // has already retried a failed read
+		s.recordParallelSourceGit(ctx, snapshot, diagnostic, source, "after publication had begun")
+		return source.unchanged() || len(source.unread) != 0
 	})
-	s.parallelObservedGitDiagnostic(ctx, snapshot, diagnostic, git)
-	if !matches {
+	if !source.unchanged() {
 		if loopFailureInterrupted(ctx) {
 			batch.interrupted(ctx, "during publication", nil)
 		}
@@ -143,18 +140,6 @@ func (s *Service) parallelPublicationFailure(ctx context.Context, snapshot LoopP
 	if !batch.interrupted(ctx, "during publication, which left the source unchanged", err) {
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("publish_failed", err.Error()))
 	}
-}
-
-func (s *Service) parallelObservedGitDiagnostic(ctx context.Context, snapshot LoopPreflightSnapshot, diagnostic *LoopDiagnostic, git LoopGitSnapshot) {
-	if git.Head == "" {
-		return
-	}
-	ref := git.Ref
-	if git.Detached { // name the frozen ref, as sequential diagnostics do
-		ref = snapshot.Git().Ref
-	}
-	descendant, commits := s.rereadLoopHistory(ctx, snapshot.Git().Head, git.Head)
-	diagnostic.Git = LoopGitDiagnostic{Ref: ref, HeadBefore: snapshot.Git().Head, HeadAfter: git.Head, Clean: git.Clean, Descendant: descendant, Commits: commits}
 }
 
 func parallelIntegratedCommits(workers []ParallelWorker) []string {

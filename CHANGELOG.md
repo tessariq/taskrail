@@ -46,6 +46,17 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - Parallel loops now count each worker child that ran in `iterations_completed` and
   in the terminal report, whether or not its task was published. Before, both
   always showed 0.
+- `loop --result-file` documents and the terminal report now give a reason for every
+  failed loop. Before, a child that left its task blocked or unfinished, a failed
+  selection of the next task, a pending recovery, or an interrupt after a child
+  had succeeded could go unexplained. An interrupt while the loop selects its next
+  task now ends it as `child_failed` instead of `no_work` or `iteration_limit`, and
+  so does one that arrives after a parallel batch has failed to publish anything
+  but before it cleans up.
+- Parallel loops now read the source again when a batch publishes nothing, so
+  `git` and `source_drift` show changes made meanwhile. A source that cannot be
+  read is reported as `postflight_evidence_missing`. Before, it counted as changed
+  or still looked clean.
 - `taskrail validate` now lists every violation in human output. Before, it printed
   only `state invalid`, and the reasons appeared only with `--json`.
 - `loop` now refuses an empty `--result-file` value, for example from an unset

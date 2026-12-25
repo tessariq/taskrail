@@ -184,9 +184,107 @@ func TestLoopExecuteAdvanceRefusesChangedPrompt(t *testing.T) {
 			report := LoopDiagnostic{IterationsCompleted: 1}
 			_, _, done := svc.loopExecuteAdvance(context.Background(), &report, invocation, snapshot)
 
-			if !done || report.Outcome != "invalid_postflight" || !hasLoopIntegrityCode(report.MutationViolations, "prompt_changed") ||
+			if !done || report.Outcome != "invalid_postflight" || !report.GitReread || !hasLoopIntegrityCode(report.MutationViolations, "prompt_changed") ||
 				!strings.Contains(report.MutationViolations[0].Message, "the loop started with ") {
 				t.Fatalf("advance = done:%t %+v, want a prompt refused for the frozen one", done, report)
+			}
+		})
+	}
+}
+
+// T-470: the repository can change between a delivered task and the next selection.
+func TestLoopExecuteAdvanceExplainsStop(t *testing.T) {
+	remove := func(path ...string) func(*testing.T, string) {
+		return func(t *testing.T, repo string) {
+			if err := os.Remove(filepath.Join(append([]string{repo}, path...)...)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, test := range []struct {
+		name     string
+		damage   func(t *testing.T, repo string)
+		valid    bool
+		mutation string
+	}{
+		{"invalid task", func(t *testing.T, repo string) {
+			writeTask(t, repo, "T-001-ready", "Ready", "finished", "high", "specs/v0.1.0.md#summary", nil)
+		}, false, ""},
+		{"missing state on another branch", func(t *testing.T, repo string) {
+			runGit(t, repo, "checkout", "-q", "-b", "side")
+			remove("planning", "STATE.md")(t, repo)
+		}, false, ""},
+		{"unreadable Git index", remove(".git", "index"), true, "postflight_evidence_missing"},
+		{"missing state and unreadable Git index", func(t *testing.T, repo string) {
+			remove("planning", "STATE.md")(t, repo)
+			remove(".git", "index")(t, repo)
+		}, false, "postflight_evidence_missing"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo, svc := loopFixture(t)
+			writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
+			setLoopPolicy(t, repo, "T-001-ready", "allow", "independent work")
+			runGit(t, repo, "add", ".")
+			runGit(t, repo, "commit", "-m", "allow task")
+			invocation := LoopInvocation{MaxIterations: 2, Child: []string{"not-run"}}
+			snapshot, err := svc.LoopPreflight(invocation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report := loopDiagnosticBase(snapshot, &loopOwnership{invocation: "id", executable: loopStagedExecutable{Path: "/staged", SHA256: strings.Repeat("0", 64)}})
+			report.IterationsCompleted = 1
+			runGit(t, repo, "commit", "--allow-empty", "-m", "delivered task")
+			delivered := strings.TrimSpace(gitOutput(t, repo, "rev-parse", "HEAD"))
+			report.Git.HeadAfter, report.Git.Commits = delivered, []string{delivered}
+			test.damage(t, repo)
+
+			_, _, done := svc.loopExecuteAdvance(context.Background(), &report, invocation, snapshot)
+
+			requireLoopReportContract(t, report)
+			codes := ""
+			for _, violation := range report.MutationViolations {
+				codes += violation.Code
+			}
+			if !done || report.Outcome != "invalid_postflight" || report.Validation.Valid != test.valid || codes != test.mutation ||
+				report.Git.Clean || report.Git.Ref != snapshot.Git().Ref || report.Git.HeadAfter != delivered || strings.Join(report.Git.Commits, " ") != delivered ||
+				report.GitReread != (test.mutation == "") || (report.RemainingTask != nil) != test.valid {
+				t.Fatalf("advance = done:%t %+v", done, report)
+			}
+		})
+	}
+}
+
+// T-470: an interrupt during the selection after the last task still ends the loop.
+func TestLoopExecuteAdvanceStopsForInterrupt(t *testing.T) {
+	for policy, uninterrupted := range map[string]string{"allow": "iteration_limit", "hold": "no_work"} {
+		t.Run(uninterrupted, func(t *testing.T) {
+			repo, svc := loopFixture(t)
+			writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
+			setLoopPolicy(t, repo, "T-001-ready", policy, "independent work")
+			runGit(t, repo, "add", ".")
+			runGit(t, repo, "commit", "-m", "set policy")
+			invocation := LoopInvocation{MaxIterations: 1, Child: []string{"not-run"}}
+			snapshot, err := svc.LoopPreflight(invocation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			advance := func(ctx context.Context) LoopDiagnostic {
+				report := loopDiagnosticBase(snapshot, &loopOwnership{})
+				report.IterationsCompleted, report.LastIteration = 1, &LoopIteration{TaskID: "T-000-done", Outcome: "completed_pass"}
+				if _, _, done := svc.loopExecuteAdvance(ctx, &report, invocation, snapshot); !done {
+					t.Fatalf("advance continued: %+v", report)
+				}
+				return report
+			}
+			ctx, cancel := context.WithCancelCause(context.Background())
+			cancel(errors.New("test interrupt"))
+
+			if report := advance(context.Background()); report.Outcome != uninterrupted {
+				t.Errorf("without an interrupt = %+v, want %s", report, uninterrupted)
+			}
+			if report := advance(ctx); report.Outcome != "child_failed" || !loopViolationReported(report.ProcessViolations, "interrupted") ||
+				(report.RemainingTask != nil) != (policy == "allow") {
+				t.Errorf("interrupted = %+v, want child_failed with its reason", report)
 			}
 		})
 	}
@@ -331,6 +429,7 @@ func TestLoopExecuteAcceptsUnverifiedLifecycle(t *testing.T) {
 			if report.Outcome != test.outcome || report.LastIteration == nil || report.LastIteration.LifecycleCandidate == nil || *report.LastIteration.LifecycleCandidate != test.outcome || len(report.MutationViolations) != 0 {
 				t.Fatalf("report = %+v, child = %+v, want %s without integrity violations", report, report.LastIteration, test.outcome)
 			}
+			requireLoopReportContract(t, report)
 			if !report.Git.Clean || report.Git.HeadBefore != head || report.Git.HeadAfter == head || len(report.Git.Commits) != 1 {
 				t.Fatalf("Git = %+v, want one clean lifecycle commit", report.Git)
 			}
