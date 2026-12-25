@@ -14,30 +14,32 @@ func (s *Service) Validate() (ValidationResult, error) {
 	if err := s.paths.ensureStorageCapability(); err != nil {
 		return ValidationResult{}, err
 	}
-	violations := s.layoutViolations()
-
 	state, stateErr := s.loadState()
+	tasks, taskErr := s.loadTasks()
+	if stateErr == nil && taskErr == nil {
+		return s.validateLedger(state, tasks), nil
+	}
+	violations := s.layoutViolations()
 	if stateErr != nil {
 		violations = append(violations, stateErr.Error())
 	}
-	tasks, taskErr := s.loadTasks()
 	if taskErr != nil {
 		violations = append(violations, taskErr.Error())
 	}
-	if stateErr != nil || taskErr != nil {
-		return ValidationResult{Valid: len(violations) == 0, Violations: violations}, nil
-	}
+	return ValidationResult{Violations: violations}, nil
+}
 
-	violations = append(violations, s.validateState(state)...)
-	violations = append(violations, s.validateTasks(state, tasks)...)
+// validateLedger is the complete rule set of Validate for a state and tasks in
+// memory: validateInMemory plus the verification evidence.
+func (s *Service) validateLedger(state *State, tasks []*Task) ValidationResult {
+	violations := s.validateInMemory(state, tasks).Violations
 	violations = append(violations, s.validateVerificationEvidence(state, tasks)...)
-
-	return ValidationResult{Valid: len(violations) == 0, Violations: violations}, nil
+	return ValidationResult{Valid: len(violations) == 0, Violations: violations}
 }
 
 // layoutViolations reports the on-disk structural checks, split out of Validate
-// so a caller holding state and tasks in memory can run the same full rule set
-// without re-reading them (validateInMemory).
+// so a caller holding state and tasks in memory can run the same rules without
+// re-reading them (validateInMemory, validateLedger).
 func (s *Service) layoutViolations() []string {
 	violations := make([]string, 0)
 	// Artifacts (ArtifactsDir/VerifyDir) are gitignored output and empty on a
@@ -61,12 +63,13 @@ func (s *Service) layoutViolations() []string {
 	return violations
 }
 
-// validateInMemory applies the rules Validate applies, but against the state and
-// tasks the caller supplies instead of what is on disk. It exists so a dry run
-// can answer "would this change leave the repo valid?" — the question an
-// operator previewing a fix is actually asking — while writing nothing. Rules
-// that read other files (spec anchors, artifact paths) still hit the real disk,
-// so only the caller's pending edit is hypothetical.
+// validateInMemory applies the rules Validate applies, except the verification
+// evidence (see validateLedger), but against the state and tasks the caller
+// supplies instead of what is on disk. It exists so a dry run can answer "would
+// this change leave the repo valid?" — the question an operator previewing a fix
+// is actually asking — while writing nothing. Rules that read other files (spec
+// anchors, artifact paths) still hit the real disk, so only the caller's pending
+// edit is hypothetical.
 func (s *Service) validateInMemory(state *State, tasks []*Task) ValidationResult {
 	violations := s.layoutViolations()
 	violations = append(violations, s.validateState(state)...)

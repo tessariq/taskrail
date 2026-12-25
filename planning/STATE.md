@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-25T18:16:39Z"
+updated_at: "2026-12-25T21:12:25Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-490-refuse-the-remaining-ignored-arguments at 2026-12-25T18:16:39Z id 998dd56cc23dff118c8b82d7feb3949e
-last_verification_id: 998dd56cc23dff118c8b82d7feb3949e
-last_verified_completion_id: 85258122be28c83c577c71bad63daa89
+last_verification_result: pass for T-494-keep-state-valid-when-the-last-verified-task-is at 2026-12-25T21:12:25Z id d4c15cab4dd1e436e244bb7f8fb7b727
+last_verification_id: d4c15cab4dd1e436e244bb7f8fb7b727
+last_verified_completion_id: 15a107fc6af30cbb5da935e1c8e43ed7
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-490-refuse-the-remaining-ignored-arguments at 2026-12-25T18:16:39Z id 998dd56cc23dff118c8b82d7feb3949e
+- pass for T-494-keep-state-valid-when-the-last-verified-task-is at 2026-12-25T21:12:25Z id d4c15cab4dd1e436e244bb7f8fb7b727
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 82
+- todo: 85
 - in_progress: 0
-- completed: 413
+- completed: 414
 - blocked: 0
 - cancelled: 0

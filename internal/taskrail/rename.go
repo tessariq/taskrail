@@ -5,11 +5,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tessariq/taskrail/internal/repotx"
+	"gopkg.in/yaml.v3"
 )
 
 // RenameTaskInput drives an atomic re-slug of a task id. Exactly one of Slug or
@@ -56,13 +60,13 @@ type RenameTaskResult struct {
 
 // RenameTask atomically re-slugs a task: it rewrites the `id:` frontmatter,
 // renames the file to `<new-id>.md`, rewrites every inbound `dependencies:`
-// reference (and the STATE.md current_task pointer when it names the task), then
-// re-projects STATE.md and re-runs validation. The rename publishes through one
-// normal transaction as filesystem operations — no Git staging — so a target id
-// colliding with an existing task, a concurrent edit to any written file, or a
-// handled publication failure leaves the tree either fully renamed or untouched.
-// It only re-encodes an identifier and the edges that name it — it never
-// advances a status or fabricates work.
+// reference (and the STATE.md current_task, blockers, and last verification that
+// name the task), then re-projects STATE.md and re-runs validation. The rename
+// publishes through one normal transaction as filesystem operations — no Git
+// staging — so a target id colliding with an existing task, a concurrent edit to
+// any written file, or a handled publication failure leaves the tree either fully
+// renamed or untouched. It only re-encodes an identifier and the edges that name
+// it — it never advances a status or fabricates work.
 func (s *Service) RenameTask(input RenameTaskInput) (result RenameTaskResult, err error) {
 	oldID := input.OldID
 	if oldID == "" {
@@ -140,8 +144,13 @@ func (s *Service) RenameTask(input RenameTaskInput) (result RenameTaskResult, er
 	// <id>.md` drift is asking "would this fix it?", so validate the preview
 	// rather than the state being replaced.
 	previewState, previewTasks := renamePreview(state, tasks, target, inbound, oldID, newID, newPath)
+	now := timestamp(s.now())
+	published, err := s.renameCandidates(target, inbound, oldID, newID, newPath, now)
+	if err != nil {
+		return RenameTaskResult{}, err
+	}
 	if input.DryRun {
-		validation := s.validateInMemory(previewState, previewTasks)
+		validation := s.validateLedger(previewState, previewTasks)
 		return renameTaskResult(oldID, newID, false, changes, validation, slug, slugSource), nil
 	}
 
@@ -153,11 +162,6 @@ func (s *Service) RenameTask(input RenameTaskInput) (result RenameTaskResult, er
 	}
 	baseline := s.validateInMemory(state, tasks)
 
-	now := timestamp(s.now())
-	published, err := s.renameCandidates(target, inbound, oldID, newID, newPath, now)
-	if err != nil {
-		return RenameTaskResult{}, err
-	}
 	previewState.Frontmatter.UpdatedAt = now
 	previewState.Body = renderStateBody(previewState.Frontmatter, previewTasks)
 	written := append([]*Task{target}, inbound...)
@@ -171,6 +175,7 @@ func (s *Service) RenameTask(input RenameTaskInput) (result RenameTaskResult, er
 		corpus:    corpus,
 		baseline:  baseline,
 		strict:    true,
+		evidence:  true,
 	})
 	if err != nil {
 		return RenameTaskResult{}, err
@@ -279,9 +284,9 @@ func renameChanges(oldID, newID, oldPath, newPath, body string, inbound []*Task)
 // renamePreview returns copies of state and the task set with the rename applied
 // in memory, so a dry run can validate the state the rename would produce while
 // writing nothing. It mirrors the coupled edits renameCandidates makes — the
-// target's id/filename/body heading, each inbound dependency edge, and the
-// current_task pointer when it names the task — but on copies: the caller still
-// reports the old id, and validateInMemory must see the pending change set, not a
+// target's id and filename, each inbound dependency edge, and the STATE.md
+// current_task, blockers, and last verification — but on copies: the caller still
+// reports the old id, and validateLedger must see the pending change set, not a
 // mutation of the loaded tasks it previews.
 func renamePreview(state *State, tasks []*Task, target *Task, inbound []*Task, oldID, newID, newPath string) (*State, []*Task) {
 	preview := make([]*Task, len(tasks))
@@ -294,12 +299,7 @@ func renamePreview(state *State, tasks []*Task, target *Task, inbound []*Task, o
 			preview[i] = &edited
 		case slices.Contains(inbound, task):
 			edited := *task
-			edited.Frontmatter.Dependencies = slices.Clone(task.Frontmatter.Dependencies)
-			for j, dep := range edited.Frontmatter.Dependencies {
-				if dep == oldID {
-					edited.Frontmatter.Dependencies[j] = newID
-				}
-			}
+			edited.Frontmatter.Dependencies = renamedDependencies(task, oldID, newID)
 			preview[i] = &edited
 		default:
 			preview[i] = task
@@ -325,6 +325,10 @@ func renamePreview(state *State, tasks []*Task, target *Task, inbound []*Task, o
 	}
 	if fm.NextAction == nextActionResolveBlocker+oldID {
 		fm.NextAction = nextActionResolveBlocker + newID
+	}
+	// Validation finds the last verified task by the id in this summary (T-494).
+	if match := canonicalStateVerification.FindStringSubmatch(fm.LastVerificationResult); match != nil && match[2] == oldID {
+		fm.LastVerificationResult = fmt.Sprintf("%s for %s at %s id %s", match[1], newID, match[3], match[4])
 	}
 	return &previewState, preview
 }
@@ -355,9 +359,15 @@ func (s *Service) renameCandidates(target *Task, inbound []*Task, oldID, newID, 
 	leading := body[:len(body)-len(trimmed)]
 	rewrittenBody, _ := renameBodyHeading(trimmed, oldID, newID)
 
-	published := []repotx.Candidate{
-		managedCandidate(s.paths.logicalManagedPath(newPath), newPath, []byte(frontmatter+leading+rewrittenBody)),
+	want := *target
+	want.Path, want.Filename = s.paths.logicalManagedPath(newPath), newPath
+	want.Frontmatter.ID, want.Frontmatter.UpdatedAt = newID, now
+	want.Body, _ = renameBodyHeading(target.Body, oldID, newID)
+	renamed, err := renamedTaskCandidate(want, oldID, []byte(frontmatter+leading+rewrittenBody))
+	if err != nil {
+		return nil, err
 	}
+	published := []repotx.Candidate{renamed}
 	// Healing a filename/id drift can rename the task onto the very file it
 	// already occupies; that case publishes one replacement, not a removal
 	// paired with a creation of the same path.
@@ -385,7 +395,7 @@ func (s *Service) renamedDependentCandidate(task *Task, oldID, newID, now string
 	if err != nil {
 		return repotx.Candidate{}, err
 	}
-	frontmatter, err = rewriteDependencyRefs(frontmatter, newline, task.Frontmatter.ID, oldID, newID)
+	frontmatter, err = rewriteDependencyRefs(frontmatter, task.Frontmatter.ID, oldID, newID)
 	if err != nil {
 		return repotx.Candidate{}, err
 	}
@@ -393,92 +403,66 @@ func (s *Service) renamedDependentCandidate(task *Task, oldID, newID, now string
 	if err != nil {
 		return repotx.Candidate{}, err
 	}
-	return managedCandidate(task.Path, task.Filename, []byte(frontmatter+body)), nil
+	want := *task
+	want.Frontmatter.Dependencies, want.Frontmatter.UpdatedAt = renamedDependencies(task, oldID, newID), now
+	return renamedTaskCandidate(want, task.Frontmatter.ID, []byte(frontmatter+body))
 }
 
-// rewriteDependencyRefs repoints every reference to oldID inside the
-// dependencies field — a `- <oldID>` block entry or an exact token in an inline
-// list — preserving the field's existing layout byte for byte so the rename
-// never reformats a dependent's frontmatter.
-func rewriteDependencyRefs(frontmatter, newline, taskID, oldID, newID string) (string, error) {
-	lines := strings.Split(frontmatter, newline)
-	start, end := -1, -1
-	inFrontmatter := false
-	for i, line := range lines {
-		if line == "---" {
-			if !inFrontmatter {
-				inFrontmatter = true
-				continue
-			}
-			if start >= 0 {
-				end = i
-			}
-			break
-		}
-		if !inFrontmatter {
-			continue
-		}
-		if start < 0 && (line == "dependencies:" || strings.HasPrefix(line, "dependencies: ") || strings.HasPrefix(line, "dependencies:\t")) {
-			start = i
-			continue
-		}
-		if start >= 0 && line != "" && line[0] != ' ' && line[0] != '\t' {
-			end = i
-			break
-		}
+// renamedTaskCandidate refuses patched bytes that do not load as the wanted task.
+// Validation sees the preview, not these bytes, so a value the patch missed or
+// damaged would be reported as valid (T-494).
+func renamedTaskCandidate(want Task, taskID string, content []byte) (repotx.Candidate, error) {
+	frontmatter, body, err := parseFrontmatter[TaskFrontmatter](content)
+	if err != nil || body != want.Body || !reflect.DeepEqual(frontmatter, want.Frontmatter) {
+		return repotx.Candidate{}, WithMachineErrorCode(MachineCodeRepositoryInvalid,
+			fmt.Errorf("task %s cannot be rewritten safely: use one kind of line ending, and write its id, updated_at, and dependencies as plain values", taskID))
 	}
-	if start < 0 || end < 0 {
-		return "", fmt.Errorf("task %s frontmatter has no bounded dependencies field", taskID)
-	}
-	headerValue := strings.TrimSpace(strings.TrimPrefix(lines[start], "dependencies:"))
-	if headerValue != "" && !strings.HasPrefix(headerValue, "#") {
-		lines[start] = replaceIDTokens(lines[start], oldID, newID)
-		return strings.Join(lines, newline), nil
-	}
-	for i := start + 1; i < end; i++ {
-		if strings.TrimSpace(lines[i]) == "- "+oldID {
-			line := lines[i]
-			indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
-			lines[i] = indent + "- " + newID
-		}
-	}
-	return strings.Join(lines, newline), nil
+	return managedCandidate(want.Path, want.Filename, content), nil
 }
 
-// isIDByte reports whether b can appear inside a task id token: letters, digits,
-// and the hyphen a slug is built from. Everything else — brackets, commas,
-// spaces — ends a token, so an exact token match can never rewrite a longer id
-// that merely starts with the old one.
-func isIDByte(b byte) bool {
-	switch {
-	case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z', b >= '0' && b <= '9', b == '-':
-		return true
-	default:
-		return false
+// renamedDependencies returns the task's dependencies with oldID replaced.
+func renamedDependencies(task *Task, oldID, newID string) []string {
+	dependencies := slices.Clone(task.Frontmatter.Dependencies)
+	for i, dependency := range dependencies {
+		if dependency == oldID {
+			dependencies[i] = newID
+		}
 	}
+	return dependencies
 }
 
-// replaceIDTokens replaces every exact oldID token in text with newID, leaving
-// every separator and non-matching byte untouched. It is the inline-list
-// counterpart of the block-entry rewrite above.
-func replaceIDTokens(text, oldID, newID string) string {
-	var out strings.Builder
-	for i := 0; i < len(text); {
-		if !isIDByte(text[i]) {
-			out.WriteByte(text[i])
-			i++
+// yamlLineBreak matches what the YAML parser counts as the end of a line.
+var yamlLineBreak = regexp.MustCompile(`\r\n|[\r\n\x{85}\x{2028}\x{2029}]`)
+
+// rewriteDependencyRefs repoints the plain and quoted dependencies entries that
+// are oldID. The YAML parser locates them, so the patch works in block and flow
+// lists and changes no other byte. It skips an entry written in another form, such
+// as an escaped id; renamedTaskCandidate refuses that result.
+func rewriteDependencyRefs(frontmatter, taskID, oldID, newID string) (string, error) {
+	var document struct {
+		Dependencies yaml.Node `yaml:"dependencies"`
+	}
+	if err := yaml.Unmarshal([]byte(frontmatter), &document); err != nil {
+		return "", fmt.Errorf("parse task %s dependencies: %w", taskID, err)
+	}
+	breaks := yamlLineBreak.FindAllStringIndex(frontmatter, -1)
+	// Backward, because a replacement moves everything after it.
+	for _, entry := range slices.Backward(document.Dependencies.Content) {
+		if entry.Value != oldID {
 			continue
 		}
-		j := i
-		for j < len(text) && isIDByte(text[j]) {
-			j++
+		// The opening fence is line 1, so a break precedes every entry.
+		start := breaks[entry.Line-2][1]
+		for range entry.Column - 1 { // YAML counts columns in characters.
+			_, size := utf8.DecodeRuneInString(frontmatter[start:])
+			start += size
 		}
-		if text[i:j] == oldID {
-			out.WriteString(newID)
-		} else {
-			out.WriteString(text[i:j])
+		if quote := frontmatter[start]; quote == '"' || quote == '\'' {
+			start++
 		}
-		i = j
+		if rest, ok := strings.CutPrefix(frontmatter[start:], oldID); ok {
+			frontmatter = frontmatter[:start] + newID + rest
+		}
 	}
-	return out.String()
+	return frontmatter, nil
 }

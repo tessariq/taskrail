@@ -133,6 +133,9 @@ type taskWriterLedger struct {
 	// task new and repoint follow the lifecycle rule and refuse only
 	// violations the candidate introduces over the baseline.
 	strict bool
+	// evidence also checks the verification evidence. A rename changes the id
+	// that evidence names, so without it an invalid result looks valid (T-494).
+	evidence bool
 }
 
 // commitTaskWriter validates the complete candidate ledger and publishes it
@@ -146,7 +149,11 @@ func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, le
 		}
 		return candidateIntroducesViolations(validation, ledger.baseline)
 	}
-	validation := s.validateInMemory(ledger.state, ledger.preview)
+	validate := s.validateInMemory
+	if ledger.evidence {
+		validate = s.validateLedger
+	}
+	validation := validate(ledger.state, ledger.preview)
 	if refuses(validation) {
 		return ValidationResult{}, WithMachineErrorCode(MachineCodeValidationFailed,
 			fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(validation.Violations, "; ")))
@@ -188,7 +195,7 @@ func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, le
 			// The candidate was proven valid above, but validation can take
 			// arbitrary time: re-prove it under the snapshot so a repository
 			// that changed in between is refused rather than published.
-			if got := s.validateInMemory(ledger.state, ledger.preview); refuses(got) {
+			if got := validate(ledger.state, ledger.preview); refuses(got) {
 				return fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(got.Violations, "; "))
 			}
 			return nil

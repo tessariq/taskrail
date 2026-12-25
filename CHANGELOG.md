@@ -36,6 +36,15 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `task rename` of the last verified task no longer leaves an invalid repository.
+  The verification summary in `STATE.md` now moves to the new id. The rename and its
+  dry run now apply every rule of `validate`, so they no longer report `valid` when
+  `validate` would fail, and the rename refuses to write such a result. If an earlier
+  rename left your repository invalid, rename the task back or run `verify` again.
+- `task rename` now updates `dependencies` in unindented, quoted, or commented list
+  entries and in multi-line `[...]` lists. Before, it skipped them, reported `valid`,
+  and left a dependency on a missing task. It now refuses frontmatter it cannot
+  rewrite safely, such as an `id` on the line after its key.
 - Headings, code fences, carriage returns, and copied verification lines in a new
   `--note`, `--reason`, `--details`, or `--followup-description` no longer make
   `validate` fail, a `loop` reject finished work, or `verify` refuse a follow-up.

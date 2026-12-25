@@ -298,9 +298,11 @@ the filename, leaving the frontmatter `id:` as `T-<n>`, so the next `validate`
 fails with `task <id> filename must be <id>.md`. The fix is `task rename`, which
 re-slugs atomically: it rewrites the `id:` field, renames the file, repoints the
 body's `# <id> <title>` heading, rewrites every inbound `dependencies:` reference
-to the task, moves the task's `STATE.md` blockers entry and any `Resolve blocker
-on <id>` next action to the new id, re-projects `STATE.md`, and re-runs
-`validate`. The coupled change
+to the task, moves the task's `STATE.md` blockers entry, any `Resolve blocker
+on <id>` next action, and the last verification summary to the new id, re-projects
+`STATE.md`, and re-runs `validate`. Existing verification reports stay unchanged
+under `planning/artifacts/verify/<old-id>/`, where `validate` no longer checks them;
+the next `verify` writes under the new id and continues the chain. The coupled change
 publishes through one locked transaction as plain filesystem operations — nothing
 is staged through Git — so a collision, a concurrent edit, or a handled failure
 leaves the tree either fully renamed or untouched.
@@ -327,8 +329,16 @@ visible title, edit the task's `title:` field directly.
 rename *would* leave behind, not the one it would replace — so re-slugging to heal
 a `filename must be <id>.md` drift answers "would this fix it?". The preview covers
 the whole change set (id, filename, inbound dependency refs, and the `current_task`
-pointer, blockers entry, and blocker next action when they name the task);
+pointer, blockers entry, blocker next action, and last verification summary when
+they name the task);
 violations the rename does not touch still show up.
+
+The rename itself refuses to write while any violation would remain. If the
+violation is a verification report that contradicts its task, move that report out of
+`planning/artifacts/verify/<task-id>/`; a missing report is valid. If `STATE.md`
+does not match the last verified task, run `verify` again. A rename and its dry run
+also refuse task frontmatter that they cannot rewrite safely, for example an `id` on
+the line after its key.
 
 ## Re-pointing a task onto another spec area
 
