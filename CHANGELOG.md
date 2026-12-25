@@ -70,6 +70,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   and never `null`, and a child that cannot start or read its input says why.
 - Loops now refuse an unauthorized or unrenderable replacement prompt before
   every child, including later iterations and parallel workers.
+- `loop` no longer switches to the built-in prompt when an authorized replacement
+  is deleted between two tasks or is an ignored file that parallel clones lack.
+  The affected child does not start, and `prompt_changed` says why.
 - `loop --result-file` now recognizes a repository destination by directory
   identity, so a different letter case on a case-insensitive filesystem or a
   bind mount of a repository directory is refused. Before, the file could dirty

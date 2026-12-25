@@ -24,8 +24,6 @@ type loopIntegrityEvidence struct {
 	GitConfig          map[string]loopGitConfigFile
 	Storage            *LoopStorageSnapshot
 	Review             *LoopReviewSnapshot
-	Prompt             *LoopPromptExecution
-	ExpectedPrompt     *LoopPromptExecution
 	Executable         *loopChildIdentity
 	ExpectedExecutable *loopChildIdentity
 }
@@ -77,11 +75,6 @@ func loopIntegrityObservationViolations(evidence loopIntegrityEvidence) []Machin
 	} else if *evidence.Review != evidence.Preflight.Review() {
 		violations = append(violations, loopIntegrityViolation("review_policy_changed", "review policy changed", nil))
 	}
-	if evidence.ExpectedPrompt == nil || evidence.Prompt == nil {
-		violations = append(violations, loopIntegrityViolation("postflight_evidence_missing", "prompt observation is required", nil))
-	} else if !sameLoopPrompt(*evidence.ExpectedPrompt, evidence.Prompt) {
-		violations = append(violations, loopIntegrityViolation("prompt_changed", "frozen prompt changed", nil))
-	}
 	if evidence.ExpectedExecutable == nil || evidence.Executable == nil {
 		violations = append(violations, loopIntegrityViolation("postflight_evidence_missing", "staged executable observation is required", nil))
 	} else if *evidence.ExpectedExecutable != *evidence.Executable {
@@ -90,6 +83,8 @@ func loopIntegrityObservationViolations(evidence loopIntegrityEvidence) []Machin
 	return violations
 }
 
+// loopIntegrityFrozenInputViolations also reports a child that edits a prompt
+// file, because prompt files are frozen inputs.
 func loopIntegrityFrozenInputViolations(inputs, post map[string][]byte, planningDir, verifyDir string) []MachineViolation {
 	var violations []MachineViolation
 	for inputPath, before := range inputs {
@@ -435,8 +430,4 @@ func loopFreshVerificationAllowances(preIDs map[string]bool, post map[string]Ver
 		id = *report.PreviousVerificationID
 	}
 	return artifacts, followups
-}
-
-func sameLoopPrompt(expected LoopPromptExecution, actual *LoopPromptExecution) bool {
-	return actual != nil && reflect.DeepEqual(expected, *actual)
 }

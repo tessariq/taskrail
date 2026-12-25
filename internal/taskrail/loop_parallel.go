@@ -168,10 +168,6 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 	if err := s.authorizeLoopExecutionPrompts(snapshot, "task-implementation", "loop-integration"); err != nil {
 		return LoopDiagnostic{}, err
 	}
-	_, implementationPromptSource, _, err := s.loopPromptTemplate(snapshot, "task-implementation")
-	if err != nil {
-		return LoopDiagnostic{}, err
-	}
 	selection, err := s.loopFrozenSelection(snapshot)
 	if err != nil {
 		return LoopDiagnostic{}, err
@@ -215,7 +211,7 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 	}
 	root := owner.path
 	stdout, stderr := &lockedLoopWriter{w: os.Stdout}, &lockedLoopWriter{w: os.Stderr}
-	diagnostic.IterationsCompleted = s.loopParallelRunWorkers(ctx, invocation, plan, maximum, implementationPromptSource, root, &batch, stdout, stderr)
+	diagnostic.IterationsCompleted = s.loopParallelRunWorkers(ctx, invocation, plan, maximum, snapshot.prompt, root, &batch, stdout, stderr)
 
 	integrationRoot := filepath.Join(root, "integration")
 	if !batch.interrupted(ctx, "before its workers finished", nil) && hasParallelCandidate(batch.Workers) {

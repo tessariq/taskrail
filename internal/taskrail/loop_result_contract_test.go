@@ -359,6 +359,8 @@ func TestLoopResultFileMatchesContract(t *testing.T) {
 				return len(children) == 1 && children[0].Prompt.Source == "replacement"
 			}},
 		{name: "parallel missing child", outcome: "batch_failed", checkMode: "pass", tasks: 2, flags: []string{"--max-iterations", "2", "--parallel", "2"}, child: []string{"./missing-child"},
+			// A worker that got another prompt than the source would not try to launch.
+			replacePrompt: "task-implementation",
 			verify: func(r LoopDiagnostic) bool {
 				return hasLoopIntegrityCode(r.Parallel.Workers[0].Violations, "launch_failed") && hasLoopIntegrityCode(r.Parallel.Workers[1].Violations, "launch_failed")
 			}},

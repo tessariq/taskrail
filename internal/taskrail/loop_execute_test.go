@@ -40,6 +40,12 @@ func TestLoopExecuteDeliversTwoFreshVerifications(t *testing.T) {
 			input := LoopInvocation{MaxIterations: 2, Child: []string{os.Args[0], "-test.run=^TestLoopLaunchChildHelper$", "--", "parallel-worker", "unused"}}
 			if checked {
 				input.Check = check
+				template := "Implement the selected task {{TASK_ID}}.\n"
+				writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", "task-implementation.md"), template)
+				runGit(t, repo, "add", ".")
+				runGit(t, repo, "commit", "--amend", "--no-edit")
+				base = gitOutput(t, repo, "rev-parse", "HEAD")
+				input.AllowPromptOverrideSHA256 = promptDigest([]byte(template))
 			}
 			report, err := svc.LoopExecute(context.Background(), input)
 			if err != nil || report.Outcome != "no_work" || report.IterationsCompleted != 2 {
@@ -136,25 +142,53 @@ func TestLoopExecuteRefusesUnrenderablePrompt(t *testing.T) {
 	}
 }
 
-// T-432: an iteration rereads its prompt inputs, so authorization has to hold for
-// the bytes it will send and not only for the ones read at the start.
+// T-471: an iteration rereads its prompt inputs, so the prompt frozen at the start
+// has to hold for them, whichever way they changed. The authorization check also
+// refuses some of these changes, but not one back to the built-in prompt.
 func TestLoopExecuteAdvanceRefusesChangedPrompt(t *testing.T) {
-	repo, svc := loopFixture(t)
-	writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
-	setLoopPolicy(t, repo, "T-001-ready", "allow", "independent work")
-	runGit(t, repo, "add", ".")
-	runGit(t, repo, "commit", "-m", "allow task")
-	invocation := LoopInvocation{MaxIterations: 2, Child: []string{"not-run"}}
-	snapshot, err := svc.LoopPreflight(invocation)
+	builtin, err := builtinPrompts.ReadFile("prompts/v1/task-implementation.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", "task-implementation.md"), "Unauthorized {{TASK_ID}}.\n")
+	const other = "Implement {{TASK_ID}}.\n"
+	for _, test := range []struct{ name, before, after string }{
+		{"built-in to replacement", "", other},
+		{"replacement to built-in with the same bytes", string(builtin), ""},
+		{"replacement to replacement", string(builtin), other},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo, svc := loopFixture(t)
+			writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
+			setLoopPolicy(t, repo, "T-001-ready", "allow", "independent work")
+			invocation := LoopInvocation{MaxIterations: 2, Child: []string{"not-run"}}
+			prompt := filepath.Join(repo, ".taskrail", "prompts", "v1", "task-implementation.md")
+			if test.before != "" {
+				writeFile(t, prompt, test.before)
+				invocation.AllowPromptOverrideSHA256 = promptDigest([]byte(test.before))
+			}
+			runGit(t, repo, "add", ".")
+			runGit(t, repo, "commit", "-m", "allow task")
+			snapshot, err := svc.LoopPreflight(invocation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if snapshot.prompt, err = svc.freezeLoopPrompt(snapshot); err != nil {
+				t.Fatal(err)
+			}
+			if test.after != "" {
+				writeFile(t, prompt, test.after)
+			} else if err := os.Remove(prompt); err != nil {
+				t.Fatal(err)
+			}
 
-	report := LoopDiagnostic{IterationsCompleted: 1}
-	_, _, done := svc.loopExecuteAdvance(context.Background(), &report, invocation, snapshot)
-	if !done || report.Outcome != "invalid_postflight" || !hasLoopIntegrityCode(report.MutationViolations, "prompt_changed") {
-		t.Fatalf("advance = done:%t %+v, want a refused prompt", done, report)
+			report := LoopDiagnostic{IterationsCompleted: 1}
+			_, _, done := svc.loopExecuteAdvance(context.Background(), &report, invocation, snapshot)
+
+			if !done || report.Outcome != "invalid_postflight" || !hasLoopIntegrityCode(report.MutationViolations, "prompt_changed") ||
+				!strings.Contains(report.MutationViolations[0].Message, "the loop started with ") {
+				t.Fatalf("advance = done:%t %+v, want a prompt refused for the frozen one", done, report)
+			}
+		})
 	}
 }
 

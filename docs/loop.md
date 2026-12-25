@@ -229,7 +229,20 @@ Pending or refused approval stops without polling or bypassing hosted checks.
 A replacement implementation prompt requires its exact template SHA-256 through
 `--allow-prompt-override-sha256`. Parallel workers check it against their own
 clone, so set `eol=lf` in `.gitattributes` for prompt files if Git converts line
-endings. Exact schema-2 request/result and receipt fields
+endings.
+
+**The prompts are frozen when the loop starts.** Before each later sequential
+child and each parallel worker, Taskrail compares the implementation prompt found
+there with the one the loop started with: built-in or replacement, its path, and
+its template SHA-256. If they differ, that child does not start and
+`prompt_changed` names both prompts. An invalid or unknown file among the
+replacement prompts stops the child too, and `prompt_changed` then names that file.
+A sequential loop then stops with `invalid_postflight`; a parallel worker fails.
+Commit a replacement implementation prompt before a parallel loop, because worker
+clones do not contain ignored files. Integration children always use the prompt
+read from the source at the start.
+
+Exact schema-2 request/result and receipt fields
 are defined in the [machine API companion](../specs/contracts/v0.5.0-machine-api.md).
 
 Execution keeps child output streaming, so local delivery may use

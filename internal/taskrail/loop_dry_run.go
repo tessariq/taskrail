@@ -392,14 +392,19 @@ func loopDryRunReport(snapshot LoopPreflightSnapshot, selection TaskLoopSelectio
 	}
 }
 
-// loopDryRunPrompt refuses an unauthorized replacement itself: later iterations
-// and worker clones reread the template after the invocation was authorized.
+// loopDryRunPrompt refuses another prompt than the frozen one, because later
+// iterations and worker clones reread the template. It also refuses an
+// unauthorized replacement, as a second guard for a caller that froze nothing.
 func (s *Service) loopDryRunPrompt(snapshot LoopPreflightSnapshot, task TaskLoopRow) (LoopPromptExecution, error) {
-	template, source, replacementPath, err := s.loopDryRunTemplate(snapshot)
+	template, source, replacementPath, err := s.loopPromptTemplate(snapshot, "task-implementation")
 	if err != nil {
 		return LoopPromptExecution{}, err
 	}
-	if source == "replacement" && promptDigest(template) != snapshot.Invocation().AllowPromptOverrideSHA256 {
+	current := loopFrozenPrompt{source: source, path: valueOrEmpty(replacementPath), sha256: promptDigest(template)}
+	if frozen := snapshot.prompt; frozen != nil && current != *frozen {
+		return LoopPromptExecution{}, WithMachineErrorCode(MachineCodePromptInvalid, fmt.Errorf("the loop started with %s, but the child for %s would get %s", frozen, task.TaskID, current))
+	}
+	if source == "replacement" && current.sha256 != snapshot.Invocation().AllowPromptOverrideSHA256 {
 		return LoopPromptExecution{}, WithMachineErrorCode(MachineCodePromptInvalid, fmt.Errorf("replacement prompt authorization does not match its template SHA-256"))
 	}
 	statePath := filepath.ToSlash(relPath(s.paths.RepoRoot, s.paths.StateFile))
@@ -422,8 +427,24 @@ func (s *Service) loopDryRunPrompt(snapshot LoopPreflightSnapshot, task TaskLoop
 		OverrideAuthorized: true, Content: rendered.Content}, nil
 }
 
-func (s *Service) loopDryRunTemplate(snapshot LoopPreflightSnapshot) ([]byte, string, *string, error) {
-	return s.loopPromptTemplate(snapshot, "task-implementation")
+// loopFrozenPrompt identifies the implementation prompt that a loop started with.
+// Authorization alone does not hold it: a replacement that is later missing
+// resolves to the built-in prompt, which is always authorized (T-471).
+type loopFrozenPrompt struct{ source, path, sha256 string }
+
+func (p loopFrozenPrompt) String() string {
+	if p.source == "builtin" {
+		return "the built-in task-implementation prompt (template " + p.sha256 + ")"
+	}
+	return "the replacement prompt " + p.path + " (template " + p.sha256 + ")"
+}
+
+func (s *Service) freezeLoopPrompt(snapshot LoopPreflightSnapshot) (*loopFrozenPrompt, error) {
+	template, source, replacementPath, err := s.loopPromptTemplate(snapshot, "task-implementation")
+	if err != nil {
+		return nil, err
+	}
+	return &loopFrozenPrompt{source: source, path: valueOrEmpty(replacementPath), sha256: promptDigest(template)}, nil
 }
 
 // loopPromptTemplate reads only the preflight input snapshot so a parallel child

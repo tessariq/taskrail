@@ -378,7 +378,7 @@ func TestLoopInterruptEndsGitCommand(t *testing.T) {
 		{name: "clone of a worker", git: "clone", want: "interrupted: the loop was interrupted before the child for T-001-ready started: test interrupt; the step ended with: clone worker: signal: interrupt: ; kept false",
 			run: func(t *testing.T, ctx context.Context, svc *Service, snapshot LoopPreflightSnapshot, _ *ParallelBatch) string {
 				workspace := filepath.Join(t.TempDir(), "worker")
-				got := svc.runParallelWorker(ctx, invocation, ParallelPlan{BaseRef: snapshot.Git().Ref, BaseHead: snapshot.Git().Head}, 1, "builtin",
+				got := svc.runParallelWorker(ctx, invocation, ParallelPlan{BaseRef: snapshot.Git().Ref, BaseHead: snapshot.Git().Head}, 1, nil,
 					ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, Outcome: "child_failed", Workspace: &workspace}, nil, nil)
 				return fmt.Sprintf("%s: %s; kept %t", got.Violations[0].Code, got.Violations[0].Message, got.Workspace != nil)
 			}},

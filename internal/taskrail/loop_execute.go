@@ -113,6 +113,9 @@ func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, prepar
 		return LoopDiagnostic{}, err
 	}
 	invocation = snapshot.Invocation()
+	if snapshot.prompt, err = s.freezeLoopPrompt(snapshot); err != nil {
+		return LoopDiagnostic{}, err
+	}
 	if min(invocation.Parallel, invocation.MaxIterations) > 1 {
 		return s.loopParallelExecute(ctx, invocation, snapshot)
 	}
@@ -220,7 +223,8 @@ func (s *Service) loopExecuteAdvance(ctx context.Context, diagnostic *LoopDiagno
 	if _, err := s.loopDryRunPrompt(next, *selection.SelectedTask); err != nil {
 		diagnostic.Outcome = "invalid_postflight"
 		diagnostic.MutationViolations = append(diagnostic.MutationViolations, MachineViolation{Code: "prompt_changed", Message: err.Error()})
-		diagnostic.NextAction = "Inspect the replacement prompt before another loop invocation."
+		diagnostic.RemainingTask = selection.SelectedTask
+		diagnostic.NextAction = "Inspect the replacement prompt files before another loop invocation."
 		return selection, snapshot, true
 	}
 	return selection, next, false
@@ -276,7 +280,7 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 	iteration.Validation = loopValidation(finalValidation)
 	var mutation []MachineViolation
 	retryInterruptedUntil(ctx, func() bool {
-		mutation = s.loopPostflightMutations(snapshot, iteration, prompt, identity)
+		mutation = s.loopPostflightMutations(snapshot, iteration, identity)
 		return len(mutation) == 0
 	})
 	if len(mutation) != 0 {
@@ -302,7 +306,7 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 
 // loopPostflightMutations compares the repository a child left with its frozen
 // preflight and the delivery its lifecycle claims.
-func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iteration LoopIteration, prompt LoopPromptExecution, identity loopChildIdentity) []MachineViolation {
+func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iteration LoopIteration, identity loopChildIdentity) []MachineViolation {
 	postInputs, inputErr := loopInputBytes(s.paths)
 	postGit, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
 	rootRefs, refErr := loopRootRefCandidates(s.paths.GitDir, s.paths.GitCommonDir)
@@ -314,7 +318,7 @@ func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iterat
 	mutation := checkLoopIntegrity(loopIntegrityEvidence{Preflight: snapshot, SelectedTask: iteration.TaskID, PlanningDir: planningDir,
 		VerifyDir: verifyDir, Inputs: postInputs, Git: postGit, RootRefs: rootRefs,
 		GitConfig: gitConfig,
-		Storage:   loopStoragePointer(s.paths), Review: loopReviewPointer(snapshot), Prompt: &prompt, ExpectedPrompt: &prompt, Executable: &identity, ExpectedExecutable: &identity})
+		Storage:   loopStoragePointer(s.paths), Review: loopReviewPointer(snapshot), Executable: &identity, ExpectedExecutable: &identity})
 	_, deliveryViolations := validateLoopDelivery(loopDeliveryEvidence{Root: s.paths.WorktreeRoot, Preflight: snapshot, Postflight: postGit,
 		PostflightInputs: postInputs, PlanningDir: planningDir, VerifyDir: verifyDir,
 		SelectedTask: iteration.TaskID, LifecycleCandidate: valueOrEmpty(iteration.LifecycleCandidate), IntegrityViolations: mutation, ChildFailed: iteration.Outcome == "child_failed"})
@@ -393,7 +397,7 @@ func (s *Service) nextLoopIterationSnapshot(previous LoopPreflightSnapshot) (Loo
 		return LoopPreflightSnapshot{}, err
 	}
 	return LoopPreflightSnapshot{invocation: previous.Invocation(), inputs: inputs, git: git,
-		storage: previous.Storage(), review: previous.Review(), lock: previous.Lock(), rootRefs: rootRefs, gitConfig: gitConfig, check: previous.check}, nil
+		storage: previous.Storage(), review: previous.Review(), lock: previous.Lock(), rootRefs: rootRefs, gitConfig: gitConfig, check: previous.check, prompt: previous.prompt}, nil
 }
 
 func (s *Service) authorizeLoopExecutionPrompts(snapshot LoopPreflightSnapshot, ids ...string) error {

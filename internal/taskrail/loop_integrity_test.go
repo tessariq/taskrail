@@ -101,7 +101,9 @@ func TestLoopIntegrityAllowsCanonicalLifecycleAndProvenFollowup(t *testing.T) {
 
 func TestLoopIntegrityReportsOrderedFrozenAndLedgerMutations(t *testing.T) {
 	before := loopIntegrityFixtureInputs(t)
+	before[".taskrail/prompts/v1/task-implementation.md"] = []byte("before\n")
 	after := cloneLoopBytes(before)
+	after[".taskrail/prompts/v1/task-implementation.md"] = []byte("edited by the child\n")
 	after[".taskrail/config.yml"] = []byte("changed\n")
 	after["planning/tasks/T-009-sentinel.md"] = []byte(strings.Replace(string(after["planning/tasks/T-009-sentinel.md"]), "priority: high", "priority: low", 1))
 	after["planning/tasks/T-001-selected.md"] = []byte(strings.Replace(string(after["planning/tasks/T-001-selected.md"]), "priority: high", "priority: low", 1))
@@ -120,6 +122,7 @@ func TestLoopIntegrityReportsOrderedFrozenAndLedgerMutations(t *testing.T) {
 	}
 	want := []string{
 		"frozen_input_changed|.taskrail/config.yml",
+		"frozen_input_changed|.taskrail/prompts/v1/task-implementation.md",
 		"ledger_task_changed|planning/tasks/T-009-sentinel.md",
 		"ledger_task_created|planning/tasks/T-002-unproven.md",
 		"root_ref_changed|.git/EVIL_REV",
@@ -265,7 +268,7 @@ func TestLoopIntegrityOrdersNullPathEvidenceMessages(t *testing.T) {
 			got = append(got, violation.Message)
 		}
 	}
-	want := []string{"Git configuration observation is required", "prompt observation is required", "review policy observation is required", "staged executable observation is required", "storage observation is required"}
+	want := []string{"Git configuration observation is required", "review policy observation is required", "staged executable observation is required", "storage observation is required"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("missing evidence messages = %v, want %v", got, want)
 	}
@@ -274,13 +277,12 @@ func TestLoopIntegrityOrdersNullPathEvidenceMessages(t *testing.T) {
 func loopIntegrityEvidenceFor(preflight LoopPreflightSnapshot, selected string, inputs map[string][]byte) loopIntegrityEvidence {
 	storage := preflight.Storage()
 	review := preflight.Review()
-	prompt := LoopPromptExecution{ID: "task-implementation", Source: "builtin", TemplateSHA256: "template", RenderedSHA256: "rendered", OverrideAuthorized: true}
 	executable := loopChildIdentity{Executable: "/git/taskrail-staged", SHA256: strings.Repeat("a", 64), InvocationID: strings.Repeat("b", 32), Token: "secret"}
 	return loopIntegrityEvidence{
 		Preflight: preflight, SelectedTask: selected, Inputs: inputs, Git: preflight.Git(),
 		RootRefs: map[string][]byte{".git/EVIL_REV": []byte("one\n")}, Storage: &storage,
-		GitConfig: preflight.GitConfig(),
-		Review:    &review, ExpectedPrompt: &prompt, Prompt: &prompt,
+		GitConfig:          preflight.GitConfig(),
+		Review:             &review,
 		ExpectedExecutable: &executable, Executable: &executable,
 	}
 }

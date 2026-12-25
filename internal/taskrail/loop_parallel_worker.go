@@ -14,7 +14,7 @@ import (
 // loopParallelRunWorkers assigns each frontier task its own workspace under
 // root and runs every worker concurrently. Once all have finished, it returns how
 // many launched a child that reached postflight.
-func (s *Service) loopParallelRunWorkers(ctx context.Context, invocation LoopInvocation, plan ParallelPlan, maximum int, implementationPromptSource, root string, batch *ParallelBatch, stdout, stderr io.Writer) int {
+func (s *Service) loopParallelRunWorkers(ctx context.Context, invocation LoopInvocation, plan ParallelPlan, maximum int, prompt *loopFrozenPrompt, root string, batch *ParallelBatch, stdout, stderr io.Writer) int {
 	for i, item := range plan.Frontier {
 		workspace := filepath.Join(root, fmt.Sprintf("worker-%02d", item.Rank))
 		value := workspace
@@ -25,7 +25,7 @@ func (s *Service) loopParallelRunWorkers(ctx context.Context, invocation LoopInv
 		wait.Add(1)
 		go func(i int) {
 			defer wait.Done()
-			batch.Workers[i] = s.runParallelWorker(ctx, invocation, plan, maximum, implementationPromptSource, batch.Workers[i], stdout, stderr)
+			batch.Workers[i] = s.runParallelWorker(ctx, invocation, plan, maximum, prompt, batch.Workers[i], stdout, stderr)
 		}(i)
 	}
 	wait.Wait()
@@ -36,7 +36,7 @@ func (s *Service) loopParallelRunWorkers(ctx context.Context, invocation LoopInv
 	return completed
 }
 
-func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocation, plan ParallelPlan, maximum int, implementationPromptSource string, worker ParallelWorker, stdout, stderr io.Writer) ParallelWorker {
+func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocation, plan ParallelPlan, maximum int, prompt *loopFrozenPrompt, worker ParallelWorker, stdout, stderr io.Writer) ParallelWorker {
 	if worker.Workspace == nil {
 		worker.Violations = append(worker.Violations, parallelViolation("workspace_missing", "worker workspace is missing"))
 		return worker
@@ -61,13 +61,15 @@ func (s *Service) runParallelWorker(ctx context.Context, invocation LoopInvocati
 	cloneInvocation.DeliverySet, cloneInvocation.ReviewAdapterSet = false, false
 	cloneInvocation.Delivery, cloneInvocation.ReviewAdapter = "local", ""
 	cloneInvocation.ReviewProtocol, cloneInvocation.ReviewProtocolSet = "", false
-	if implementationPromptSource == "builtin" {
+	if prompt.source == "builtin" {
 		cloneInvocation.AllowPromptOverrideSHA256, cloneInvocation.AllowPromptOverrideSet = "", false
 	}
 	snapshot, err := service.LoopPreflight(cloneInvocation)
 	if err != nil {
 		return worker.notStarted(ctx, "worker_preflight_failed", err)
 	}
+	// The clone has only committed files, so it may resolve another prompt.
+	snapshot.prompt = prompt
 	ownership, err := service.beginLoopOwnership(ctx)
 	if err != nil {
 		return worker.notStarted(ctx, "worker_lock_failed", err)

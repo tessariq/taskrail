@@ -58,6 +58,7 @@ type LoopPreflightSnapshot struct {
 	rootRefs   map[string][]byte
 	gitConfig  map[string]loopGitConfigFile
 	check      *LoopCheck
+	prompt     *loopFrozenPrompt // nil until execution freezes it (T-471)
 }
 
 type LoopGitSnapshot struct {
