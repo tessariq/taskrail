@@ -275,6 +275,35 @@ Taskrail observed or certified the external review process. Implementation revie
 remains instructed by the separate `task-implementation` flow and is outside
 review-artifact publication.
 
+### Publishing a workflow review
+
+Stage `report.json` as the only file of the ignored directory
+`<artifacts-dir>/review-proposals/workflow-adversarial/<review-id>/`, then
+preview and publish it:
+
+```sh
+taskrail review publish --type workflow \
+  --proposal <artifacts-dir>/review-proposals/workflow-adversarial/<review-id> \
+  --memory <planning-dir>/reviews/workflow-adversarial/INDEX.json \
+  --destination <planning-dir>/reviews/workflow-adversarial/runs/<version>/<review-id>.json \
+  --spec <version> --expect-spec-sha256 <digest> \
+  --expect-head <full-object-id> --expect-product-sha256 <digest> \
+  --expect-memory-absent --dry-run   # later runs: --expect-memory-sha256 <digest>
+```
+
+Repeat the command without `--dry-run` to publish. `status --json` reports
+`<artifacts-dir>`. The memory and destination paths are logical in both storage
+modes. `prompt render` names the staged file with `--review`; `review publish`
+refuses that flag.
+
+The product digest covers the `HEAD` tree without the complete
+`<planning-dir>/reviews/` directory (`planning/reviews/` by default), so
+publishing any review leaves it unchanged. Committed storage reads the selected
+spec from that same tree. Local storage reads it through active storage, because
+Git does not hold it. A changed spec, product file, `HEAD`, or memory refuses
+with `source_changed`. The `taskrail-workflow-adversarial` skill defines the
+digest framing and the report.
+
 ## The slug-in-id invariant
 
 A task's `id` and its filename are two encodings of one identifier: `validate`

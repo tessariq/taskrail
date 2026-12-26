@@ -542,11 +542,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
   sandboxed post-implementation review. First-run prompt rendering now accepts
   only the absent canonical workflow memory path; publication remains the sole
   writer of strict report and derived index evidence.
-- `review publish --type workflow` now validates a clean Git-bound staged
-  workflow report, exact spec/HEAD/product and prior-memory snapshots, and
-  Taskrail-derived index bytes before durably publishing the immutable run and
-  `INDEX.json` as one recoverable pair. It rejects stale memory, duplicate review
-  IDs, and unexpected workflow paths without touching lifecycle state.
+- `review publish --type workflow --proposal <dir>` publishes a staged workflow report
+  and its derived `INDEX.json` as one recoverable pair, in committed and local storage.
+  It refuses a changed spec, `HEAD`, product tree (all files except `planning/reviews/`),
+  or prior memory.
 - Added the `taskrail-task-review` packaged skill and its v1 prompt. It resolves
   one tracked task, its referenced specification, dependencies, and related
   context into one strict digest-bound advisory review proposal, then publishes

@@ -2,7 +2,10 @@ package taskrail
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
+
+	"github.com/tessariq/taskrail/internal/durablefs"
 )
 
 // WorkflowSnapshotContext identifies the immutable subjects a workflow report
@@ -10,11 +13,12 @@ import (
 // publication concerns that need a writer lock.
 type WorkflowSnapshotContext struct {
 	RepoRoot, SpecPath, ReviewsRoot, ArtifactsDir string
+	Storage                                       StorageContext
 }
 
-// CaptureWorkflowSubjects accepts only a clean attached worktree and reads the
-// selected spec from its recorded HEAD tree. This makes the returned values safe
-// to pass directly to DecodeWorkflowReport without trusting mutable bytes.
+// CaptureWorkflowSubjects accepts only a clean attached worktree and binds the
+// product to its recorded HEAD tree. The returned values are safe to pass
+// directly to DecodeWorkflowReport.
 func CaptureWorkflowSubjects(context WorkflowSnapshotContext) (WorkflowSubjects, error) {
 	if context.RepoRoot == "" || !workflowSnapshotPath(context.SpecPath) || !workflowSnapshotPath(context.ReviewsRoot) || !workflowSnapshotPath(context.ArtifactsDir) {
 		return WorkflowSubjects{}, fmt.Errorf("workflow snapshot context is incomplete or has a non-canonical path")
@@ -34,9 +38,9 @@ func CaptureWorkflowSubjects(context WorkflowSnapshotContext) (WorkflowSubjects,
 	if err != nil || strings.TrimSpace(currentHead) != head {
 		return WorkflowSubjects{}, fmt.Errorf("workflow snapshot HEAD changed during capture")
 	}
-	spec, err := readGitTreeBlob(context.RepoRoot, head, context.SpecPath)
+	spec, err := readWorkflowSpec(context, head)
 	if err != nil {
-		return WorkflowSubjects{}, fmt.Errorf("read selected workflow spec: %w", err)
+		return WorkflowSubjects{}, fmt.Errorf("read selected workflow spec %s: %w", context.SpecPath, fsCause(err))
 	}
 	product, err := WorkflowProductSHA256(context.RepoRoot, head, context.ReviewsRoot)
 	if err != nil {
@@ -44,11 +48,22 @@ func CaptureWorkflowSubjects(context WorkflowSnapshotContext) (WorkflowSubjects,
 	}
 	return WorkflowSubjects{
 		SpecPath:      context.SpecPath,
-		Spec:          spec,
+		SpecSHA256:    digestRaw(spec),
 		TestedHead:    head,
 		ProductSHA256: product,
 		ArtifactsDir:  context.ArtifactsDir,
 	}, nil
+}
+
+// readWorkflowSpec reads the selected spec from the recorded tree in committed
+// storage. Git never holds a local spec, so local storage reads the overlay (T-504).
+func readWorkflowSpec(context WorkflowSnapshotContext, head string) ([]byte, error) {
+	if context.Storage.Mode != StorageLocal {
+		return readGitTreeBlob(context.RepoRoot, head, context.SpecPath)
+	}
+	storageRoot := filepath.Join(context.RepoRoot, filepath.FromSlash(context.Storage.Root))
+	spec, _, err := durablefs.ReadFile(storageRoot, context.SpecPath, 1<<30)
+	return spec, err
 }
 
 func workflowSnapshotPath(value string) bool {

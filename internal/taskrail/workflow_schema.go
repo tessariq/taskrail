@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Strict decoding for the workflow-adversarial report and its canonical review
@@ -26,11 +27,11 @@ var (
 	workflowObjectID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
-// WorkflowSubjects are the exact bytes and identities a report must bind. They
+// WorkflowSubjects are the exact digests and identities a report must bind. They
 // come from the caller's preflight, never from the untrusted proposal.
 type WorkflowSubjects struct {
 	SpecPath      string
-	Spec          []byte
+	SpecSHA256    string
 	TestedHead    string
 	ProductSHA256 string
 	// ArtifactsDir is the repository-relative artifacts root. Its subtree is
@@ -164,7 +165,7 @@ func decodeWorkflowReportSubjects(out *WorkflowReport, obj map[string]json.RawMe
 	if out.SpecSHA256, err = reviewDigestMember(obj, "workflow report", "spec_sha256"); err != nil {
 		return err
 	}
-	if out.SpecSHA256 != digestRaw(subjects.Spec) {
+	if out.SpecSHA256 != subjects.SpecSHA256 {
 		return fmt.Errorf("workflow report spec_sha256 does not match selected spec exact bytes")
 	}
 	if out.TestedHead, err = workflowObjectIDMember(obj, "workflow report", "tested_head"); err != nil {
@@ -322,6 +323,9 @@ func decodeWorkflowChangedPaths(raw json.RawMessage, what string) ([]string, err
 		}
 		if absolutePathStart.MatchString(path) || !canonicalPathSegments(path) {
 			return nil, fmt.Errorf("%s changed path %q is not a canonical repository-relative path", what, path)
+		}
+		if path == localStorageRoot || strings.HasPrefix(path, localStorageRoot+"/") {
+			return nil, fmt.Errorf("%s changed path %q names physical local storage", what, path)
 		}
 		if slices.Contains(paths, path) {
 			return nil, fmt.Errorf("%s repeats changed path %q", what, path)

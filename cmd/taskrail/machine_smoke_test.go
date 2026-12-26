@@ -363,6 +363,19 @@ func TestRejectedFlagsKeepTextErrorsWithoutAJSONRequest(t *testing.T) {
 	}
 }
 
+// Prompt rendering takes --review and publication does not, so the refusal has to
+// name the flag that publication takes (T-504).
+func TestReviewPublishRefusesTheReviewFlagByNamingProposal(t *testing.T) {
+	setupRepo(t)
+	stdout, _, err := runRootSplit(t, "review", "publish", "--type", "workflow", "--review", "report.json", "--json")
+	if err == nil {
+		t.Fatal("review publish accepted --review")
+	}
+	if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeInvalidArguments || !strings.Contains(failure.Message, "--proposal") {
+		t.Fatalf("failure = %+v, want invalid_arguments naming --proposal", failure)
+	}
+}
+
 // A4: read-only machine invocations change nothing, including the ones whose
 // completed report gates.
 func TestReadOnlyMachineInvocationsAreSideEffectFree(t *testing.T) {

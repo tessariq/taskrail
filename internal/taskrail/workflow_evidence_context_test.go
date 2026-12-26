@@ -87,6 +87,7 @@ func TestValidateWorkflowFileEvidenceRejectsManagedAndTransientRoots(t *testing.
 	for _, path := range []string{
 		"planning/STATE.md",
 		"planning/tasks/T-001.md",
+		"planning/reviews/workflow-adversarial/INDEX.json",
 		"planning/artifacts/review-proposals/workflow/wf-1/report.json",
 		".taskrail/local/planning/reviews/task/T-001/session/review.json",
 	} {
@@ -96,6 +97,18 @@ func TestValidateWorkflowFileEvidenceRejectsManagedAndTransientRoots(t *testing.
 				t.Fatalf("error = %v, want durable-path refusal", err)
 			}
 		})
+	}
+}
+
+func TestValidateWorkflowFileEvidenceNamesMissingLocalReviewLogically(t *testing.T) {
+	context := WorkflowEvidenceContext{RepoRoot: t.TempDir(), Storage: localStorage(), PlanningDir: "planning", ArtifactsDir: "planning/artifacts"}
+	if err := os.MkdirAll(filepath.Join(context.RepoRoot, filepath.FromSlash(localStorageRoot)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	missing := "planning/reviews/task/T-001/session/review.json"
+	err := ValidateWorkflowFileEvidence(workflowFileReport(workflowHead, missing, reviewDigestA), context)
+	if err == nil || !strings.Contains(err.Error(), missing) || strings.Contains(err.Error(), localStorageRoot) {
+		t.Fatalf("error = %v, want only the logical path", err)
 	}
 }
 

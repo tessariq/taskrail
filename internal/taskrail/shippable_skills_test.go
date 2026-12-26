@@ -182,7 +182,7 @@ func TestShippableSkillsConsumeStructuredResultsAsJSON(t *testing.T) {
 		"taskrail-decompose":            {"} coverage --json", "} spec show <version> --json", "} spec show <version> --anchors --json", "} prompt render task-decomposition", "} prompt render task-decomposition-adversarial", "} review publish --type decomposition", "--dry-run --json", "} import --apply <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json", "} validate --json"},
 		"taskrail-gap":                  {"} coverage --gaps --json", "} coverage --gaps --area <anchor> --json", "} task new --title \"...\" --area <anchor> --json", "} import --apply <draft.json> --json", "} validate --json"},
 		"taskrail-task-review":          {"} task show <task-id> --json", "} spec show <version> --json", "} coverage --area <spec-anchor> --json", "} prompt render task-review --task <task-id> --review <proposal>/review.json --json", "} review publish --type task --proposal <proposal> --destination <destination> --task <task-id> --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --dry-run --json", "} review publish --type task --proposal <proposal> --destination <destination> --task <task-id> --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --json"},
-		"taskrail-workflow-adversarial": {"} status --json", "} spec show <version> --json", "} task loop list --json", "} task show <task-id> --json", "} review show <memory> --json", "} prompt render workflow-adversarial --spec <version> --memory <memory> --review <proposal>/report.json --json", "} review publish --type workflow --review <proposal>/report.json --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest>", "--dry-run --json"},
+		"taskrail-workflow-adversarial": {"} status --json", "} spec show <version> --json", "} task loop list --json", "} task show <task-id> --json", "} review show <memory> --json", "} prompt render workflow-adversarial --spec <version> --memory <memory> --review <proposal>/report.json --json", "} review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest>", "--dry-run --json"},
 	}
 	for _, name := range shippableSkills {
 		body := strings.Join(strings.Fields(readShippableSkill(t, name)), " ")
@@ -637,6 +637,10 @@ func TestWorkflowAdversarialSkillPreservesSandboxedReportOnlyBoundary(t *testing
 		"Exact V1 Derivation Reference",
 		"never stages, commits, merges, pushes",
 		"index_sha256_after",
+		// The publisher reads a committed spec from the HEAD tree, and leaves every
+		// review out of the product digest (T-504).
+		"over the spec's `HEAD` blob",
+		"excluding the complete `<planning-dir>/reviews/` directory",
 		"two-space indentation",
 		"SetEscapeHTML(false)",
 		"256 KiB",

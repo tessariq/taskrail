@@ -303,12 +303,12 @@ func TestImportApplyAndReviewPublishRefuseLayout1(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		review := "planning/artifacts/review-proposals/workflow-adversarial/workflow-1/report.json"
-		writeFile(t, filepath.Join(repo, filepath.FromSlash(review)), string(workflowPublicationReport(t, subjects, "workflow-1")))
+		proposal := "planning/artifacts/review-proposals/workflow-adversarial/workflow-1"
+		writeFile(t, filepath.Join(repo, filepath.FromSlash(proposal), "report.json"), string(workflowPublicationReportWithPrior(t, subjects, "workflow-1", nil)))
 		input := ReviewPublishInput{
-			Type: "workflow", Review: review, Memory: "planning/reviews/workflow-adversarial/INDEX.json",
+			Type: "workflow", Proposal: proposal, Memory: "planning/reviews/workflow-adversarial/INDEX.json",
 			Destination: "planning/reviews/workflow-adversarial/runs/v0.5.0/workflow-1.json", Spec: "v0.5.0",
-			ExpectSpecSHA256: digestRaw(subjects.Spec), ExpectHead: subjects.TestedHead,
+			ExpectSpecSHA256: subjects.SpecSHA256, ExpectHead: subjects.TestedHead,
 			ExpectProductSHA256: subjects.ProductSHA256, ExpectMemoryAbsent: true,
 		}
 		if _, err := svc.ReviewPublish(previewOf(input)); err != nil {

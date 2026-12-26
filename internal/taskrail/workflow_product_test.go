@@ -24,12 +24,19 @@ func TestCaptureWorkflowSubjectsBindsCleanAttachedHead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CaptureWorkflowSubjects: %v", err)
 	}
-	if subjects.TestedHead != head || string(subjects.Spec) != "# Selected spec\n" || subjects.SpecPath != context.SpecPath {
+	if subjects.TestedHead != head || subjects.SpecSHA256 != digestRaw([]byte("# Selected spec\n")) || subjects.SpecPath != context.SpecPath {
 		t.Fatalf("subjects = %#v, want selected spec and head %q", subjects, head)
 	}
 	wantProduct, err := WorkflowProductSHA256(repo, head, context.ReviewsRoot)
 	if err != nil || subjects.ProductSHA256 != wantProduct {
 		t.Fatalf("product = %q, %v; want %q", subjects.ProductSHA256, err, wantProduct)
+	}
+
+	// Git reports this edit as clean, so only a read of the bound tree survives it.
+	runGit("update-index", "--assume-unchanged", "specs/v0.5.0.md")
+	writeFile(t, filepath.Join(repo, "specs", "v0.5.0.md"), "# Hidden edit\n")
+	if hidden, err := CaptureWorkflowSubjects(context); err != nil || hidden != subjects {
+		t.Fatalf("subjects = %#v, %v; want the committed spec", hidden, err)
 	}
 
 	writeFile(t, filepath.Join(repo, "product.txt"), "dirty\n")
@@ -52,7 +59,9 @@ func TestWorkflowProductSHA256UsesBoundTreeAndExcludesReviewSubtree(t *testing.T
 	writeFile(t, filepath.Join(repo, "a.txt"), "alpha\n")
 	writeFile(t, filepath.Join(repo, "bin", "run"), "run\n")
 	writeFile(t, filepath.Join(repo, "planning", "reviews", "workflow-adversarial", "INDEX.json"), "ignored\n")
-	runGit("add", "a.txt", "bin/run", "planning/reviews/workflow-adversarial/INDEX.json")
+	writeFile(t, filepath.Join(repo, "planning", "reviews", "task", "T-001", "session-1", "review.json"), "ignored\n")
+	writeFile(t, filepath.Join(repo, "planning", "reviews.md"), "product\n")
+	runGit("add", ".")
 	runGit("update-index", "--chmod=+x", "bin/run")
 	runGit("commit", "-q", "-m", "product")
 	head := strings.TrimSpace(runGit("rev-parse", "HEAD"))
@@ -64,6 +73,7 @@ func TestWorkflowProductSHA256UsesBoundTreeAndExcludesReviewSubtree(t *testing.T
 	want := workflowProductDigest(t, []workflowProductFixture{
 		{path: "a.txt", mode: "100644", content: []byte("alpha\n")},
 		{path: "bin/run", mode: "100755", content: []byte("run\n")},
+		{path: "planning/reviews.md", mode: "100644", content: []byte("product\n")},
 	})
 	if got != want {
 		t.Fatalf("digest = %q, want %q", got, want)

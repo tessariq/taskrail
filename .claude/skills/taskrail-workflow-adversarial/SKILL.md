@@ -30,13 +30,16 @@ do not contain the source helper and skip this source-only guard.
 1. **Resolve storage and freeze the subject.** Run
    `${TASKRAIL:-taskrail} status --json` and consume the reported storage mode and
    `artifacts_dir`. Run `${TASKRAIL:-taskrail} spec show <version> --json`; preserve
-   its exact content and compute its lower-case SHA-256 without normalizing bytes.
-   Require a clean attached source worktree: reject detached HEAD, a bare
-   repository, staged, unstaged, or untracked changes, and an unresolved Git
+   its exact content. Require a clean attached source worktree: reject detached
+   HEAD, a bare repository, staged, unstaged, or untracked changes, and an unresolved Git
    operation. Record the full `HEAD` object ID. These rules apply in both committed
-   and local storage modes; managed reads always use logical paths.
-2. **Read prior memory through Taskrail.** Let `<memory>` be the logical
-   `planning/reviews/workflow-adversarial/INDEX.json`. Run
+   and local storage modes; managed reads always use logical paths. Compute the
+   lower-case spec SHA-256 without normalizing bytes: in committed storage over
+   the spec's `HEAD` blob, because a checkout can convert line endings, and in
+   local storage over the returned content.
+2. **Read prior memory through Taskrail.** Let `<planning-dir>` be the
+   configured logical planning directory, `planning` by default, and `<memory>`
+   the logical `<planning-dir>/reviews/workflow-adversarial/INDEX.json`. Run
    `${TASKRAIL:-taskrail} review show <memory> --json`. Treat only exact
    `review_not_found` as first-run empty memory and record `absent`; every other
    error stops. On success preserve the returned exact content and SHA-256. Never
@@ -63,9 +66,9 @@ do not contain the source helper and skip this source-only guard.
    Consume the rendered content, source, contract version, and template SHA-256.
    The absent canonical memory path is valid only for the exact first-run case.
 5. **Capture the product snapshot.** Compute `product_sha256` from the recorded
-   `HEAD`, never from worktree bytes. Recursively enumerate the full Git tree,
-   excluding the complete logical `planning/reviews/workflow-adversarial/`
-   subtree, in unsigned UTF-8 path order. Hash ASCII
+   `HEAD` in both storage modes, never from worktree bytes. Recursively enumerate
+   the full Git tree, excluding the complete `<planning-dir>/reviews/` directory
+   with the reviews of every type, in unsigned UTF-8 path order. Hash ASCII
    `taskrail-workflow-product-v1`, one NUL, then for each entry: slash-separated
    path bytes, NUL, six-digit octal mode, NUL, unsigned decimal content length,
    NUL, exact blob bytes, NUL. For a gitlink use its lower-case full object ID as
@@ -103,16 +106,16 @@ do not contain the source helper and skip this source-only guard.
    never stage or publish it yourself.
 9. **Preview the public boundary.** Recheck the clean source and every frozen
    digest, then run the applicable exact command:
-   `${TASKRAIL:-taskrail} review publish --type workflow --review <proposal>/report.json --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest> --expect-memory-absent --dry-run --json`
+   `${TASKRAIL:-taskrail} review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest> --expect-memory-absent --dry-run --json`
    or replace `--expect-memory-absent` with
    `--expect-memory-sha256 <digest>`. The destination is the absent logical
-   `planning/reviews/workflow-adversarial/runs/<version>/<review-id>.json`.
+   `<planning-dir>/reviews/workflow-adversarial/runs/<version>/<review-id>.json`.
    Consume the complete JSON result and resolve deterministic report errors only
    by correcting the unpublished report from the frozen evidence. Subject,
    prompt, memory, product, or destination drift abandons this review ID.
 10. **Publish unchanged evidence.** After a successful preview, immediately before
     the non-dry-run publisher, apply the source-checkout guard. Run the identical
-    `${TASKRAIL:-taskrail} review publish --type workflow --review <proposal>/report.json --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest> --json`
+    `${TASKRAIL:-taskrail} review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest> --json`
     command with the same memory expectation and `--json`, but without
     `--dry-run`. Consume the returned report and index paths and digests. Re-read
     both with `review show` and verify the exact published bytes. Remove the
@@ -145,16 +148,19 @@ to `workflow-adversarial`, `prompt_contract_version:v1`, lower-case
 `prompt_template_sha256`, `prompt_source` (`builtin|replacement`), portable
 globally unique `review_id`, logical `spec_path`, lower-case `spec_sha256`, full
 lower-case `tested_head`, lower-case `product_sha256`, `context_mode`
-(`fresh|same-context`), canonical UTC `generated_at`, `scope`, non-null `probes`,
-non-null `observations`, non-null `findings`, `index_sha256_before` (digest or
-`absent`), and lower-case `index_sha256_after`.
+(`fresh|same-context`), canonical UTC `generated_at` in whole seconds such as
+`2026-01-02T03:04:05Z`, `scope`, non-null `probes`, non-null `observations`,
+non-null `findings`, `index_sha256_before` (digest or `absent`), and lower-case
+`index_sha256_after`.
 
 `scope` is exactly `summary`, non-null `surfaces`, and non-null
 `freshness_assessments`. A surface is exactly `surface_key`, `angle`, `rationale`,
 `outcome`, non-null `evidence_refs`, non-null `finding_ids`, and `next_angle`.
-Outcome is `clean|finding|inconclusive`. A freshness assessment is exactly
-`surface_key`, `decision` (`stale|retain`), non-null ordered `changed_paths`,
-`evidence`, and `rationale`. Surface collections sort by `surface_key`.
+Outcome is `clean|finding|inconclusive`. Every surface needs at least one evidence
+reference; `clean` needs one to a `supports-clean` observation. A freshness
+assessment is exactly `surface_key`, `decision` (`stale|retain`), non-null ordered
+`changed_paths`, `evidence`, and `rationale`. Surface collections sort by
+`surface_key`.
 
 A probe is exactly `probe_id`, non-null `surface_keys`, `action`, `executed`,
 `outcome` (`pass|fail|inconclusive`), non-null `observation_ids`, and non-null
@@ -166,8 +172,11 @@ Terminal evidence is exactly `kind`, `summary`, nullable `path`, nullable
 `sha256`, nullable `command`, and nullable integer `exit_code`. Kind is
 `command|file|manual`. File paths are canonical durable product or final-review
 logical paths; proposal, artifact, runtime, physical overlay, and active review
-output paths are forbidden. Command evidence requires non-empty `command` and an
-`exit_code`, with `path` and `sha256` null. File evidence requires canonical
+output paths are forbidden. A product path must name a regular file outside
+`<planning-dir>/` in the tested `HEAD` tree, with the digest of its blob. In local
+storage the selected spec is not in that tree, so bind it only through
+`spec_sha256`. Command evidence requires non-empty `command` and an `exit_code`,
+with `path` and `sha256` null. File evidence requires canonical
 `path` and lower-case 64-hex `sha256`, with `command` and `exit_code` null. Manual
 evidence requires all four nullable members to be null. Only command or file
 evidence from this review's executed probe can support clean, resolved, or

@@ -13,7 +13,7 @@ const (
 func workflowSubjects() WorkflowSubjects {
 	return WorkflowSubjects{
 		SpecPath:      "specs/v0.5.0.md",
-		Spec:          []byte(workflowSpecText),
+		SpecSHA256:    digestRaw([]byte(workflowSpecText)),
 		TestedHead:    workflowHead,
 		ProductSHA256: reviewDigestA,
 		ArtifactsDir:  "planning/artifacts",
@@ -300,6 +300,10 @@ func TestDecodeWorkflowReportRejectsUnexplainedFreshnessRetention(t *testing.T) 
 	parts.freshness = `{"surface_key":"lifecycle/transitions","decision":"retain","changed_paths":["../outside.md"],"evidence":"diff of changed paths","rationale":"unrelated docs only"}`
 	if _, err := DecodeWorkflowReport(parts.json(), workflowSubjects()); err == nil || !strings.Contains(err.Error(), "not a canonical repository-relative path") {
 		t.Fatalf("error = %v, want escaping changed path rejected", err)
+	}
+	parts.freshness = `{"surface_key":"lifecycle/transitions","decision":"retain","changed_paths":[".taskrail/local/specs/v0.5.0.md"],"evidence":"diff of changed paths","rationale":"unrelated docs only"}`
+	if _, err := DecodeWorkflowReport(parts.json(), workflowSubjects()); err == nil || !strings.Contains(err.Error(), "physical local storage") {
+		t.Fatalf("error = %v, want local overlay changed path rejected", err)
 	}
 	// The spec calls changed_paths ordered, not byte-sorted, so producer order stands.
 	parts.freshness = `{"surface_key":"lifecycle/transitions","decision":"retain","changed_paths":["b.md","a.md"],"evidence":"diff of changed paths","rationale":"unrelated docs only"}`

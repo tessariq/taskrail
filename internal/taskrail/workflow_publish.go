@@ -3,6 +3,7 @@ package taskrail
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -16,9 +17,12 @@ import (
 	"github.com/tessariq/taskrail/internal/repolock"
 )
 
-const workflowPublicationFence = "workflow review publication in progress\n"
+const (
+	workflowPublicationFence = "workflow review publication in progress\n"
+	workflowReportName       = "report.json"
+)
 
-var testHookAfterWorkflowSnapshot func()
+var testHookAfterWorkflowObservation func()
 
 // publishWorkflowReview keeps the two workflow outputs behind one durable fence:
 // readers either see the prior memory or recover the exact report/index pair.
@@ -52,13 +56,24 @@ func (s *Service) publishWorkflowReview(input ReviewPublishInput) (ReviewPublish
 	if err != nil {
 		return ReviewPublishResult{}, err
 	}
+	rechecked := false
 	request := durabletx.Request{
 		Command: "review publish",
 		Members: []durabletx.Member{
 			{Kind: durabletx.Managed, Reported: candidate.memory, Path: candidate.memory, Content: candidate.index, Fence: []byte(workflowPublicationFence)},
 			{Kind: durabletx.Managed, Reported: candidate.destination, Path: candidate.destination, Content: candidate.report},
 		},
-		Validate: candidate.validate,
+		// The first call runs before the journal and fence are written. The fence
+		// freezes the inputs, so only that call checks them again (T-504).
+		Validate: func(evidence []durabletx.Evidence) error {
+			if !rechecked {
+				rechecked = true
+				if err := s.recheckWorkflowInputs(input, candidate, evidence); err != nil {
+					return err
+				}
+			}
+			return candidate.validate(evidence)
+		},
 	}
 	if _, err := durabletx.Run(context.Background(), lock, s.paths.LockRepository(), request); err != nil {
 		return ReviewPublishResult{}, workflowPublishError(err)
@@ -68,8 +83,8 @@ func (s *Service) publishWorkflowReview(input ReviewPublishInput) (ReviewPublish
 
 func (s *Service) workflowReviewPublication(input ReviewPublishInput) (workflowReviewPublication, error) {
 	var out workflowReviewPublication
-	if input.Review == "" || input.Memory == "" || input.Destination == "" || input.Spec == "" || input.ExpectHead == "" || input.ExpectProductSHA256 == "" {
-		return out, invalidArgumentsf("workflow review publication requires review, memory, destination, spec, expected HEAD, and expected product digest")
+	if input.Proposal == "" || input.Memory == "" || input.Destination == "" || input.Spec == "" || input.ExpectHead == "" || input.ExpectProductSHA256 == "" {
+		return out, invalidArgumentsf("workflow review publication requires proposal, memory, destination, spec, expected HEAD, and expected product digest")
 	}
 	if input.ExpectMemoryAbsent == (input.ExpectMemorySHA256 != "") {
 		return out, invalidArgumentsf("workflow review publication requires exactly one expected-memory value")
@@ -82,38 +97,42 @@ func (s *Service) workflowReviewPublication(input ReviewPublishInput) (workflowR
 	if err != nil {
 		return out, err
 	}
-	review, err := s.workflowReviewPath(input.Review)
+	proposal, err := s.reviewProposalPath(input.Proposal, "workflow-adversarial")
 	if err != nil {
 		return out, err
 	}
-	if err := s.requireTransientProposal(review); err != nil {
+	if err := s.requireTransientProposal(proposal); err != nil {
 		return out, err
 	}
 	memory := path.Join(s.paths.LogicalPlanningDir, "reviews", "workflow-adversarial", "INDEX.json")
 	if input.Memory != memory {
 		return out, WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("workflow memory must be %q", memory))
 	}
-	reportBytes, _, err := durablefs.ReadFile(s.paths.RepoRoot, review, reviewFileLimit)
+	tree, err := durablefs.ObserveTree(s.paths.RepoRoot, proposal)
+	if err != nil || !tree.Present || len(tree.Entries) != 1 || tree.Entries[0].Directory || tree.Entries[0].Path != workflowReportName {
+		return out, reviewInputError("inspect workflow review proposal", err)
+	}
+	reportBytes, _, err := durablefs.ReadFile(s.paths.RepoRoot, path.Join(proposal, workflowReportName), reviewFileLimit)
 	if err != nil {
 		return out, reviewInputError("read workflow review proposal", err)
 	}
 	subjects, err := CaptureWorkflowSubjects(WorkflowSnapshotContext{
-		RepoRoot: s.paths.RepoRoot, SpecPath: specPath,
+		RepoRoot: s.paths.RepoRoot, Storage: s.paths.Storage, SpecPath: specPath,
 		ReviewsRoot:  path.Join(s.paths.LogicalPlanningDir, "reviews"),
 		ArtifactsDir: filepath.ToSlash(relPath(s.paths.RepoRoot, s.paths.ArtifactsDir)),
 	})
 	if err != nil {
 		return out, WithMachineErrorCode(MachineCodeSourceChanged, err)
 	}
-	if testHookAfterWorkflowSnapshot != nil {
-		testHookAfterWorkflowSnapshot()
-	}
-	if subjects.TestedHead != input.ExpectHead || subjects.ProductSHA256 != input.ExpectProductSHA256 || digestRaw(subjects.Spec) != input.ExpectSpecSHA256 {
+	if subjects.TestedHead != input.ExpectHead || subjects.ProductSHA256 != input.ExpectProductSHA256 || subjects.SpecSHA256 != input.ExpectSpecSHA256 {
 		return out, WithMachineErrorCode(MachineCodeSourceChanged, fmt.Errorf("workflow review snapshots do not match expected HEAD, product, and spec values"))
 	}
 	report, err := DecodeWorkflowReport(reportBytes, subjects)
 	if err != nil {
 		return out, WithMachineErrorCode(MachineCodeInvalidProposal, err)
+	}
+	if path.Base(proposal) != report.ReviewID {
+		return out, WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("workflow review proposal does not match review identity"))
 	}
 	prompt, err := s.resolveReviewPromptBinding(report.Binding)
 	if err != nil {
@@ -150,21 +169,33 @@ func (s *Service) workflowReviewPublication(input ReviewPublishInput) (workflowR
 	if err := s.requireUniqueWorkflowReviewID(report.ReviewID); err != nil {
 		return out, err
 	}
-	return workflowReviewPublication{review: review, memory: memory, destination: destination, report: report.Raw,
+	if testHookAfterWorkflowObservation != nil {
+		testHookAfterWorkflowObservation()
+	}
+	return workflowReviewPublication{proposal: proposal, memory: memory, destination: destination, report: report.Raw,
 		index: candidate.Index.Raw, subjects: subjects, reviewID: report.ReviewID, prompt: prompt}, nil
 }
 
-func (s *Service) workflowReviewPath(value string) (string, error) {
-	if filepath.IsAbs(value) || filepath.ToSlash(value) != value || path.Clean(value) != value {
-		return "", invalidArgumentsf("review must be a canonical repository-relative path")
+// recheckWorkflowInputs refuses a HEAD, selected spec, memory, or destination that
+// changed after the complete observation. HEAD also fixes the product digest.
+func (s *Service) recheckWorkflowInputs(input ReviewPublishInput, candidate workflowReviewPublication, evidence []durabletx.Evidence) error {
+	for _, member := range evidence {
+		if member.Reported == candidate.destination && member.OriginalSHA256 != "" {
+			return WithMachineErrorCode(MachineCodeDestinationExists, fmt.Errorf("workflow review destination already exists"))
+		}
+		if member.Reported == candidate.memory && member.OriginalSHA256 != input.ExpectMemorySHA256 {
+			return WithMachineErrorCode(MachineCodeSourceChanged, fmt.Errorf("workflow memory changed before publication"))
+		}
 	}
-	artifacts := filepath.ToSlash(relPath(s.paths.RepoRoot, s.paths.ArtifactsDir))
-	prefix := path.Join(artifacts, "review-proposals", "workflow-adversarial") + "/"
-	rel := strings.TrimPrefix(value, prefix)
-	if rel == value || path.Base(value) != "report.json" || strings.Count(rel, "/") != 1 || !isPortableReviewKey(path.Dir(rel)) {
-		return "", WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("workflow review is not a staged report.json"))
+	subjects := candidate.subjects
+	head, headErr := gitCommand(s.paths.RepoRoot, "rev-parse", "--verify", "HEAD")
+	spec, specErr := readWorkflowSpec(WorkflowSnapshotContext{
+		RepoRoot: s.paths.RepoRoot, Storage: s.paths.Storage, SpecPath: subjects.SpecPath,
+	}, subjects.TestedHead)
+	if headErr != nil || specErr != nil || strings.TrimSpace(head) != subjects.TestedHead || digestRaw(spec) != subjects.SpecSHA256 {
+		return WithMachineErrorCode(MachineCodeSourceChanged, fmt.Errorf("workflow review HEAD or spec changed before publication"))
 	}
-	return value, nil
+	return nil
 }
 
 func (s *Service) workflowMemory(logical string) ([]byte, error) {
@@ -235,9 +266,9 @@ func (p workflowReviewPublication) validate(evidence []durabletx.Evidence) error
 }
 
 func (p workflowReviewPublication) result(applied bool) ReviewPublishResult {
-	return ReviewPublishResult{Type: "workflow", Applied: applied, Proposal: p.review, Destination: p.destination,
-		Files:      []ReviewPublishFile{{Source: p.review, Destination: p.destination, SHA256: digestRaw(p.report)}, {Source: p.memory, Destination: p.memory, SHA256: digestRaw(p.index)}},
-		Subjects:   []ReviewPublishSubject{{Path: p.subjects.SpecPath, SHA256: digestRaw(p.subjects.Spec)}},
+	return ReviewPublishResult{Type: "workflow", Applied: applied, Proposal: p.proposal, Destination: p.destination,
+		Files:      []ReviewPublishFile{{Source: path.Join(p.proposal, workflowReportName), Destination: p.destination, SHA256: digestRaw(p.report)}, {Source: p.memory, Destination: p.memory, SHA256: digestRaw(p.index)}},
+		Subjects:   []ReviewPublishSubject{{Path: p.subjects.SpecPath, SHA256: p.subjects.SpecSHA256}},
 		Validation: ValidationResult{Valid: true, Violations: []string{}}, Transaction: nil}
 }
 
@@ -280,7 +311,7 @@ func (s *Service) validateWorkflowPublicationRecovery(transactionID string, evid
 	if err != nil {
 		return err
 	}
-	spec, err := readGitTreeBlob(s.paths.RepoRoot, head, specPath)
+	specSHA256, err := s.recoveredWorkflowSpecSHA256(obj, head, specPath)
 	if err != nil {
 		return err
 	}
@@ -288,7 +319,7 @@ func (s *Service) validateWorkflowPublicationRecovery(transactionID string, evid
 	if err != nil {
 		return err
 	}
-	decoded, err := DecodeWorkflowReport(report, WorkflowSubjects{SpecPath: specPath, Spec: spec, TestedHead: head,
+	decoded, err := DecodeWorkflowReport(report, WorkflowSubjects{SpecPath: specPath, SpecSHA256: specSHA256, TestedHead: head,
 		ProductSHA256: product, ArtifactsDir: filepath.ToSlash(relPath(s.paths.RepoRoot, s.paths.ArtifactsDir))})
 	if err != nil {
 		return err
@@ -315,6 +346,21 @@ func (s *Service) validateWorkflowPublicationRecovery(transactionID string, evid
 		return fmt.Errorf("retained workflow index is not the report-derived candidate: %w", err)
 	}
 	return nil
+}
+
+// recoveredWorkflowSpecSHA256 returns the spec digest a retained report must
+// bind. No Git tree keeps the reviewed local spec, and an edit made after the
+// interruption must not block recovery. The publisher checked the digest in
+// these journaled report bytes before its fence, so local storage trusts it (T-504).
+func (s *Service) recoveredWorkflowSpecSHA256(report map[string]json.RawMessage, head, specPath string) (string, error) {
+	if s.paths.Storage.Mode == StorageLocal {
+		return reviewDigestMember(report, "retained workflow report", "spec_sha256")
+	}
+	spec, err := readGitTreeBlob(s.paths.RepoRoot, head, specPath)
+	if err != nil {
+		return "", err
+	}
+	return digestRaw(spec), nil
 }
 
 func workflowPublishError(err error) error {

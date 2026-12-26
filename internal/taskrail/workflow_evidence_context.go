@@ -67,7 +67,7 @@ func workflowReviewPath(logicalPath, planningDir string) bool {
 	if rel == logicalPath {
 		return false
 	}
-	for _, root := range []string{"spec/", "task/", "decomposition/", "workflow-adversarial/"} {
+	for _, root := range []string{"spec/", "task/", "decomposition/", "workflow-adversarial/runs/"} {
 		if strings.HasPrefix(rel, root) {
 			return true
 		}
@@ -106,7 +106,7 @@ func readPublishedReview(context WorkflowEvidenceContext, logicalPath string) ([
 		current = filepath.Join(current, filepath.FromSlash(segment))
 		info, err := os.Lstat(current)
 		if err != nil {
-			return nil, fmt.Errorf("resolve regular published review: %w", err)
+			return nil, fmt.Errorf("resolve regular published review: %w", fsCause(err))
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
 			return nil, fmt.Errorf("path does not resolve to a regular published review")
@@ -118,7 +118,7 @@ func readPublishedReview(context WorkflowEvidenceContext, logicalPath string) ([
 	}
 	data, err := os.ReadFile(physical)
 	if err != nil {
-		return nil, fmt.Errorf("read published review: %w", err)
+		return nil, fmt.Errorf("read published review: %w", fsCause(err))
 	}
 	return data, nil
 }

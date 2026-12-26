@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-26T08:11:15Z"
+updated_at: "2026-12-26T09:14:35Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-503-import-reviewed-drafts-in-local-mode at 2026-12-26T08:11:15Z id 814be36170a0d08d9b9d0cc5b95ee58b
-last_verification_id: 814be36170a0d08d9b9d0cc5b95ee58b
-last_verified_completion_id: 67bab442b376b57e06d49ecba0bdf9b8
+last_verification_result: pass for T-504-publish-workflow-reviews-from-the-skill at 2026-12-26T09:14:35Z id 4a0db1c6b43e2f771ce782cc56741a07
+last_verification_id: 4a0db1c6b43e2f771ce782cc56741a07
+last_verified_completion_id: 3664fcb7549ef7a05bae009b5c9d2e9f
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-503-import-reviewed-drafts-in-local-mode at 2026-12-26T08:11:15Z id 814be36170a0d08d9b9d0cc5b95ee58b
+- pass for T-504-publish-workflow-reviews-from-the-skill at 2026-12-26T09:14:35Z id 4a0db1c6b43e2f771ce782cc56741a07
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 99
+- todo: 100
 - in_progress: 0
-- completed: 421
+- completed: 422
 - blocked: 0
 - cancelled: 0

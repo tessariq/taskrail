@@ -28,7 +28,6 @@ type ReviewPublishInput struct {
 	ExpectSpecSHA256       string
 	SpecReview             string
 	ExpectSpecReviewSHA256 string
-	Review                 string
 	Memory                 string
 	ExpectMemorySHA256     string
 	ExpectMemoryAbsent     bool
@@ -39,7 +38,6 @@ type ReviewPublishInput struct {
 	// These retain Cobra's selected-type flag boundary when an explicitly empty
 	// flag would otherwise be indistinguishable from an omitted one.
 	SpecFlagSet                   bool
-	ProposalFlagSet               bool
 	TaskFlagSet                   bool
 	ExpectTaskSHA256FlagSet       bool
 	SpecReviewFlagSet             bool
@@ -124,11 +122,11 @@ type decompositionReviewPublication struct {
 }
 
 type workflowReviewPublication struct {
-	review, memory, destination string
-	report, index               []byte
-	subjects                    WorkflowSubjects
-	reviewID                    string
-	prompt                      reviewPromptSnapshot
+	proposal, memory, destination string
+	report, index                 []byte
+	subjects                      WorkflowSubjects
+	reviewID                      string
+	prompt                        reviewPromptSnapshot
 }
 
 // ReviewPublish validates a proposal without writing in preview mode. Apply
@@ -315,8 +313,8 @@ func validateReviewPublishInput(input ReviewPublishInput) error {
 			return invalidArgumentsf("decomposition review publication does not accept task flags")
 		}
 	case "workflow":
-		if input.TaskFlagsProvided || input.ProposalFlagSet || input.SpecReviewFlagSet || input.ExpectSpecReviewSHA256FlagSet {
-			return invalidArgumentsf("workflow review publication does not accept task, proposal, or decomposition flags")
+		if input.TaskFlagsProvided || input.SpecReviewFlagSet || input.ExpectSpecReviewSHA256FlagSet {
+			return invalidArgumentsf("workflow review publication does not accept task or decomposition flags")
 		}
 	default:
 		return invalidArgumentsf("unsupported review type %q", input.Type)
