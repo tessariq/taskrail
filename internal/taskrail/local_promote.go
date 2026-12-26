@@ -62,6 +62,7 @@ type localPromotionCandidate struct {
 	exclude      []byte
 	excludeFinal []byte
 	files        []localPromotionFile
+	ignore       artifactIgnorePlan
 	skills       localSkillPlan
 	result       LocalPromoteResult
 	semantic     bool
@@ -267,8 +268,12 @@ func (s *Service) buildLocalPromotionCandidate(transactionID string, withSkills 
 			return localPromotionCandidate{}, fmt.Errorf("validate local promotion fence: %w", decodeErr)
 		}
 	}
-	result := localPromotionResult(files, skills, excluded, removed, withSkills)
-	return localPromotionCandidate{marker: finalMarker, fence: fence, exclude: exclude, excludeFinal: excludeFinal, files: files, skills: skills, result: result, semantic: true, withSkills: withSkills}, nil
+	ignore, err := s.planPromotionIgnore()
+	if err != nil {
+		return localPromotionCandidate{}, err
+	}
+	result := localPromotionResult(files, ignore, skills, excluded, removed, withSkills)
+	return localPromotionCandidate{marker: finalMarker, fence: fence, exclude: exclude, excludeFinal: excludeFinal, files: files, ignore: ignore, skills: skills, result: result, semantic: true, withSkills: withSkills}, nil
 }
 
 func (s *Service) buildPendingSkillPromotionCandidate(_ string) (localPromotionCandidate, error) {
@@ -599,38 +604,6 @@ func (s *Service) localPromotionExcluded() []LocalPromoteEntry {
 	}
 }
 
-func localPromotionResult(files []localPromotionFile, skills localSkillPlan, excluded []LocalPromoteEntry, removed []string, withSkills bool) LocalPromoteResult {
-	writes := make([]LocalPromoteEntry, 0, len(files)+1)
-	writes = append(writes, LocalPromoteEntry{Path: markerRelPath(), Kind: writeKindConfig})
-	for _, file := range files {
-		writes = append(writes, LocalPromoteEntry{Path: file.Destination, Kind: file.Kind})
-	}
-	skillsResult := localPromotionSkills(skills, withSkills)
-	slices.SortFunc(writes, func(a, b LocalPromoteEntry) int { return strings.Compare(a.Path, b.Path) })
-	slices.SortFunc(excluded, func(a, b LocalPromoteEntry) int { return strings.Compare(a.Path, b.Path) })
-	slices.SortFunc(skillsResult, func(a, b LocalPromoteSkill) int { return strings.Compare(a.Path, b.Path) })
-	slices.Sort(removed)
-	return LocalPromoteResult{SourceMode: string(StorageLocal), TargetMode: string(StorageCommitted), Writes: writes,
-		Preserved: []LocalPromoteEntry{}, Excluded: excluded, RemovedExclusions: removed, Skills: skillsResult,
-		Validation: ValidationResult{Valid: true, Violations: Violations{}}}
-}
-
-func localPromotionSkills(skills localSkillPlan, withSkills bool) []LocalPromoteSkill {
-	result := make([]LocalPromoteSkill, 0, len(skills.Destinations))
-	for _, destination := range skills.Destinations {
-		action := "absent"
-		if destination.Present {
-			action = "preserve_local"
-			if withSkills {
-				action = "promote"
-			}
-		}
-		result = append(result, LocalPromoteSkill{Path: destination.Path, Action: action})
-	}
-	slices.SortFunc(result, func(a, b LocalPromoteSkill) int { return strings.Compare(a.Path, b.Path) })
-	return result
-}
-
 func (s *Service) localPromotionMembers(candidate localPromotionCandidate) ([]durabletx.Member, []durabletx.Path, error) {
 	excludePath, err := localExcludePath(s.paths)
 	if err != nil {
@@ -652,7 +625,8 @@ func (s *Service) localPromotionMembers(candidate localPromotionCandidate) ([]du
 			durabletx.Member{Kind: durabletx.Worktree, Reported: file.Destination, Path: file.Destination, Content: file.Content},
 		)
 	}
-	consumed := []durabletx.Path{}
+	ignoreMembers, consumed := localPromotionIgnoreMembers(candidate.ignore)
+	members = append(members, ignoreMembers...)
 	for _, destination := range candidate.skills.Destinations {
 		if destination.Present {
 			consumed = append(consumed, durabletx.Path{Kind: durabletx.Worktree, Reported: destination.Path, Path: destination.Path})
@@ -670,6 +644,13 @@ func (s *Service) validateLocalPromotionSource(candidate localPromotionCandidate
 	}
 	if err := s.validatePromotionMarkerDestination(); err != nil {
 		return err
+	}
+	ignore, err := s.planPromotionIgnore()
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(ignore, candidate.ignore) {
+		return fmt.Errorf("%s changed while promotion candidate was built", gitignoreFile)
 	}
 	plan, err := s.planGitAwarePromotionSkills()
 	if err != nil {

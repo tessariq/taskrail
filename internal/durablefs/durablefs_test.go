@@ -958,3 +958,28 @@ func mustWrite(t *testing.T, path string, content []byte, mode os.FileMode) {
 		t.Fatal(err)
 	}
 }
+
+// The root holds the whole repository, so only the named file may matter there:
+// unrelated links do not refuse it, while its own alias or link does (T-509).
+func TestObserveRootReadsOnlyTheNamedFile(t *testing.T) {
+	base := t.TempDir()
+	for _, name := range []string{"plain", "linked", "Cased"} {
+		if err := os.WriteFile(filepath.Join(base, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Link(filepath.Join(base, "linked"), filepath.Join(base, "other")); err != nil {
+		t.Fatal(err)
+	}
+	for leaf, entries := range map[string]int{"plain": 1, "absent": 0} {
+		tree, err := ObserveRoot(base, leaf)
+		if err != nil || !tree.Present || len(tree.Entries) != entries {
+			t.Fatalf("ObserveRoot(%q) = %+v, %v; want %d entries", leaf, tree, err, entries)
+		}
+	}
+	for leaf, want := range map[string]error{"linked": ErrNotRegular, "cased": ErrAlias} {
+		if _, err := ObserveRoot(base, leaf); !errors.Is(err, want) {
+			t.Fatalf("ObserveRoot(%q) error = %v, want %v", leaf, err, want)
+		}
+	}
+}

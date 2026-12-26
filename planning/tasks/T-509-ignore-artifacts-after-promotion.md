@@ -1,11 +1,16 @@
 ---
 id: T-509-ignore-artifacts-after-promotion
 title: Ignore artifacts after a local promotion
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-26T03:25:31Z"
+updated_at: "2026-12-26T20:47:12Z"
+completion_id: "f9568ed2eb42d01e23798c94ca552f84"
+last_verification_id: "7ed4cd2c50ebb66638baee960f6cacfe"
+last_verification_result: pass
+last_verified_at: "2026-12-26T20:47:12Z"
+last_verified_completion_id: "f9568ed2eb42d01e23798c94ca552f84"
 ---
 
 # T-509-ignore-artifacts-after-promotion Ignore artifacts after a local promotion
@@ -32,3 +37,6 @@ Outcome: a promoted repository protects its artifacts like an initialized one.
 - Real CLI: promote without a `.gitignore`, with one, with the rule already present, and with a configured artifacts directory; then verify a task and render a review prompt.
 
 ## Implementation Notes
+
+- 2026-12-26T20:47:12Z: Promotion asks init's own ignore decision for the committed target and publishes .gitignore in the promotion transaction, or keeps it bound when it already names the artifacts directory. Binding a file in the repository root made the durable engine read the whole repository and refuse unrelated links, so it now opens only that file; this also helps the layout 2 upgrade. The shared decision now reads CRLF, byte order marks, tabs, and pattern characters as Git does and no longer trusts block markers alone. A hard-linked file that needs a write refuses in preview and apply. Recovery of a promotion without --with-skills no longer fails when skills are installed; that bug was older.
+- 2026-12-26T20:47:12Z: verification pass id 7ed4cd2c50ebb66638baee960f6cacfe previous none completion f9568ed2eb42d01e23798c94ca552f84

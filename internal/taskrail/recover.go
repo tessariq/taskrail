@@ -248,7 +248,10 @@ func (s *Service) validateLocalPromotionRecovery(transactionID string, snapshots
 	var files []localPromotionFile
 	hasMarker, hasSkill, skillsVisible := false, false, false
 	for _, snapshot := range snapshots {
-		if snapshot.Kind == durabletx.Git && snapshot.CandidateSHA256 != "" && snapshot.CurrentSHA256 == snapshot.CandidateSHA256 {
+		// Only --with-skills publishes the exclusions unfenced. Otherwise their final
+		// bytes still hide the skills, and requiring visibility here would leave the
+		// interrupted promotion unrecoverable (T-509).
+		if snapshot.Kind == durabletx.Git && snapshot.FenceSHA256 == "" && snapshot.CandidateSHA256 != "" && snapshot.CurrentSHA256 == snapshot.CandidateSHA256 {
 			skillsVisible = true
 		}
 		if snapshot.Kind != durabletx.Worktree {

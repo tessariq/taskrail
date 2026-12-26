@@ -1,9 +1,12 @@
 package taskrail
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,13 +51,26 @@ func TestLocalPromotePreviewsAndPublishesSemanticStateAtomically(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo, "planning", "STATE.md")); !os.IsNotExist(err) {
 		t.Fatalf("preview created committed state: %v", err)
 	}
+	ignoreEntry := LocalPromoteEntry{Path: ".gitignore", Kind: "config"}
+	if _, err := os.Lstat(filepath.Join(repo, ".gitignore")); !os.IsNotExist(err) || !slices.Contains(preview.Writes, ignoreEntry) {
+		t.Fatalf("preview must announce .gitignore without writing it: %+v, %v", preview.Writes, err)
+	}
 
 	applied, err := local.LocalPromote(LocalPromoteInput{Apply: true})
 	if err != nil {
 		t.Fatalf("apply local promotion: %v", err)
 	}
-	if !applied.Applied || !applied.Validation.Valid {
-		t.Fatalf("apply result = %+v", applied)
+	if !applied.Applied || !applied.Validation.Valid || !slices.Equal(applied.Writes, preview.Writes) {
+		t.Fatalf("apply result = %+v, preview = %+v", applied, preview)
+	}
+	// Git shows exactly what the promotion reports as written, and no evidence.
+	writeFile(t, filepath.Join(repo, "planning", "artifacts", "verify", "report.json"), "{}\n")
+	written := make([]string, 0, len(applied.Writes))
+	for _, entry := range applied.Writes {
+		written = append(written, entry.Path)
+	}
+	if status := gitStatusPorcelain(t, repo); !slices.Equal(status, written) {
+		t.Fatalf("git status after promotion = %v, want %v", status, written)
 	}
 	committed, err := NewService(repo)
 	if err != nil {
@@ -203,6 +219,10 @@ func TestLocalPromoteWithSkillsCompletesPendingSkillState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("discover pending committed storage: %v", err)
 	}
+	// Without its rule, a second step that managed .gitignore would write it again.
+	if err := os.Remove(filepath.Join(repo, ".gitignore")); err != nil {
+		t.Fatalf("remove .gitignore: %v", err)
+	}
 	before := snapshotTree(t, repo)
 	skillBytes := make(map[string]string, len(installed.Skills))
 	for _, skill := range installed.Skills {
@@ -232,8 +252,11 @@ func TestLocalPromoteWithSkillsCompletesPendingSkillState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply pending skill promotion: %v", err)
 	}
-	if !applied.Applied || len(applied.RemovedExclusions) == 0 {
+	if !applied.Applied || len(applied.RemovedExclusions) == 0 || len(applied.Writes) != 0 || len(applied.Preserved) != 0 {
 		t.Fatalf("pending applied result = %+v", applied)
+	}
+	if _, err := os.Lstat(filepath.Join(repo, ".gitignore")); !os.IsNotExist(err) {
+		t.Fatalf("pending skill promotion wrote .gitignore: %v", err)
 	}
 	for _, removed := range applied.RemovedExclusions {
 		if removed == markerRelPath() || removed == localStorageRoot+"/" {
@@ -349,8 +372,30 @@ func TestLocalPromoteSupportsCustomSemanticPaths(t *testing.T) {
 		t.Fatalf("discover custom local storage: %v", err)
 	}
 	writeFile(t, filepath.Join(local.paths.ArtifactsDir, "keep.txt"), "keep local\n")
-	if _, err := local.LocalPromote(LocalPromoteInput{Apply: true}); err != nil {
+	// The rule of the configured directory is already there, in a file that Git
+	// tracks with other content: promotion keeps it and does not refuse.
+	ignorePath := filepath.Join(repo, ".gitignore")
+	writeFile(t, ignorePath, "staged/\n")
+	if _, err := gitCommand(repo, "add", ".gitignore"); err != nil {
+		t.Fatalf("stage .gitignore: %v", err)
+	}
+	ignoreBefore := "staged/\r\nwork/planning/artifacts/\r\n"
+	writeFile(t, ignorePath, ignoreBefore)
+	// .gitignore sits in the repository root, whose other content is unrelated.
+	writeFile(t, filepath.Join(repo, "docs", "a.md"), "linked\n")
+	if err := os.Link(filepath.Join(repo, "docs", "a.md"), filepath.Join(repo, "docs", "b.md")); err != nil {
+		t.Fatalf("link unrelated file: %v", err)
+	}
+	result, err := local.LocalPromote(LocalPromoteInput{Apply: true})
+	if err != nil {
 		t.Fatalf("promote custom paths: %v", err)
+	}
+	ignoreEntry := LocalPromoteEntry{Path: ".gitignore", Kind: "config"}
+	if !slices.Equal(result.Preserved, []LocalPromoteEntry{ignoreEntry}) || slices.Contains(result.Writes, ignoreEntry) {
+		t.Fatalf("promotion result = %+v, want .gitignore only in preserved", result)
+	}
+	if got := readFileString(t, ignorePath); got != ignoreBefore {
+		t.Fatalf(".gitignore = %q, want unchanged %q", got, ignoreBefore)
 	}
 	committed, err := NewService(repo)
 	if err != nil {
@@ -385,25 +430,40 @@ func TestLocalPromoteRefusesStagedConfigMarker(t *testing.T) {
 	}
 }
 
+// Without --with-skills, the accepted candidate still hides the installed skills.
 func TestRecoveredLocalPromotionValidatesCommittedCandidate(t *testing.T) {
-	t.Parallel()
+	skipDurableSkillPublication(t)
 
 	repo := t.TempDir()
 	initLocalGitRepo(t, repo)
 	requireRecoveryDirectoryDurability(t, repo)
-	if _, err := newTestService(t, repo, time.Now()).Init(InitInput{Local: true}); err != nil {
+	if _, err := newTestService(t, repo, time.Now()).Init(InitInput{Local: true, WithSkills: true, SkillVersion: "v9.9.9"}); err != nil {
 		t.Fatalf("init local: %v", err)
 	}
 	local, err := NewService(repo)
 	if err != nil {
 		t.Fatalf("discover local storage: %v", err)
 	}
-	if _, err := local.LocalPromote(LocalPromoteInput{Apply: true}); err != nil {
-		t.Fatalf("promote local storage: %v", err)
+	installLocalPromotionValidatedHook(t, func() error { panic("interrupted promotion") })
+	func() {
+		defer func() { _ = recover() }()
+		_, err := local.LocalPromote(LocalPromoteInput{Apply: true})
+		t.Errorf("promotion was not interrupted: %v", err)
+	}()
+	retained, err := NewRecoveryService(repo)
+	if err != nil {
+		t.Fatalf("discover interrupted promotion: %v", err)
 	}
-	validation, err := local.recoveredValidation(durabletx.RecoveryResult{Applied: true, Command: localPromoteCommand, Action: durabletx.AcceptCandidate})
-	if err != nil || !validation.Valid {
-		t.Fatalf("recovered validation: %+v, %v", validation, err)
+	transactions, err := os.ReadDir(filepath.Join(repo, ".git", "taskrail", "transactions"))
+	if err != nil || len(transactions) != 1 {
+		t.Fatalf("retained transactions = %v, %v", transactions, err)
+	}
+	recovered, err := retained.RecoverTransaction(context.Background(), transactions[0].Name(), true)
+	if err != nil || recovered.Action != string(durabletx.AcceptCandidate) || !recovered.Validation.Valid {
+		t.Fatalf("recover interrupted promotion = %+v, %v", recovered, err)
+	}
+	if got := gitignoreBytes(t, repo); !strings.Contains(got, "\n/planning/artifacts/\n") {
+		t.Fatalf(".gitignore after recovery = %q", got)
 	}
 }
 
@@ -424,6 +484,17 @@ func TestLocalPromoteRefusesCommittedCollisionAndUnknownLocalEntry(t *testing.T)
 			name: "unknown local durable entry",
 			prepare: func(t *testing.T, _ *Service, repo string) {
 				writeFile(t, filepath.Join(repo, ".taskrail", "local", "unexpected", "entry"), "unknown\n")
+			},
+		},
+		{
+			name: "dangling .gitignore link",
+			prepare: func(t *testing.T, _ *Service, repo string) {
+				if runtime.GOOS == "windows" {
+					t.Skip("Windows symlinks require privileges this test cannot assume")
+				}
+				if err := os.Symlink("absent", filepath.Join(repo, ".gitignore")); err != nil {
+					t.Fatal(err)
+				}
 			},
 		},
 	} {
@@ -447,5 +518,59 @@ func TestLocalPromoteRefusesCommittedCollisionAndUnknownLocalEntry(t *testing.T)
 				t.Fatal("refused promotion changed repository bytes")
 			}
 		})
+	}
+}
+
+// Promotion refuses when .gitignore no longer has the bytes the candidate was built
+// from, and keeps a file that it only relies on bound for the whole transaction.
+func TestLocalPromotionRefusesGitignoreChangedAfterPlanning(t *testing.T) {
+	t.Parallel()
+
+	repo := t.TempDir()
+	initLocalGitRepo(t, repo)
+	requireRecoveryDirectoryDurability(t, repo)
+	if _, err := newTestService(t, repo, time.Now()).Init(InitInput{Local: true}); err != nil {
+		t.Fatalf("init local: %v", err)
+	}
+	svc, err := NewService(repo)
+	if err != nil {
+		t.Fatalf("discover local storage: %v", err)
+	}
+	ignorePath := filepath.Join(repo, ".gitignore")
+	for _, planned := range []string{"node_modules/\n", "/planning/artifacts/\n"} {
+		writeFile(t, ignorePath, planned)
+		candidate, err := svc.buildLocalPromotionCandidate("", false)
+		if err != nil {
+			t.Fatalf("plan promotion over %q: %v", planned, err)
+		}
+		_, consumed, err := svc.localPromotionMembers(candidate)
+		if err != nil {
+			t.Fatalf("members over %q: %v", planned, err)
+		}
+		kept := len(candidate.result.Preserved) != 0
+		if bound := slices.ContainsFunc(consumed, func(p durabletx.Path) bool { return p.Reported == ".gitignore" }); bound != kept {
+			t.Fatalf("over %q: .gitignore consumed = %v, preserved = %v", planned, bound, kept)
+		}
+		if err := svc.validateLocalPromotionSource(candidate); err != nil {
+			t.Fatalf("unchanged %q refused: %v", planned, err)
+		}
+		writeFile(t, ignorePath, planned+"edited/\n")
+		if err := svc.validateLocalPromotionSource(candidate); err == nil {
+			t.Fatalf("edit of %q after planning was not noticed", planned)
+		}
+	}
+
+	// The transaction cannot bind a hard-linked file, so one that needs no write
+	// stays out of it, and one that does is refused while planning.
+	if err := os.Link(ignorePath, filepath.Join(repo, "linked")); err != nil {
+		t.Fatalf("link .gitignore: %v", err)
+	}
+	candidate, err := svc.buildLocalPromotionCandidate("", false)
+	if err != nil || len(candidate.result.Preserved) != 1 || candidate.ignore.bindable {
+		t.Fatalf("plan over a linked .gitignore with the rule = %+v, %v", candidate.result, err)
+	}
+	writeFile(t, ignorePath, "node_modules/\n")
+	if _, err := svc.buildLocalPromotionCandidate("", false); MachineFailureFor(err).Code != MachineCodePathBlocked {
+		t.Fatalf("plan over a linked .gitignore without the rule = %v, want %s", err, MachineCodePathBlocked)
 	}
 }

@@ -555,10 +555,7 @@ func observeEntries(store *store, entries []*transactionEntry) ([]observation, e
 }
 
 // Indirected so a test can count how often one pass observes a directory.
-var (
-	observeRootTree   = durablefs.ObserveRoot
-	observeParentTree = durablefs.ObserveTree
-)
+var observeParentTree = durablefs.ObserveTree
 
 func observe(store *store, kind PathKind, relative string) (observation, []byte, error) {
 	return observeWithTrees(store, kind, relative, nil)
@@ -579,11 +576,15 @@ func observeWithTrees(store *store, kind PathKind, relative string, trees map[st
 	base := store.absoluteFor(kind)
 	parent, leaf := path.Dir(relative), path.Base(relative)
 	key := string(kind) + "\x00" + parent
+	if parent == "." {
+		// A root observation covers only its own leaf, so it is never shared.
+		key += "/" + leaf
+	}
 	tree, cached := trees[key]
 	var err error
 	if !cached {
 		if parent == "." {
-			tree, err = observeRootTree(base)
+			tree, err = durablefs.ObserveRoot(base, leaf)
 		} else {
 			tree, err = observeParentTree(base, parent)
 		}

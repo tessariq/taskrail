@@ -90,10 +90,12 @@ func DirectoryPresent(base, path string) (bool, error) {
 	return true, directory.Close()
 }
 
-// ObserveRoot returns the same stable tree evidence for base itself. It exists
-// for root-level transaction members such as Git's index, whose parent cannot be
-// expressed as a non-empty relative path to ObserveTree.
-func ObserveRoot(base string) (TreeSnapshot, error) {
+// ObserveRoot returns the identity of base itself and the snapshot of the one file
+// named leaf directly in it, if there is one. It exists for root-level transaction
+// members, whose parent cannot be expressed as a non-empty relative path to
+// ObserveTree. The root is a whole repository, so unrelated links in it must not
+// refuse such a member, nor their size slow it down: no other entry is opened (T-509).
+func ObserveRoot(base, leaf string) (TreeSnapshot, error) {
 	abs, err := filepath.Abs(base)
 	if err != nil || filepath.Clean(abs) != abs {
 		return TreeSnapshot{}, fmt.Errorf("%w: non-canonical root %q", ErrInvalidPath, base)
@@ -103,34 +105,16 @@ func ObserveRoot(base string) (TreeSnapshot, error) {
 		return TreeSnapshot{}, err
 	}
 	defer root.Close()
-	read := func() (TreeSnapshot, error) {
-		file, err := root.Open(".")
-		if err != nil {
-			return TreeSnapshot{}, err
-		}
-		info, statErr := file.Stat()
-		file.Close()
-		if statErr != nil {
-			return TreeSnapshot{}, statErr
-		}
-		entries, err := inspectDirectory(root, "")
-		if err != nil {
-			return TreeSnapshot{}, err
-		}
-		return TreeSnapshot{Present: true, Identity: identity, Mode: PortableMode(info.Mode()), Modified: info.ModTime().UnixNano(), Entries: entries}, nil
+	tree := TreeSnapshot{Present: true, Identity: identity, Entries: []TreeEntry{}}
+	snapshot, err := observeFile(root, leaf)
+	if errors.Is(err, fs.ErrNotExist) {
+		return tree, nil
 	}
-	first, err := read()
 	if err != nil {
 		return TreeSnapshot{}, err
 	}
-	if testHookObserveTree != nil {
-		testHookObserveTree()
-	}
-	second, err := read()
-	if err != nil || !first.Same(second) {
-		return TreeSnapshot{}, fmt.Errorf("%w: root changed while inspecting", ErrConflict)
-	}
-	return first, nil
+	tree.Entries = append(tree.Entries, TreeEntry{Path: leaf, Identity: snapshot.Identity, Mode: snapshot.Mode, Snapshot: snapshot})
+	return tree, nil
 }
 
 // ReadFile returns bounded bytes from one no-follow regular file only when its

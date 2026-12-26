@@ -129,7 +129,7 @@ func fabricateRetained(t *testing.T, repo repolock.Repository, id, command, phas
 		var tree durablefs.TreeSnapshot
 		var err error
 		if parent == "." {
-			tree, err = durablefs.ObserveRoot(base)
+			tree, err = durablefs.ObserveRoot(base, path.Base(member.path))
 		} else {
 			tree, err = durablefs.ObserveTree(base, parent)
 		}

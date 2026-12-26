@@ -85,6 +85,8 @@ func TestLocalPromoteRollbackKeepsLocalModeUsable(t *testing.T) {
 	writeFile(t, userFile, "pre-existing user bytes\n")
 	externalEdit := filepath.Join(repo, "docs", "external-edit.md")
 	writeFile(t, externalEdit, "external edit bytes\n")
+	ignoreFile := filepath.Join(repo, ".gitignore")
+	writeFile(t, ignoreFile, "uncommitted-rule/")
 	semanticBefore := snapshotTree(t, local.paths.StorageRoot)
 
 	installLocalPromotionValidatedHook(t, func() error {
@@ -92,6 +94,9 @@ func TestLocalPromoteRollbackKeepsLocalModeUsable(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(repo, committed)); err != nil {
 				return fmt.Errorf("committed destination root %s was not created before validation: %w", committed, err)
 			}
+		}
+		if got := readFileString(t, ignoreFile); !strings.Contains(got, "\n/planning/artifacts/\n") {
+			return fmt.Errorf("artifacts rule was not published before validation: %q", got)
 		}
 		return errors.New("deterministic post-publication promotion failure")
 	})
@@ -109,6 +114,9 @@ func TestLocalPromoteRollbackKeepsLocalModeUsable(t *testing.T) {
 	}
 	if got := readFileString(t, filepath.Join(repo, ".git", "info", "exclude")); got != excludeBefore {
 		t.Fatal("rollback did not restore the Git exclusion store")
+	}
+	if got := readFileString(t, ignoreFile); got != "uncommitted-rule/" {
+		t.Fatalf("rollback changed uncommitted .gitignore bytes: %q", got)
 	}
 	if got := readFileString(t, userFile); got != "pre-existing user bytes\n" {
 		t.Fatalf("rollback changed a pre-existing user file: %q", got)

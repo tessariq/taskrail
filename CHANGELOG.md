@@ -583,6 +583,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
   the complete local-to-committed semantic candidate without mutation; apply
   uses one recoverable transaction to publish exact specs, planning, prompts,
   and the committed marker while removing only matching local semantic bytes.
+  The same transaction adds the `.gitignore` block for `planning/artifacts/` that
+  `init` writes, and the preview names it.
   Local artifacts and runtime data remain private. Explicit `--with-skills`
   makes only validated unchanged managed skill copies visible by removing their
   exact exclusions, including after semantic promotion; it never rewrites skill

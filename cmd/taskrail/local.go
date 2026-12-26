@@ -107,6 +107,9 @@ func renderLocalPromoteText(r taskrail.LocalPromoteResult) string {
 	for _, entry := range r.Writes {
 		fmt.Fprintf(&b, "write: %s (%s)\n", entry.Path, entry.Kind)
 	}
+	for _, entry := range r.Preserved {
+		fmt.Fprintf(&b, "preserve: %s (%s)\n", entry.Path, entry.Kind)
+	}
 	for _, entry := range r.Excluded {
 		fmt.Fprintf(&b, "exclude: %s (%s)\n", entry.Path, entry.Kind)
 	}

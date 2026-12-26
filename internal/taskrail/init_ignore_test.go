@@ -101,6 +101,17 @@ func TestInitArtifactIgnoreIsIdempotent(t *testing.T) {
 			t.Fatalf("re-run reports .gitignore action %q, want %q", write.Action, writeActionPreserve)
 		}
 	}
+
+	// A repository that lacks the rule, as an earlier promotion left it, is repaired.
+	if err := os.Remove(filepath.Join(repo, ".gitignore")); err != nil {
+		t.Fatalf("remove .gitignore: %v", err)
+	}
+	if _, err := newTestService(t, repo, at).Init(InitInput{}); err != nil {
+		t.Fatalf("repairing init: %v", err)
+	}
+	if repaired := gitignoreBytes(t, repo); repaired != afterFirst {
+		t.Fatalf("repaired .gitignore = %q, want %q", repaired, afterFirst)
+	}
 }
 
 // Appending to user-authored content must not merge into the last user line:
@@ -372,4 +383,47 @@ func TestInitRefusesToWriteThroughLinkedGitignore(t *testing.T) {
 			t.Fatalf("linked target changed: %q %v", target, readErr)
 		}
 	})
+}
+
+// The shared decision agrees with Git about which existing lines already ignore
+// the configured artifacts directory, and appends in the file's line endings.
+func TestArtifactIgnoreDecisionAgreesWithGit(t *testing.T) {
+	block := func(entry, eol string) string {
+		return artifactsIgnoreBegin + eol + entry + eol + artifactsIgnoreEnd + eol
+	}
+	for _, tc := range []struct {
+		name, planning, seeded, want string
+		optedOut                     bool
+	}{
+		{name: "CRLF rule after a byte order mark is kept", planning: "planning", seeded: "\ufeffplanning/artifacts/ \r\n", want: "\ufeffplanning/artifacts/ \r\n"},
+		{name: "block narrowed by the user is kept", planning: "planning", seeded: block("/planning/artifacts/*\n!/planning/artifacts/keep.md", "\n"), want: block("/planning/artifacts/*\n!/planning/artifacts/keep.md", "\n")},
+		{name: "CRLF file gains a CRLF block", planning: "planning", seeded: "a/\r\nb/", want: "a/\r\nb/\r\n" + block("/planning/artifacts/", "\r\n")},
+		{name: "trailing tab belongs to the pattern", planning: "planning", seeded: "planning/artifacts/\t\n", want: "planning/artifacts/\t\n" + block("/planning/artifacts/", "\n")},
+		{name: "rule commented out in the block is respected", planning: "planning", seeded: block("# /planning/artifacts/", "\n"), want: block("# /planning/artifacts/", "\n"), optedOut: true},
+		{name: "block of another directory, comment outside it", planning: "planning", seeded: block("/planning/artifacts-old/", "\n") + "# planning/artifacts/ is generated\n", want: block("/planning/artifacts-old/", "\n") + "# planning/artifacts/ is generated\n" + block("/planning/artifacts/", "\n")},
+		{name: "planning directory with pattern characters", planning: "plan[1]", seeded: "a/\n", want: "a/\n" + block(`/plan\[1]/artifacts/`, "\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := t.TempDir()
+			initLocalGitRepo(t, repo)
+			ignorePath := filepath.Join(repo, gitignoreFile)
+			writeFile(t, ignorePath, tc.seeded)
+			svc := &Service{paths: pathsFromDiscovery(repo, LayoutConfig{SpecsDir: "specs", PlanningDir: tc.planning}, committedStorage(), gitContext{WorktreeRoot: repo})}
+			plan, err := svc.planArtifactIgnore()
+			if err != nil {
+				t.Fatalf("plan: %v", err)
+			}
+			if plan.action == writeActionRefresh {
+				writeFile(t, ignorePath, string(plan.candidate))
+			}
+			if got := gitignoreBytes(t, repo); got != tc.want {
+				t.Fatalf(".gitignore = %q, want %q", got, tc.want)
+			}
+			if ignored, err := gitIgnoredExact(repo, tc.planning+"/artifacts/verify/report.json"); err != nil || ignored == tc.optedOut {
+				t.Fatalf("git ignores the artifacts = %v, %v", ignored, err)
+			}
+		})
+	}
 }
