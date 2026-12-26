@@ -128,15 +128,20 @@ Consumers must reject unsupported versions rather than decode an inherited shape
 optimistically. The envelope does not change text output, which stays
 human-oriented.
 
-A local plan records the branch and commit it was made at. When either differs
-now, commands with an envelope warn with `local_head_drift`: once on stderr, and
-under `warnings` with `--json`. The plan may then describe other source history.
+A local plan records the branch and commit it was made at. When the current history
+does not contain that commit, commands with an envelope warn with `local_head_drift`:
+once on stderr, and under `warnings` with `--json`. The plan may then describe other
+source history. This happens, for example, on a branch that split off earlier, after
+the commit was amended or rebased, or in a shallow clone without it. New commits,
+other branches, and a detached `HEAD` that contain the commit do not warn, and neither
+does a plan made before the first commit.
+
 The warning changes no exit code and blocks nothing, `local promote` included.
-`local status` reports the drift in its result instead. There is no warning when
-flags or operands are refused before the command runs, while a recovery is pending,
-or when `local status` itself would refuse, for example because the origin record is
-damaged. Each command that a `loop` child runs is its own invocation and warns for
-itself.
+`local status` never warns: it reports every drift in its result, including drift that
+causes no warning elsewhere. There is no warning when Git cannot answer the question,
+when flags or operands are refused before the command runs, while a recovery is
+pending, or when the origin record is missing, damaged, or for another path. Each
+command that a `loop` child runs is its own invocation and warns for itself.
 
 On an invalid repository, `validate` exits non-zero and lists the same violations
 in text output as under `--json`, one per line with unprintable characters escaped.

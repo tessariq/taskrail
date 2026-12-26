@@ -2,8 +2,6 @@ package taskrail
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -74,12 +72,7 @@ func TestSkillEvalRegistryReachableSetup(t *testing.T) {
 				t.Helper()
 				cmd := exec.CommandContext(t.Context(), program, args...)
 				cmd.Dir = sandbox
-				// Local cases commit after init, so stderr carries a drift warning (T-507).
-				output, err := cmd.Output()
-				if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-					err = fmt.Errorf("%w: %s", err, exit.Stderr)
-				}
-				return output, err
+				return cmd.CombinedOutput()
 			}
 			run := func(program string, args ...string) []byte {
 				t.Helper()

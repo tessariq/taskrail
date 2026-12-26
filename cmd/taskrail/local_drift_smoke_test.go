@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ import (
 // driftGit runs Git in the current directory with a fixed identity.
 func driftGit(t *testing.T, args ...string) string {
 	t.Helper()
-	output, err := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...).Output()
+	output, err := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false"}, args...)...).Output()
 	if err != nil {
 		t.Fatalf("git %v: %v", args, err)
 	}
@@ -55,25 +56,35 @@ func setupLocalPlan(t *testing.T) string {
 	return repo
 }
 
-// The warning and `local status` must describe the same two snapshots (T-507).
+// The warning and `local status` must describe the same two snapshots (T-507), but
+// only a history without the origin commit warns (T-537).
 func TestLocalHeadDriftFollowsLocalStatus(t *testing.T) {
 	repo := setupLocalPlan(t)
 	if out, err := runRoot(t, "init", "--local"); err != nil {
 		t.Fatalf("init --local: %v (%s)", err, out)
 	}
 	origin := filepath.Join(repo, ".taskrail", "local", "runtime", "origin.json")
+	var originCommit, originObject string
 	rebind := func() {
 		t.Helper()
 		data, err := os.ReadFile(origin)
 		if err != nil {
 			t.Fatal(err)
 		}
-		bound := strings.Replace(string(data), `"head":null`, `"head":"`+driftGit(t, "rev-parse", "HEAD")+`"`, 1)
+		originCommit = driftGit(t, "rev-parse", "HEAD")
+		originObject = filepath.Join(repo, ".git", "objects", originCommit[:2], originCommit[2:])
+		bound := strings.Replace(string(data), `"head":null`, `"head":"`+originCommit+`"`, 1)
 		if err := os.WriteFile(origin, []byte(bound), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	commit := func() { driftGit(t, "commit", "--quiet", "--allow-empty", "-m", "c") }
+	removeOriginCommit := func() {
+		t.Helper()
+		if err := os.Remove(originObject); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	for _, step := range []struct {
 		name   string
@@ -82,12 +93,17 @@ func TestLocalHeadDriftFollowsLocalStatus(t *testing.T) {
 		warns  bool
 	}{
 		{"still unborn", func() {}, "unborn", false},
-		{"first commit", commit, "unavailable", true},
+		{"first two commits", func() { commit(); commit() }, "unavailable", false},
 		{"no drift", rebind, "same", false},
 		{"tag named like the branch", func() { driftGit(t, "tag", "main") }, "same", false},
-		{"new commit", commit, "descendant", true},
-		{"branch switch", func() { driftGit(t, "checkout", "--quiet", "-b", "feature", "HEAD~1") }, "branch_changed", true},
-		{"detached at the origin commit", func() { driftGit(t, "checkout", "--quiet", "--detach") }, "branch_changed", true},
+		{"new commit", commit, "descendant", false},
+		{"new branch", func() { driftGit(t, "checkout", "--quiet", "-b", "feature") }, "branch_changed", false},
+		{"detached at the origin commit", func() { driftGit(t, "checkout", "--quiet", "--detach", originCommit) }, "branch_changed", false},
+		{"older branch", func() { driftGit(t, "checkout", "--quiet", "-b", "older", originCommit+"~1") }, "branch_changed", true},
+		{"amended origin commit", func() {
+			driftGit(t, "checkout", "--quiet", "-B", "main", originCommit)
+			driftGit(t, "commit", "--quiet", "--allow-empty", "--amend", "-m", "amended")
+		}, "diverged", true},
 		// The envelope refuses text that is not UTF-8, which would lose the document.
 		{"unborn branch that is not UTF-8", func() { driftGit(t, "symbolic-ref", "HEAD", "refs/heads/caf\xe9") }, "unborn", true},
 		{"unrelated history", func() {
@@ -95,6 +111,14 @@ func TestLocalHeadDriftFollowsLocalStatus(t *testing.T) {
 			driftGit(t, "commit", "--quiet", "--allow-empty", "-m", "unrelated")
 			driftGit(t, "branch", "-M", "main")
 		}, "diverged", true},
+		{"unreadable origin commit", func() {
+			removeOriginCommit()
+			if err := os.WriteFile(originObject, []byte("damaged"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, "diverged", false},
+		// A shallow clone and garbage collection leave the same state.
+		{"missing origin commit", removeOriginCommit, "diverged", true},
 	} {
 		step.change()
 		stdout, _, err := runRootSplit(t, "local", "status", "--json")
@@ -170,12 +194,24 @@ func TestLocalHeadDriftFollowsLocalStatus(t *testing.T) {
 // Which invocations warn, and that the warning gates none of them (T-507).
 func TestLocalHeadDriftCommands(t *testing.T) {
 	setupLocalPlan(t)
-	// The JSON record cannot hold this name as Git prints it.
-	driftGit(t, "symbolic-ref", "HEAD", "refs/heads/x\xff\xfe")
-	for _, command := range []string{"next", "validate"} {
-		if warning := headDrift(t, false, command); warning != nil {
-			t.Fatalf("%s: warning = %+v after an implicit bootstrap at the same HEAD", command, warning)
-		}
+	// The JSON record cannot hold this name as Git prints it. macOS cannot hold it in
+	// a file name, which the commit needs.
+	branch := "x\xff\xfe"
+	if runtime.GOOS == "darwin" {
+		branch = "x"
+	}
+	driftGit(t, "symbolic-ref", "HEAD", "refs/heads/"+branch)
+	driftGit(t, "commit", "--quiet", "--allow-empty", "-m", "zero")
+	if warning := headDrift(t, false, "next"); warning != nil {
+		t.Fatalf("warning = %+v after an implicit bootstrap", warning)
+	}
+	stdout, _, err := runRootSplit(t, "local", "status", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var status taskrail.LocalStatusResult
+	if decodeMachineResult(t, stdout, &status); status.Drift != "same" {
+		t.Fatalf("drift = %q after an implicit bootstrap at the same HEAD", status.Drift)
 	}
 	before, _, err := runRootSplit(t, "prompt", "show", "task-review")
 	if err != nil {

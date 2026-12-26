@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -331,16 +332,39 @@ func (s *Service) localDrift(origin localOrigin, current LocalGitSnapshot) strin
 	return "diverged"
 }
 
-// LocalHeadDriftWarnings reports that branch or HEAD differ from the origin record
-// of an initialized local plan. It compares the same two snapshots as LocalStatus,
-// so a plan that is still on its unborn branch has not drifted. Committed storage
-// has no origin and returns before any Git call.
+// historyLacksCommit reports whether Git knows that the history of head does not
+// contain commit. A commit that this clone does not have counts as not contained;
+// any other failure of Git is no answer.
+func historyLacksCommit(root, commit, head string) bool {
+	ask := func(args ...string) int {
+		command := exec.Command("git", append([]string{"-C", root}, args...)...)
+		// A partial clone would ask its remote for a missing commit on every command.
+		// Git before 2.45 knows only the second variable.
+		command.Env = append(readOnlyGitEnvironment(), "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none")
+		_ = command.Run()
+		return command.ProcessState.ExitCode()
+	}
+	switch ask("merge-base", "--is-ancestor", commit, head) {
+	case 0:
+		return false
+	case 1:
+		return true
+	}
+	// merge-base fails alike for a missing commit and for a damaged one; cat-file
+	// exits with 1 only when it finds no such object.
+	return ask("cat-file", "-e", commit) == 1
+}
+
+// LocalHeadDriftWarnings reports that the current history does not contain the
+// commit an initialized local plan was made at. LocalStatus classifies every drift;
+// a warning after each ordinary commit would only teach users to ignore it (T-537).
+// Committed storage, and a plan made before the first commit, need no Git call.
 func (s *Service) LocalHeadDriftWarnings() ([]Warning, error) {
 	if s.paths.Storage.Mode != StorageLocal {
 		return nil, nil
 	}
 	record, _, err := s.readLocalOrigin()
-	if err != nil {
+	if err != nil || record.Head == nil {
 		return nil, err
 	}
 	// The guard of LocalStatus: Git must answer, and an exported GIT_DIR must not
@@ -350,12 +374,15 @@ func (s *Service) LocalHeadDriftWarnings() ([]Warning, error) {
 	}
 	origin := LocalGitSnapshot{Branch: record.Branch, Head: record.Head}
 	current := gitSnapshot(s.paths.WorktreeRoot)
-	if sameGitSnapshot(origin, current) {
+	if nullableEqual(origin.Head, current.Head) {
+		return nil, nil
+	}
+	if current.Head != nil && !historyLacksCommit(s.paths.WorktreeRoot, *origin.Head, *current.Head) {
 		return nil, nil
 	}
 	return []Warning{{
 		Code: "local_head_drift",
-		Message: fmt.Sprintf("warning: this local plan was made at %s, but the worktree is now at %s; it may describe other source history (see taskrail local status)",
+		Message: fmt.Sprintf("warning: this local plan was made at %s, but the worktree is now at %s, whose history does not contain that commit; the plan may describe other source history (see taskrail local status)",
 			describeGitSnapshot(origin), describeGitSnapshot(current)),
 		Origin:  origin,
 		Current: current,
