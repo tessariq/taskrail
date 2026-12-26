@@ -292,9 +292,9 @@ func envelopeWarnings(cmd *cobra.Command, raised []taskrail.Warning) []taskrail.
 // cobra's validators here keeps their exact messages while making them reachable
 // as envelopes; returning the failure aborts the run before cobra repeats it.
 //
-// Failing here also pre-empts the PersistentPreRun that reports skill skew, so
-// the skew is reported first: a rejected invocation is exactly when a skill
-// written by a newer binary is the explanation (root.go).
+// Failing here also pre-empts the PersistentPreRun that reports the ambient
+// warnings, so skill skew is reported first: a rejected invocation is exactly when
+// a skill written by a newer binary is the explanation (root.go).
 func machineArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		for _, check := range []func() error{
@@ -303,7 +303,7 @@ func machineArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 			cmd.ValidateFlagGroups,
 		} {
 			if err := check(); err != nil {
-				warnOnSkillSkew(cmd, args)
+				warnOnSkillSkew(cmd)
 				return publishSelectionError(cmd, err)
 			}
 		}

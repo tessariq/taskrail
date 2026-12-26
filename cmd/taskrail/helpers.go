@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/spf13/cobra"
 	"github.com/tessariq/taskrail/internal/taskrail"
@@ -35,8 +36,26 @@ func printWarnings(cmd *cobra.Command, warnings []taskrail.Warning) {
 // It prints in machine mode too. The envelope's warning array is where an agent
 // reads the advisory; stderr is where the human running the same invocation on a
 // terminal sees it, and neither can contaminate the document on stdout.
-func warnOnSkillSkew(cmd *cobra.Command, _ []string) {
+func warnOnSkillSkew(cmd *cobra.Command) {
 	printWarnings(cmd, ambientWarnings(cmd))
+}
+
+// warnBeforeRun reports every ambient advisory of a command that is about to run.
+// Only here can a local plan report head drift: the companion excludes a command
+// that refuses before storage discovery, as one does whose arguments cobra rejects.
+// A refusal by the command itself comes later and carries the warning.
+//
+// Observing it before the command also settles the commands that change the state.
+// An implicit bootstrap had no plan to drift, and `local promote --apply` keeps the
+// warning about the plan it promoted.
+func warnBeforeRun(cmd *cobra.Command, _ []string) {
+	printWarnings(cmd, rememberAmbientWarnings(cmd, observeAmbientWarnings(cmd, warnsOnHeadDrift(cmd))))
+}
+
+// warnsOnHeadDrift asks the command contract, which exempts `local status`.
+func warnsOnHeadDrift(cmd *cobra.Command) bool {
+	entry, ok := taskrail.MachineCommandEntryFor(machineCommandPath(cmd), taskrail.MachineSurfaceStdout)
+	return ok && slices.Contains(entry.Warnings, "local_head_drift")
 }
 
 // ambientWarningsKey addresses the advisories observed at repository discovery,
@@ -56,19 +75,26 @@ func ambientWarnings(cmd *cobra.Command) []taskrail.Warning {
 	if cached, ok := cmd.Context().Value(ambientWarningsKey{}).([]taskrail.Warning); ok {
 		return cached
 	}
-	warnings := observeAmbientWarnings(cmd)
+	return rememberAmbientWarnings(cmd, observeAmbientWarnings(cmd, false))
+}
+
+func rememberAmbientWarnings(cmd *cobra.Command, warnings []taskrail.Warning) []taskrail.Warning {
 	cmd.SetContext(context.WithValue(cmd.Context(), ambientWarningsKey{}, warnings))
 	return warnings
 }
 
-func observeAmbientWarnings(cmd *cobra.Command) []taskrail.Warning {
+// observeAmbientWarnings drops an observation that fails: the command that owns the
+// damaged input reports it, and an advisory must not fail any other. A pending
+// recovery drops them all.
+func observeAmbientWarnings(cmd *cobra.Command, headDrift bool) []taskrail.Warning {
 	svc, err := serviceFromCmd(cmd)
 	if err != nil {
 		return nil
 	}
-	warnings, err := svc.SkillSkewWarnings(version)
-	if err != nil {
-		return nil
+	warnings, _ := svc.SkillSkewWarnings(version)
+	if headDrift {
+		drift, _ := svc.LocalHeadDriftWarnings()
+		warnings = append(warnings, drift...)
 	}
 	if err := svc.CheckRecovery(); err != nil {
 		return nil

@@ -51,6 +51,10 @@ func MachineWarnings(warnings []Warning) []MachineWarning {
 			StorageRoot:    warning.StorageRoot,
 			Status:         warning.Status,
 			ExpectedStatus: warning.ExpectedStatus,
+			OriginBranch:   warning.Origin.Branch,
+			OriginHead:     warning.Origin.Head,
+			CurrentBranch:  warning.Current.Branch,
+			CurrentHead:    warning.Current.Head,
 		})
 	}
 	return projected

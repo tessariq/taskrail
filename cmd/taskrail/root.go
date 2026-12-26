@@ -11,10 +11,11 @@ func newRootCmd(args []string) *cobra.Command {
 		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		// Skill skew is reported before the command runs, not after, so it is still
-		// visible when the command fails — a skill written by a newer binary fails
-		// exactly at the point of use, and the skew is the explanation.
-		PersistentPreRun: warnOnSkillSkew,
+		// Skill skew and local head drift are reported before the command runs, not
+		// after, so they are still visible when the command fails — a skill written by
+		// a newer binary fails exactly at the point of use, and the skew is the
+		// explanation.
+		PersistentPreRun: warnBeforeRun,
 	}
 	cmd.SetVersionTemplate("{{.Version}}\n")
 	// A rejected flag is an argument failure of an already-selected command, so

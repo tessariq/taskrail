@@ -107,6 +107,16 @@ Consumers must reject unsupported versions rather than decode an inherited shape
 optimistically. The envelope does not change text output, which stays
 human-oriented.
 
+A local plan records the branch and commit it was made at. When either differs
+now, commands with an envelope warn with `local_head_drift`: once on stderr, and
+under `warnings` with `--json`. The plan may then describe other source history.
+The warning changes no exit code and blocks nothing, `local promote` included.
+`local status` reports the drift in its result instead. There is no warning when
+flags or operands are refused before the command runs, while a recovery is pending,
+or when `local status` itself would refuse, for example because the origin record is
+damaged. Each command that a `loop` child runs is its own invocation and warns for
+itself.
+
 On an invalid repository, `validate` exits non-zero and lists the same violations
 in text output as under `--json`, one per line with unprintable characters escaped.
 

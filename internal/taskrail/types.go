@@ -369,6 +369,9 @@ type Warning struct {
 	StorageRoot    string `json:"storage_root,omitempty"`
 	Status         string `json:"status,omitempty"`
 	ExpectedStatus string `json:"expected_status,omitempty"`
+	// Origin and Current are the two snapshots a local_head_drift warning compares.
+	Origin  LocalGitSnapshot `json:"-"`
+	Current LocalGitSnapshot `json:"-"`
 }
 
 type CreateTaskInput struct {

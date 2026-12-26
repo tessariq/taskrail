@@ -509,9 +509,8 @@ func (s *Service) verifyLocalIgnored() error {
 }
 
 func localOriginBytes(paths Paths, now func() time.Time) ([]byte, error) {
-	branch := gitNullable(paths.WorktreeRoot, "symbolic-ref", "--quiet", "--short", "HEAD")
-	head := gitNullable(paths.WorktreeRoot, "rev-parse", "--verify", "HEAD")
-	return json.Marshal(localOrigin{SchemaVersion: 1, WorktreeRoot: paths.WorktreeRoot, GitCommonDir: paths.GitCommonDir, Branch: branch, Head: head, InitializedAt: now().UTC().Format(time.RFC3339)})
+	current := gitSnapshot(paths.WorktreeRoot)
+	return json.Marshal(localOrigin{SchemaVersion: 1, WorktreeRoot: paths.WorktreeRoot, GitCommonDir: paths.GitCommonDir, Branch: current.Branch, Head: current.Head, InitializedAt: now().UTC().Format(time.RFC3339)})
 }
 
 func gitNullable(root string, args ...string) *string {

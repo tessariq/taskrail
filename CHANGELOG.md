@@ -51,6 +51,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   `lock_held`, and `lock status` names a safe manual step. For this, every writer on
   Linux and macOS now takes a kernel file lock on its lock record where the filesystem
   supports it.
+- Commands now warn when a local plan was made at another branch or commit, with
+  `local_head_drift` on stderr and under `warnings` in `--json`. Before, only
+  `local status` showed it. The warning blocks nothing and changes no exit code.
 - `--json` results now match the machine contract. Consumers that decoded v0.4.0
   results must adapt to these changes under `result`; text output is unchanged:
   - `validate` returns each of `violations`, and `repair`, `task rename`,

@@ -151,17 +151,9 @@ func (s *Service) localInspectionSnapshot() (localInspectionSnapshot, localOrigi
 	if err := s.validateLocalMarker(marker); err != nil {
 		return localInspectionSnapshot{}, localOrigin{}, "", err
 	}
-	originPath := filepath.Join(s.paths.RuntimeDir, "origin.json")
-	originBytes, err := os.ReadFile(originPath)
+	origin, originBytes, err := s.readLocalOrigin()
 	if err != nil {
-		return localInspectionSnapshot{}, localOrigin{}, "", WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("read local origin: %w", err))
-	}
-	origin, err := decodeLocalOrigin(originBytes)
-	if err != nil {
-		return localInspectionSnapshot{}, localOrigin{}, "", WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("decode local origin: %w", err))
-	}
-	if origin.WorktreeRoot != s.paths.WorktreeRoot || origin.GitCommonDir != s.paths.GitCommonDir {
-		return localInspectionSnapshot{}, localOrigin{}, "", WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("local origin does not match the effective Git worktree"))
+		return localInspectionSnapshot{}, localOrigin{}, "", err
 	}
 	excludePath, err := localExcludePath(s.paths)
 	if err != nil {
@@ -171,11 +163,35 @@ func (s *Service) localInspectionSnapshot() (localInspectionSnapshot, localOrigi
 	if err != nil {
 		return localInspectionSnapshot{}, localOrigin{}, "", WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("read local exclusion: %w", err))
 	}
-	current := LocalGitSnapshot{
-		Branch: gitNullable(s.paths.WorktreeRoot, "symbolic-ref", "--quiet", "--short", "HEAD"),
-		Head:   gitNullable(s.paths.WorktreeRoot, "rev-parse", "--verify", "HEAD"),
+	return localInspectionSnapshot{marker: marker, origin: originBytes, exclude: exclude, current: gitSnapshot(s.paths.WorktreeRoot)}, origin, excludePath, nil
+}
+
+// readLocalOrigin returns the origin record of this worktree and its exact bytes.
+func (s *Service) readLocalOrigin() (localOrigin, []byte, error) {
+	data, err := os.ReadFile(filepath.Join(s.paths.RuntimeDir, "origin.json"))
+	if err != nil {
+		return localOrigin{}, nil, WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("read local origin: %w", err))
 	}
-	return localInspectionSnapshot{marker: marker, origin: originBytes, exclude: exclude, current: current}, origin, excludePath, nil
+	origin, err := decodeLocalOrigin(data)
+	if err != nil {
+		return localOrigin{}, nil, WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("decode local origin: %w", err))
+	}
+	if origin.WorktreeRoot != s.paths.WorktreeRoot || origin.GitCommonDir != s.paths.GitCommonDir {
+		return localOrigin{}, nil, WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("local origin does not match the effective Git worktree"))
+	}
+	return origin, data, nil
+}
+
+// gitSnapshot reads both sides of every drift comparison. It shortens the branch
+// itself, because `symbolic-ref --short` returns `heads/main` once a tag `main` exists.
+// Bytes that are not UTF-8 become U+FFFD, as in the JSON origin record: the raw name
+// would never equal its record, and the machine envelope refuses it.
+func gitSnapshot(root string) LocalGitSnapshot {
+	branch := gitNullable(root, "symbolic-ref", "--quiet", "HEAD")
+	if branch != nil {
+		*branch = string([]rune(strings.TrimPrefix(*branch, "refs/heads/")))
+	}
+	return LocalGitSnapshot{Branch: branch, Head: gitNullable(root, "rev-parse", "--verify", "HEAD")}
 }
 
 func (s *Service) validateLocalMarker(data []byte) error {
@@ -282,7 +298,11 @@ func gitIgnored(root, path string) bool {
 
 func sameLocalInspection(a, b localInspectionSnapshot) bool {
 	return bytes.Equal(a.marker, b.marker) && bytes.Equal(a.origin, b.origin) && bytes.Equal(a.exclude, b.exclude) &&
-		nullableEqual(a.current.Branch, b.current.Branch) && nullableEqual(a.current.Head, b.current.Head)
+		sameGitSnapshot(a.current, b.current)
+}
+
+func sameGitSnapshot(a, b LocalGitSnapshot) bool {
+	return nullableEqual(a.Branch, b.Branch) && nullableEqual(a.Head, b.Head)
 }
 
 func nullableEqual(a, b *string) bool {
@@ -309,4 +329,48 @@ func (s *Service) localDrift(origin localOrigin, current LocalGitSnapshot) strin
 		return "descendant"
 	}
 	return "diverged"
+}
+
+// LocalHeadDriftWarnings reports that branch or HEAD differ from the origin record
+// of an initialized local plan. It compares the same two snapshots as LocalStatus,
+// so a plan that is still on its unborn branch has not drifted. Committed storage
+// has no origin and returns before any Git call.
+func (s *Service) LocalHeadDriftWarnings() ([]Warning, error) {
+	if s.paths.Storage.Mode != StorageLocal {
+		return nil, nil
+	}
+	record, _, err := s.readLocalOrigin()
+	if err != nil {
+		return nil, err
+	}
+	// The guard of LocalStatus: Git must answer, and an exported GIT_DIR must not
+	// name another repository, whose HEAD says nothing about this plan.
+	if _, err := localExcludePath(s.paths); err != nil {
+		return nil, err
+	}
+	origin := LocalGitSnapshot{Branch: record.Branch, Head: record.Head}
+	current := gitSnapshot(s.paths.WorktreeRoot)
+	if sameGitSnapshot(origin, current) {
+		return nil, nil
+	}
+	return []Warning{{
+		Code: "local_head_drift",
+		Message: fmt.Sprintf("warning: this local plan was made at %s, but the worktree is now at %s; it may describe other source history (see taskrail local status)",
+			describeGitSnapshot(origin), describeGitSnapshot(current)),
+		Origin:  origin,
+		Current: current,
+	}}, nil
+}
+
+// describeGitSnapshot quotes both values: the message goes to a terminal, and the
+// origin record is a file that anything can have edited.
+func describeGitSnapshot(snapshot LocalGitSnapshot) string {
+	place, commit := "a detached HEAD", "no commit"
+	if snapshot.Branch != nil {
+		place = fmt.Sprintf("branch %q", *snapshot.Branch)
+	}
+	if snapshot.Head != nil {
+		commit = fmt.Sprintf("commit %.12q", *snapshot.Head)
+	}
+	return place + " with " + commit
 }
