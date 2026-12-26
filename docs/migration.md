@@ -34,8 +34,10 @@ destination, or a divergent or conflicting skill copy.
 - exactly one of `--extract-continuation-notes` or `--drop-continuation-notes`
   when decoded notes exist, and neither when they do not;
 - the combined `--with-skills --force` whenever stamped skill copies require
-  normalization. The upgrade replaces those copies without a backup. To
-  keep edits, run `taskrail init --with-skills --force` without `--apply` first.
+  normalization. The upgrade first saves each edited copy beside the skill as
+  `<file>.bak.<time>`; the preview marks these copies, and the apply lists the
+  backups. `--json` reports neither. A copy counts as edited unless it matches
+  v0.4.0 or this version, apart from the version stamp and line endings.
 
 ## Applying is durable
 

@@ -328,6 +328,8 @@ func TestRecoverTransactionRestoresOnlyCandidateValuedComponents(t *testing.T) {
 			original: []byte("old-b"), candidate: []byte("new-b"), present: true, onDisk: []byte("old-b")},
 		{kind: durabletx.Managed, reported: "planning/C.md", path: "planning/C.md",
 			original: []byte("consumed"), present: true, onDisk: []byte("consumed")},
+		{kind: durabletx.Managed, reported: "planning/D.md", path: "planning/D.md",
+			candidate: []byte("created"), present: true, onDisk: []byte("created")},
 	}, "")
 	svc := newRecoverService(t, paths)
 
@@ -355,11 +357,14 @@ func TestRecoverTransactionRestoresOnlyCandidateValuedComponents(t *testing.T) {
 	if got := readFileString(t, filepath.Join(root, "planning", "C.md")); got != "consumed" {
 		t.Fatalf("C = %q, want untouched consumed member", got)
 	}
+	if _, statErr := os.Stat(filepath.Join(root, "planning", "D.md")); !os.IsNotExist(statErr) {
+		t.Fatalf("restore kept a file the transaction created: %v", statErr)
+	}
 	if _, statErr := os.Stat(filepath.Join(durabletx.TransactionsDir(repo), recoverFixtureID)); !os.IsNotExist(statErr) {
 		t.Fatalf("restore retained the fence: %v", statErr)
 	}
-	if len(applied.Snapshots) != 3 {
-		t.Fatalf("snapshots = %+v, want the complete three-member set", applied.Snapshots)
+	if len(applied.Snapshots) != 4 {
+		t.Fatalf("snapshots = %+v, want the complete four-member set", applied.Snapshots)
 	}
 }
 

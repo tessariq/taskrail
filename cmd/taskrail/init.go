@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -161,6 +162,9 @@ func layout2PreviewSummary(result taskrail.InitResult) string {
 		detail := ""
 		if skill.Action == "refresh" {
 			detail = " (apply requires --with-skills --force)"
+		}
+		if result.Layout2Facts != nil && slices.Contains(result.Layout2Facts.EditedSkills, skill.Path) {
+			detail += "; apply first saves your copy as " + skill.Path + ".bak.<time>"
 		}
 		fmt.Fprintf(&b, "  - %s %s%s\n", skill.Action, skill.Path, detail)
 	}

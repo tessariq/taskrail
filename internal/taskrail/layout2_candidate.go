@@ -55,6 +55,10 @@ type MigrationSkillCandidate struct {
 	// PackageRel is the embedded package path whose bytes a refresh publishes,
 	// so the durable apply stamps the exact classified copy.
 	PackageRel string
+	// Original is the classified copy's content, and Edited whether a refresh
+	// has to back it up before replacing it.
+	Original []byte
+	Edited   bool
 }
 
 type Layout2MigrationCandidate struct {
@@ -575,14 +579,16 @@ func classifyMigrationSkills(root string) ([]MigrationSkillCandidate, error) {
 			if err != nil {
 				return nil, fmt.Errorf("read skill marker %s: %w", relPath(root, diskPath), err)
 			}
-			outcome := migrationSkillRefresh
+			outcome, edited := migrationSkillRefresh, false
 			if version == "" {
 				if !bytes.Equal(data, packaged) {
 					return nil, fmt.Errorf("marker-free skill %s diverges from the packaged copy", relPath(root, diskPath))
 				}
 				outcome = migrationSkillParity
+			} else if edited, err = skillEdited(rel, data); err != nil {
+				return nil, err
 			}
-			candidates = append(candidates, MigrationSkillCandidate{Path: relPath(root, diskPath), Outcome: outcome, Marker: marker, Version: version, PackageRel: rel})
+			candidates = append(candidates, MigrationSkillCandidate{Path: relPath(root, diskPath), Outcome: outcome, Marker: marker, Version: version, PackageRel: rel, Original: data, Edited: edited})
 		}
 	}
 	slices.SortFunc(candidates, func(a, b MigrationSkillCandidate) int { return strings.Compare(a.Path, b.Path) })

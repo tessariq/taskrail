@@ -68,7 +68,7 @@ func (s *Service) applyLayout2Upgrade(in InitInput) (result InitResult, err erro
 	if err := validateLayout2UpgradeApplyInputs(in, candidate); err != nil {
 		return InitResult{}, err
 	}
-	request, err := s.migrationTransaction(in, candidate, transactionID)
+	request, installed, err := s.migrationTransaction(in, candidate, transactionID)
 	if err != nil {
 		return InitResult{}, err
 	}
@@ -88,6 +88,7 @@ func (s *Service) applyLayout2Upgrade(in InitInput) (result InitResult, err erro
 	result.Outcome = InitMigrated
 	result.Applied = true
 	result.Validation = validation
+	result.SkillInstall = installed
 	recordAppliedContinuationChoice(&result, in, candidate)
 	return result, nil
 }
@@ -108,12 +109,13 @@ func recordAppliedContinuationChoice(result *InitResult, in InitInput, candidate
 
 // migrationTransaction assembles the complete durable request: the fenced
 // marker as the fence member, the state and note candidates, every
-// refresh-classified skill, and the consumed inputs whose byte stability the
-// whole-set comparisons re-prove.
-func (s *Service) migrationTransaction(in InitInput, candidate *Layout2MigrationCandidate, transactionID string) (durabletx.Request, error) {
+// refresh-classified skill with the backup of an edited one, and the consumed
+// inputs whose byte stability the whole-set comparisons re-prove. It also
+// returns the skill changes the transaction makes, for the applied report.
+func (s *Service) migrationTransaction(in InitInput, candidate *Layout2MigrationCandidate, transactionID string) (durabletx.Request, SkillInstallResult, error) {
 	fenceBytes, err := fencedMarkerBytes(candidate.Marker, transactionID)
 	if err != nil {
-		return durabletx.Request{}, err
+		return durabletx.Request{}, SkillInstallResult{}, err
 	}
 	marker := durabletx.Member{
 		Kind: durabletx.Managed, Reported: candidate.MarkerPath, Path: candidate.MarkerPath,
@@ -140,9 +142,9 @@ func (s *Service) migrationTransaction(in InitInput, candidate *Layout2Migration
 		})
 		expected[candidate.NotesPath] = digestBytes(notes)
 	}
-	skillMembers, err := migrationSkillMembers(in, candidate)
+	skillMembers, originals, installed, err := s.migrationSkillMembers(in, candidate)
 	if err != nil {
-		return durabletx.Request{}, err
+		return durabletx.Request{}, SkillInstallResult{}, err
 	}
 	for _, skill := range skillMembers {
 		members = append(members, skill)
@@ -183,15 +185,16 @@ func (s *Service) migrationTransaction(in InitInput, candidate *Layout2Migration
 		Command:  initMigrationCommand,
 		Members:  members,
 		Consumed: consumed,
-		Validate: migrationValidator(expected, digestBytes(fenceBytes), candidate.NotesPath, notesExpectedAbsent),
-	}, nil
+		Validate: migrationValidator(expected, digestBytes(fenceBytes), candidate.NotesPath, notesExpectedAbsent, originals),
+	}, installed, nil
 }
 
 // migrationValidator is the transaction's own command check: the recorded
 // candidate digests are exactly the ones this migration decided, the fence
-// digest is the fenced marker it named, and a note destination classified
-// absent is still recorded absent at preparation.
-func migrationValidator(expected map[string]string, fenceDigest, notesPath string, notesExpectedAbsent bool) func([]durabletx.Evidence) error {
+// digest is the fenced marker it named, a note destination classified absent is
+// still recorded absent at preparation, and each path in originals had that
+// digest at preparation, or was absent when it is empty.
+func migrationValidator(expected map[string]string, fenceDigest, notesPath string, notesExpectedAbsent bool, originals map[string]string) func([]durabletx.Evidence) error {
 	return func(snapshots []durabletx.Evidence) error {
 		for _, snapshot := range snapshots {
 			want, ok := expected[snapshot.Reported]
@@ -200,6 +203,9 @@ func migrationValidator(expected map[string]string, fenceDigest, notesPath strin
 			}
 			if snapshot.CandidateSHA256 != want {
 				return fmt.Errorf("candidate for %s does not match the migration decision", snapshot.Reported)
+			}
+			if original, bound := originals[snapshot.Reported]; bound && snapshot.OriginalSHA256 != original {
+				return fmt.Errorf("%s changed since the upgrade read it; re-run the apply", snapshot.Reported)
 			}
 			if snapshot.Reported == markerRelPath() {
 				if snapshot.FenceSHA256 != fenceDigest {
@@ -232,29 +238,47 @@ var testHookMigrationCandidateValidated func() error
 
 // migrationSkillMembers stamps the embedded package bytes for every
 // refresh-classified destination, normalizing legacy and dual markers to the
-// nested-only form.
-func migrationSkillMembers(in InitInput, candidate *Layout2MigrationCandidate) ([]durabletx.Member, error) {
+// nested-only form, after a backup of each edited copy. The returned originals
+// are the digests those paths must hold when the transaction records them,
+// empty for a backup: without them, an edit saved since the classification
+// would be replaced while its backup holds the older text.
+func (s *Service) migrationSkillMembers(in InitInput, candidate *Layout2MigrationCandidate) ([]durabletx.Member, map[string]string, SkillInstallResult, error) {
 	var members []durabletx.Member
+	originals := map[string]string{}
+	installed := SkillInstallResult{}
 	for _, skill := range candidate.Skills {
 		if skill.Outcome != migrationSkillRefresh {
 			continue
 		}
 		packaged, err := shippableSkillsFS.ReadFile(path.Join(shippableSkillsRoot, skill.PackageRel))
 		if err != nil {
-			return nil, err
+			return nil, nil, installed, err
 		}
 		stamped, err := stampSkillVersion(packaged, in.SkillVersion)
 		if err != nil {
-			return nil, fmt.Errorf("stamp migration skill %s: %w", skill.Path, err)
+			return nil, nil, installed, fmt.Errorf("stamp migration skill %s: %w", skill.Path, err)
 		}
 		if err := validateAgentSkill(stamped); err != nil {
-			return nil, fmt.Errorf("validate migration skill %s: %w", skill.Path, err)
+			return nil, nil, installed, fmt.Errorf("validate migration skill %s: %w", skill.Path, err)
+		}
+		if skill.Edited {
+			backup, err := s.skillBackupMember(filepath.Join(s.paths.RepoRoot, filepath.FromSlash(skill.Path)), skill.Original)
+			if err != nil {
+				return nil, nil, installed, err
+			}
+			members = append(members, backup)
+			originals[backup.Reported] = ""
+			installed.BackedUp = append(installed.BackedUp, backup.Reported)
 		}
 		members = append(members, durabletx.Member{
 			Kind: durabletx.Worktree, Reported: skill.Path, Path: skill.Path, Content: stamped,
 		})
+		originals[skill.Path] = digestBytes(skill.Original)
+		if !bytes.Equal(skill.Original, stamped) {
+			installed.Overwritten = append(installed.Overwritten, skill.Path)
+		}
 	}
-	return members, nil
+	return members, originals, installed, nil
 }
 
 // fencedMarkerBytes renders the exact temporary shape the spec fixes for the

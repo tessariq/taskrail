@@ -90,6 +90,12 @@ func layout2UpgradeResult(candidate *Layout2MigrationCandidate) InitResult {
 		}
 		choices = append(choices, continuationChoiceDrop)
 	}
+	var editedSkills []string
+	for _, skill := range candidate.Skills {
+		if skill.Edited {
+			editedSkills = append(editedSkills, skill.Path)
+		}
+	}
 	digest := digestBytes(candidate.MarkerBytes)
 	return InitResult{
 		FromVersion: legacyLayoutVersion,
@@ -112,6 +118,7 @@ func layout2UpgradeResult(candidate *Layout2MigrationCandidate) InitResult {
 			StorageRoot:     committedStorageRoot,
 			SpecsDir:        candidate.Marker.SpecsDir,
 			PlanningDir:     candidate.Marker.PlanningDir,
+			EditedSkills:    editedSkills,
 		},
 	}
 }

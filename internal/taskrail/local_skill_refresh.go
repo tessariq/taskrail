@@ -175,22 +175,17 @@ func (s *Service) localSkillRefreshMembers(plan localSkillPlan, version string) 
 			consumed = append(consumed, unchanged)
 			continue
 		}
-		edited, err := localSkillEdited(destination.PackagePath, existing)
+		edited, err := skillEdited(destination.PackagePath, existing)
 		if err != nil {
 			return nil, nil, SkillInstallResult{}, err
 		}
 		if edited {
-			backup, err := s.backupPath(filepath.Join(s.localSkillBackupDir(), filepath.FromSlash(destination.Path)))
+			backup, err := s.skillBackupMember(filepath.Join(s.localSkillBackupDir(), filepath.FromSlash(destination.Path)), existing)
 			if err != nil {
 				return nil, nil, SkillInstallResult{}, err
 			}
-			reported := relPath(s.paths.RepoRoot, backup)
-			// Members otherwise publish in path order, which would replace the
-			// edited skill before its backup exists.
-			members = append(members, durabletx.Member{
-				Kind: durabletx.Worktree, Reported: reported, Path: reported, Content: existing, PreSemantic: true,
-			})
-			installed.BackedUp = append(installed.BackedUp, reported)
+			members = append(members, backup)
+			installed.BackedUp = append(installed.BackedUp, backup.Reported)
 		}
 		members = append(members, durabletx.Member{
 			Kind: durabletx.Worktree, Reported: destination.Path, Path: destination.Path, Content: stamped,
@@ -198,22 +193,6 @@ func (s *Service) localSkillRefreshMembers(plan localSkillPlan, version string) 
 		installed.Overwritten = append(installed.Overwritten, destination.Path)
 	}
 	return members, consumed, installed, nil
-}
-
-// localSkillEdited reports whether an installed copy differs from this binary's
-// package stamped with the copy's own version. A copy of an older package or
-// with a legacy marker therefore counts as edited: this binary cannot tell its
-// text from a local change.
-func localSkillEdited(packagePath string, existing []byte) (bool, error) {
-	version, err := skillVersionOf(existing)
-	if err != nil {
-		return false, fmt.Errorf("read installed skill version of %s: %w", packagePath, err)
-	}
-	unedited, err := localSkillStampPackaged(packagePath, version)
-	if err != nil {
-		return false, err
-	}
-	return !bytes.Equal(existing, unedited), nil
 }
 
 // localSkillStampPackaged reads one embedded skill file, refuses it unless it

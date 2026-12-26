@@ -344,7 +344,7 @@ func TestLayout2UpgradeRecoveryAcceptKeepsArtifactsIgnore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("candidate: %v", err)
 	}
-	request, err := svc.migrationTransaction(InitInput{Apply: true, ConfirmQuiescent: true, DropContinuationNotes: true}, candidate, recoverFixtureID)
+	request, _, err := svc.migrationTransaction(InitInput{Apply: true, ConfirmQuiescent: true, DropContinuationNotes: true}, candidate, recoverFixtureID)
 	if err != nil {
 		t.Fatalf("migration request: %v", err)
 	}

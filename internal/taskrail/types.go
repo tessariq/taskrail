@@ -260,8 +260,8 @@ type InitResult struct {
 
 	// Layout2Facts carries the layout-2 upgrade preview's human-facing decisions
 	// the frozen wire shape does not model: the candidate's default broad
-	// review-round maximum and the configured logical directories with the
-	// physical root they resolve beneath. Like Mapping, it is never serialized.
+	// review-round maximum, the configured logical directories with the physical
+	// root they resolve beneath, and the edited skills. Like Mapping, it is never serialized.
 	Layout2Facts *Layout2UpgradeFacts `json:"-"`
 }
 
@@ -272,6 +272,8 @@ type Layout2UpgradeFacts struct {
 	StorageRoot     string
 	SpecsDir        string
 	PlanningDir     string
+	// EditedSkills are the installed copies apply backs up before replacing.
+	EditedSkills []string
 }
 
 type StateFrontmatter struct {

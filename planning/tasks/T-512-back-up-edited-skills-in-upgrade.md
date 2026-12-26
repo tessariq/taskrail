@@ -1,11 +1,16 @@
 ---
 id: T-512-back-up-edited-skills-in-upgrade
 title: Back up edited skills in the layout 2 upgrade
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#layout-compatibility-and-upgrade
 dependencies: []
-updated_at: "2026-12-26T04:39:47Z"
+updated_at: "2026-12-26T05:56:37Z"
+completion_id: "61695369d1ca0511dbc2f7067d7f66c3"
+last_verification_id: "7832254acf4fbd8ad1f36071492b6c26"
+last_verification_result: pass
+last_verified_at: "2026-12-26T05:56:37Z"
+last_verified_completion_id: "61695369d1ca0511dbc2f7067d7f66c3"
 ---
 
 # T-512-back-up-edited-skills-in-upgrade Back up edited skills in the layout 2 upgrade
@@ -35,3 +40,14 @@ Outcome: the layout 2 upgrade never destroys an edited skill.
 - Real CLI: upgrade a layout 1 repository with an uncommitted edit in `.agents` and in a `.claude` reference file.
 
 ## Implementation Notes
+
+- The upgrade publishes each backup inside its one durable transaction, after the fenced
+  marker and before any skill, so a failed backup leaves every skill unreplaced.
+- The transaction refuses a skill that changed after its text was read for the backup, and
+  a file that appeared at the backup path.
+- Copies equal to v0.4.0 get no backup. Eleven digests in the binary identify them, also
+  with the `0.0.0-dev` stamp of a `go install` build and with Windows line endings.
+- `--json` still does not name backups, as in an ordinary forced refresh, because the
+  machine contract fixes the init result.
+- 2026-12-26T05:56:37Z: The layout 2 upgrade backs up edited skills beside them, in its transaction and before replacing any skill.
+- 2026-12-26T05:56:37Z: verification pass id 7832254acf4fbd8ad1f36071492b6c26 previous none completion 61695369d1ca0511dbc2f7067d7f66c3

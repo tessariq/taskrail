@@ -160,7 +160,8 @@ func TestInitLayout2UpgradeApplyGatesCLI(t *testing.T) {
 }
 
 // The applied layout-2 migration through the CLI names the Git-reversion
-// downgrade path rather than marker editing.
+// downgrade path rather than marker editing. The preview marks an edited skill
+// and the apply names its backup (T-512).
 func TestInitLayout2UpgradeAppliedSummaryCLI(t *testing.T) {
 	root := seedLayout1CLIRepo(t)
 	requireRecoveryDirectoryDurability(t, root)
@@ -171,11 +172,25 @@ func TestInitLayout2UpgradeAppliedSummaryCLI(t *testing.T) {
 		t.Fatalf("remove notes sidecar: %v", err)
 	}
 
-	out, err := runRoot(t, "init", "--apply", "--confirm-quiescent", "--drop-continuation-notes")
+	skill := ".agents/skills/autonomous-task/SKILL.md"
+	if err := os.MkdirAll(filepath.Join(root, filepath.Dir(skill)), 0o755); err != nil {
+		t.Fatalf("create skill dir: %v", err)
+	}
+	writeFileCLI(t, filepath.Join(root, skill), "---\nname: autonomous-task\ndescription: Edited\ntaskrail_version: v0.4.0\n---\n")
+
+	preview, err := runRoot(t, "init")
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if want := "apply first saves your copy as " + skill + ".bak."; !strings.Contains(preview, want) {
+		t.Errorf("preview missing %q:\n%s", want, preview)
+	}
+
+	out, err := runRoot(t, "init", "--apply", "--confirm-quiescent", "--drop-continuation-notes", "--with-skills", "--force")
 	if err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	for _, want := range []string{"migrated layout 1 -> 2", "validation: valid", "reverting the complete upgrade commit"} {
+	for _, want := range []string{"skills: overwrote 1 file(s)\n  - " + skill + "\nskills: backed up 1 file(s)\n  - " + skill + ".bak.", "migrated layout 1 -> 2", "validation: valid", "reverting the complete upgrade commit"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("applied summary missing %q:\n%s", want, out)
 		}
