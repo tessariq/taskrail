@@ -17,6 +17,10 @@ with SIGKILL left `planning/.taskrail-durable-<id>` behind after `recover --appl
 had restored the original files. The repository is valid, but the leftover file is
 visible to Git.
 
+T-506 showed that such a file does more harm: it can block the next workflow publication
+("worktree is not clean") and the next `init --local` ("mixed committed/local state")
+until the user deletes it by hand.
+
 Outcome: a completed recovery leaves no temporary files of its transaction.
 
 ## Acceptance

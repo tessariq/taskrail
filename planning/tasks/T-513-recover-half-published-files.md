@@ -25,6 +25,9 @@ file through a staged `.taskrail-durable-<id>` file, and recovery does not know 
 - Killed while staging a skill, `recover` succeeds, but every later local skill refresh
   refuses the staged file as "adopter-owned content".
 
+Since T-506, `lock status` prints working steps for the second case. The state with two
+links still makes every command refuse.
+
 The moments are short and no data was lost, but the user must find and delete the
 staged file by hand. T-510 covers staged files that stay behind without blocking.
 
