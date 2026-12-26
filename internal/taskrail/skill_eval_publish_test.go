@@ -86,42 +86,20 @@ func stageSkillEvalPublishFixture(t *testing.T, adapter SkillEvalAdapter, answer
 	if err != nil {
 		t.Fatalf("derive fixtures digest: %v", err)
 	}
-	candidateSkills, baselineSkills := map[string]string{}, map[string]string{}
-	for _, item := range registry {
-		candidateSkills[item.Skill] = testSkillEvalDigest("candidate-" + item.Skill)
-		if item.BaselineRequired {
-			baselineSkills[item.Skill] = testSkillEvalDigest("baseline-" + item.Skill)
-		}
-	}
-	// The maintainer selects the two bound executables and records their exact
-	// digests; the fixture materializes the binaries so the driver's own
-	// re-digestion of the current files can reproduce them.
-	candidateExecutable, baselineExecutable := filepath.Join(root, "candidate-taskrail"), filepath.Join(root, "baseline-taskrail")
-	if err := os.WriteFile(candidateExecutable, []byte("candidate binary"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(baselineExecutable, []byte("baseline binary"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	input := SkillEvalRunInput{
-		SessionID:                 "publish-session",
-		GeneratedAt:               time.Date(2026, 9, 15, 10, 0, 0, 0, time.UTC),
-		TestedHead:                strings.Repeat("a", 40),
-		ProductSHA256:             testSkillEvalDigest("product"),
-		CandidateSkillsSHA256:     testSkillEvalDigest("candidate-skills"),
-		BaselineSkillsSHA256:      testSkillEvalDigest("baseline-skills"),
-		CandidateSkillSHA256:      candidateSkills,
-		BaselineSkillSHA256:       baselineSkills,
-		FixturesSHA256:            fixturesSHA256,
-		CandidateExecutableSHA256: skillEvalBytesDigest([]byte("candidate binary")),
-		BaselineExecutableSHA256:  skillEvalBytesDigest([]byte("baseline binary")),
-		ArtifactRoot:              filepath.Join(root, "artifacts"),
-		Registry:                  registry,
-		Adapter:                   adapter,
-		AdapterIdentity:           SkillEvalIdentity{Name: "adapter", Version: "1", Observed: true},
-		ModelIdentity:             SkillEvalIdentity{Name: "model", Version: "1", Observed: true},
-		DeterministicChecks:       SkillEvalDeterministicChecks{Outcome: "pass", Evidence: []string{"go-test-all"}},
+		SessionID:           "publish-session",
+		GeneratedAt:         time.Date(2026, 9, 15, 10, 0, 0, 0, time.UTC),
+		TestedHead:          strings.Repeat("a", 40),
+		ProductSHA256:       testSkillEvalDigest("product"),
+		FixturesSHA256:      fixturesSHA256,
+		ArtifactRoot:        filepath.Join(root, "artifacts"),
+		Registry:            registry,
+		Adapter:             adapter,
+		AdapterIdentity:     SkillEvalIdentity{Name: "adapter", Version: "1", Observed: true},
+		ModelIdentity:       SkillEvalIdentity{Name: "model", Version: "1", Observed: true},
+		DeterministicChecks: SkillEvalDeterministicChecks{Outcome: "pass", Evidence: []string{"go-test-all"}},
 	}
+	bindSkillEvalTestArms(t, &input)
 	stage, err := (SkillEvalRunner{}).Execute(context.Background(), input)
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -137,19 +115,19 @@ func stageSkillEvalPublishFixture(t *testing.T, adapter SkillEvalAdapter, answer
 		registryRoot:        registryRoot,
 		artifactRoot:        input.ArtifactRoot,
 		planningDir:         filepath.Join(root, "planning"),
-		candidateExecutable: candidateExecutable,
-		baselineExecutable:  baselineExecutable,
+		candidateExecutable: input.CandidateExecutablePath,
+		baselineExecutable:  input.BaselineExecutablePath,
 		input:               input,
 	}
 	fixture.bindings = SkillEvalPublishBindings{
 		TestedHead:              input.TestedHead,
 		ProductSHA256:           input.ProductSHA256,
-		CandidateExecutablePath: candidateExecutable,
-		BaselineExecutablePath:  baselineExecutable,
+		CandidateExecutablePath: input.CandidateExecutablePath,
+		BaselineExecutablePath:  input.BaselineExecutablePath,
 		CandidateSkillsSHA256:   input.CandidateSkillsSHA256,
 		BaselineSkillsSHA256:    input.BaselineSkillsSHA256,
-		CandidateSkillSHA256:    candidateSkills,
-		BaselineSkillSHA256:     baselineSkills,
+		CandidateSkillSHA256:    input.CandidateSkillSHA256,
+		BaselineSkillSHA256:     input.BaselineSkillSHA256,
 	}
 	if err := os.WriteFile(fixture.stagePath, staged, 0o600); err != nil {
 		t.Fatal(err)

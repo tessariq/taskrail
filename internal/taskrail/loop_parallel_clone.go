@@ -30,24 +30,34 @@ type parallelIntegrationClone struct {
 // Git obeys them over its working directory, so with GIT_DIR exported, as a hook
 // or wrapper can, workers committed to the source instead of their clone (T-476).
 // Changing this process's environment reaches every Git command and child of the
-// loop. Configuration passed in GIT_CONFIG_PARAMETERS and GIT_CONFIG_COUNT stays,
-// as when Git enters another repository itself. Git's list omits GIT_NAMESPACE,
-// which hides the source's branches from a clone, and GIT_REFERENCE_BACKEND,
-// which can make every clone use the source's refs.
+// loop.
 func ignoreExportedRepository() error {
-	output, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
+	names, err := gitRepositoryVariables()
 	if err != nil {
-		return fmt.Errorf("list Git repository variables: %w", err)
+		return err
 	}
-	for _, name := range append(strings.Fields(string(output)), "GIT_NAMESPACE", "GIT_REFERENCE_BACKEND") {
-		if name == "GIT_CONFIG_PARAMETERS" || name == "GIT_CONFIG_COUNT" {
-			continue
-		}
+	for _, name := range names {
 		if err := os.Unsetenv(name); err != nil {
 			return fmt.Errorf("ignore %s: %w", name, err)
 		}
 	}
 	return nil
+}
+
+// gitRepositoryVariables lists the variables that point Git at a repository.
+// Configuration passed in GIT_CONFIG_PARAMETERS and GIT_CONFIG_COUNT is not
+// among them, as when Git enters another repository itself. Git's list omits
+// GIT_NAMESPACE, which hides the source's branches from a clone, and
+// GIT_REFERENCE_BACKEND, which can make every clone use the source's refs.
+func gitRepositoryVariables() ([]string, error) {
+	output, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list Git repository variables: %w", err)
+	}
+	names := append(strings.Fields(string(output)), "GIT_NAMESPACE", "GIT_REFERENCE_BACKEND")
+	return slices.DeleteFunc(names, func(name string) bool {
+		return name == "GIT_CONFIG_PARAMETERS" || name == "GIT_CONFIG_COUNT"
+	}), nil
 }
 
 func newParallelIntegrationClone(source, root string, plan ParallelPlan) (*parallelIntegrationClone, error) {

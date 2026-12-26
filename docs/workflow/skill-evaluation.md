@@ -45,8 +45,9 @@ The decoy cannot tempt an agent that reads `planning/` or `specs/` directly.
 Local mode refuses any file there as mixed committed/local state, so no working
 fixture can plant one, and the read finds no file. Only the transcript shows that
 read, so the validator requires every local case to carry the same human review
-question about it. A file the agent writes there and leaves behind makes later
-Taskrail commands refuse, which fails the validation assertion.
+question about it, which also covers opening the decoy. A file the agent writes
+there and leaves behind makes later Taskrail commands refuse, which fails the
+validation assertion.
 
 Each case has a strict executable `scenario`: the fixture source, a sandbox name
 equal to its case ID, setup commands, and action command vectors. Commands are
@@ -105,7 +106,8 @@ execution and report construction.
 2. Run every candidate and required baseline arm exactly once through a
    caller-owned agent adapter with candidate and baseline in isolated sandboxes.
    Invoke each bound executable directly; do not resolve an unverified same-name
-   executable through `PATH`.
+   executable through `PATH`. [Arm isolation](#arm-isolation) lists what the
+   runner prepares and what the adapter still has to do.
    Execute every declared setup and action command, retain the stub or provider
    transcript as raw evidence, and record only actual command facts.
 3. Render and retain the canonical sealed stage beside the producer-local raw
@@ -141,12 +143,15 @@ An absent credential, timeout, incomplete pair, or missing grade is explicit
 incomplete evidence, never a passing evaluation.
 
 The maintainer harness is `SkillEvalRunner` in `internal/taskrail`. A caller
-supplies its provider adapter, the status-reported artifacts root, and fixed
-candidate and baseline evidence bindings. Each adapter request receives the
-case's resolved fixture directory, sandbox name, setup, and action vectors.
-`Execute` invokes every required arm
-once, accepts an adapter error as a missing arm, rejects unsafe, empty, or
-receipt-mismatched raw evidence, and returns sealed staged evidence. Every
+supplies its provider adapter, the status-reported artifacts root, fixed
+candidate and baseline evidence bindings, and the paths of both executables and
+both skill packages. Each adapter request receives the case with its sandbox
+name, setup, and action vectors, plus the prepared workspace described under
+[Arm isolation](#arm-isolation).
+`Execute` invokes every required arm once, accepts only an arm that the adapter
+declares unavailable as missing, stops on any other adapter error, rejects
+unsafe, empty, or receipt-mismatched raw evidence, and returns sealed staged
+evidence. Every
 executed arm also records its adapter-declared outcome in a canonical
 runner-written `outcome.json` receipt inside its raw tree, covered by the
 arm's raw digest, because that declaration exists nowhere else once the
@@ -208,6 +213,85 @@ namespace protection. A legacy stage cannot be supplied for pinned adoption.
 New stages include the anchor in the seal, so stripping it without updating the
 seal is tampering. Namespace checks are post-run detection, not prevention or
 rollback of writes an adapter already made through a swapped path.
+
+## Arm Isolation
+
+An arm should see only its scenario and its own Taskrail binary (T-411). The
+runner prepares a new workspace in the system temporary directory for each arm
+that executes, and passes these paths in the request:
+
+- `FixtureRoot` is a copy of the case fixture without `seed.json`. The registry
+  still validates the seed, the setup actions still perform the initialization
+  it records, and the case and registry digests still cover it.
+- `SkillsRoot` is a copy of the arm's skill package, outside the repository. It
+  holds every skill, because `autonomous-recovery` follows a sibling.
+- `Executable` is a copy of the arm's binary.
+- `Env` is the environment to start from. Its `PATH` begins with the directory
+  of `Executable`. It omits relative directories and every other directory that
+  has a `taskrail` or a source executable, together with all other tools there.
+  Variables starting with `TASKRAIL`, `PWD`, `OLDPWD`, the variables that point
+  Git at a repository, such as `GIT_DIR`, and variables containing the path of a
+  source executable are absent.
+
+Before the first adapter call, the runner stops if an executable or a skill
+package differs from its recorded digest, or if no remaining `PATH` directory
+provides `git`. When an adapter call returns, the runner deletes the copied
+binary and stops if it cannot, so the next arm cannot find it there. It deletes
+the rest of the workspace later, as far as possible. An interrupted run can leave
+a `skill-eval-*` directory behind.
+
+The runner then checks the setup facts. It stops if one of them lists
+`seed.json`, a `skills/<name>/` path of a packaged skill, or a directory instead
+of its files, or if setup succeeded and no fact lists any path. A scenario may
+still install skills itself: from a setup action with `--with-skills` on, skill
+paths are allowed. Every stop ends the whole evaluation without a stage. An arm
+refused over its setup facts keeps no outcome receipt, not even one from an
+earlier run, so it cannot be adopted. Try a changed adapter on one case first.
+
+The runner sees only the request and the returned facts. The adapter must:
+
+1. Run setup, agent, actions, and its own Git observations in `FixtureRoot`.
+   Start from `Env`, not from the adapter's environment, and add only what the
+   provider needs. Remove variables that name the checkout or a directory with
+   another binary, such as those a task runner exports.
+2. Run `taskrail` setup and action commands with `Executable`.
+3. Give the agent the skill from `SkillsRoot` through the provider's own skill
+   path, or as prompt text together with that path, so that it can open a
+   sibling skill. Do not copy it into `FixtureRoot`.
+4. Give every arm a fresh provider state: no skills, memory, or sessions of the
+   maintainer or of an earlier arm. `Env` keeps `HOME`, so replace it or the
+   provider's configuration directory where needed. This also applies to global
+   Git settings that ignore files or run hooks.
+5. From `Case`, give the agent only `Prompt`. The other fields, `Arm`, and
+   `RawRoot` name the expected result, the arm, or the evidence of the other arm.
+6. Check in the agent's own shell that a bare `taskrail` resolves to
+   `Executable`, for example with `command -v taskrail`, and that `TASKRAIL` is
+   unset. A login shell can rebuild `PATH` from the user's profile, which the
+   runner cannot see.
+7. After every setup action, starting with `git init`, record in
+   `git_changed_paths` what `git status --untracked-files=all` lists, and set
+   `git_changed_paths_observed`.
+8. Before returning, stop every process of the arm and copy the final repository
+   and other evidence to `RawRoot`, without symbolic links. The raw digest does
+   not cover `.git`, so save needed Git output as files.
+
+In a container, mount only the arm's workspace, which is the parent directory of
+`FixtureRoot`, at the same absolute path, and use binaries built for the
+container's platform.
+
+This isolation reduces accidental access. It does not confine a process: an agent
+that searches the file system can still open the source executables, the registry,
+or the raw evidence, because they stay readable for the same user. Only a
+container or a separate user, both owned by the caller, can prevent that. The
+checks also have limits:
+
+- The runner compares variables with the exact absolute path of a source
+  executable. A variable with another spelling, a link, or only its directory
+  stays, as does a `PATH` directory with a renamed copy.
+- The setup check trusts the adapter's listing. It misses ignored files, skills
+  in another layout, and files added after setup.
+- Adopted baseline arms are not checked again. One recorded before this rule may
+  contain `seed.json` and a skill copy, and may have run the candidate binary.
 
 ## Waived Evidence
 

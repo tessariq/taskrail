@@ -112,9 +112,13 @@ func TestSkillEvalPinnedAdoptionAllowsCandidateAndRegistryEvolution(t *testing.T
 		t.Fatal(err)
 	}
 	in.AdoptedBaselineCases, in.AdoptedBaselineStage = []string{"existing"}, &stage
-	in.CandidateExecutableSHA256 = testSkillEvalDigest("changed-candidate-executable")
-	in.CandidateSkillsSHA256 = testSkillEvalDigest("changed-candidate-skillset")
-	in.CandidateSkillSHA256["autonomous-task"] = testSkillEvalDigest("changed-candidate-skill")
+	writeFile(t, in.CandidateExecutablePath, "changed candidate binary")
+	in.CandidateExecutableSHA256 = skillEvalBytesDigest([]byte("changed candidate binary"))
+	writeFile(t, filepath.Join(in.CandidateSkillsRoot, "autonomous-task", "SKILL.md"), "changed candidate skill\n")
+	in.CandidateSkillsSHA256 = mustSkillEvalDigest(t, "taskrail-skill-set-v1", in.CandidateSkillsRoot)
+	in.CandidateSkillSHA256["autonomous-task"] = mustSkillEvalDigest(t, "taskrail-skill-v1", filepath.Join(in.CandidateSkillsRoot, "autonomous-task"))
+	// No baseline arm runs, so its binary and skills need not be at hand.
+	in.BaselineExecutablePath, in.BaselineSkillsRoot = "", ""
 	in.Registry = append(in.Registry, testSkillEvalCase("unrelated", "autonomous-task", "committed", false, "unrelated-fixture"))
 	adapter.calls = 0
 	adopted, err := (SkillEvalRunner{}).Execute(context.Background(), in)

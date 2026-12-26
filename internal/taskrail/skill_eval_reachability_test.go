@@ -52,7 +52,7 @@ func TestSkillEvalRegistryReachableSetup(t *testing.T) {
 			if evaluation.BaselineRequired && (evaluation.Skill == "taskrail-gap" || evaluation.Skill == "taskrail-decompose") && strings.Contains(evaluation.Prompt, "covered") {
 				t.Error("baseline init predates T-399: prompt cannot claim a covered summary area")
 			}
-			sandbox := t.TempDir()
+			sandbox := filepath.Join(t.TempDir(), "repository")
 			fixture := os.DirFS(filepath.Join(evaluation.fixtureRoot, evaluation.Scenario.Fixture))
 			if err := fs.WalkDir(fixture, ".", func(path string, entry fs.DirEntry, err error) error {
 				if err == nil && !entry.IsDir() && !slices.Contains([]string{"seed.json", skillEvalLocalDecoyPath, "git-provenance.txt"}, path) {
@@ -62,7 +62,7 @@ func TestSkillEvalRegistryReachableSetup(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.CopyFS(sandbox, fixture); err != nil {
+			if err := seedSkillEvalRepository(evaluation, sandbox); err != nil {
 				t.Fatal(err)
 			}
 			if evaluation.StorageMode == "local" {

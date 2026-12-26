@@ -56,17 +56,30 @@ var (
 )
 
 // SkillEvalAdapter is supplied by a maintainer. It owns provider selection,
-// executes the caller-bound executable for each arm without rediscovering it by
-// name, and writes raw output only to the provided RawRoot.
+// runs Taskrail only as the request's Executable, and writes raw output only to
+// the provided RawRoot.
 type SkillEvalAdapter interface {
 	Run(context.Context, SkillEvalAdapterRequest) (SkillEvalAdapterResult, error)
 }
 
+// SkillEvalAdapterRequest describes one arm. FixtureRoot, SkillsRoot, and
+// Executable do not outlast Run, so the adapter copies what it keeps as evidence
+// to RawRoot.
 type SkillEvalAdapterRequest struct {
-	Case        SkillEvalCase
-	Arm         string
+	Case SkillEvalCase
+	Arm  string
+	// FixtureRoot is this arm's own copy of the fixture without its seed.json.
+	// Setup, agent, and actions run in it.
 	FixtureRoot string
-	RawRoot     string
+	// SkillsRoot is this arm's skill package. It is outside FixtureRoot and must
+	// not be copied into it.
+	SkillsRoot string
+	// Executable is this arm's Taskrail binary, and the only taskrail on the PATH
+	// in Env. Setup, agent, and actions start from Env, not from the environment
+	// of the adapter.
+	Executable string
+	Env        []string
+	RawRoot    string
 }
 
 type SkillEvalAdapterResult struct {
@@ -153,8 +166,15 @@ type SkillEvalRunInput struct {
 	CandidateSkillSHA256      map[string]string
 	BaselineSkillSHA256       map[string]string
 	FixturesSHA256            string
-	ArtifactRoot              string
-	Registry                  []SkillEvalCase
+	// Execute reads the arms' binaries and skill packages from these paths and
+	// refuses content that differs from the digests above. The baseline paths may
+	// be empty when no baseline arm runs. Resume ignores all four.
+	CandidateExecutablePath string
+	BaselineExecutablePath  string
+	CandidateSkillsRoot     string
+	BaselineSkillsRoot      string
+	ArtifactRoot            string
+	Registry                []SkillEvalCase
 	// AdoptedBaselineCases explicitly enumerates baseline-required case IDs
 	// whose baseline arm is adopted from the raw tree a prior session already
 	// staged beneath this session's baseline raw root instead of invoking the
@@ -173,6 +193,7 @@ type SkillEvalRunInput struct {
 	CaseReviews          map[string]SkillEvalCaseReview
 	artifactRootInput    string
 	artifactAnchor       *SkillEvalArtifactAnchor
+	armSources           map[string]skillEvalArmSource
 }
 
 type SkillEvalRun struct {
@@ -263,6 +284,9 @@ func (SkillEvalRunner) Execute(ctx context.Context, input SkillEvalRunInput) (Sk
 	}
 	input.ArtifactRoot = absolute
 	if err := validateSkillEvalPinnedAdoption(input); err != nil {
+		return SkillEvalStage{}, err
+	}
+	if err := loadSkillEvalArmSources(&input); err != nil {
 		return SkillEvalStage{}, err
 	}
 	if err := os.MkdirAll(input.ArtifactRoot, 0o700); err != nil {
@@ -375,69 +399,6 @@ func adoptSkillEvalBaselineArm(input SkillEvalRunInput, evaluation SkillEvalCase
 		}
 	}
 	return &SkillEvalRun{Outcome: outcome, SkillSHA256: input.BaselineSkillSHA256[evaluation.Skill], ExecutableSHA256: input.BaselineExecutableSHA256, DeterministicGrade: grade, RawSHA256: digest}, nil
-}
-
-func runSkillEvalArm(ctx context.Context, input SkillEvalRunInput, evaluation SkillEvalCase, arm string) (*SkillEvalRun, error) {
-	if err := skillEvalValidateExecutionAnchor(input); err != nil {
-		return nil, fmt.Errorf("%s arm: %w", arm, err)
-	}
-	rawRoot := skillEvalRawRoot(input, evaluation, arm)
-	if err := skillEvalConfinedRawRoot(input.ArtifactRoot, rawRoot); err != nil {
-		return nil, fmt.Errorf("%s arm: %w", arm, err)
-	}
-	if err := os.MkdirAll(rawRoot, 0o700); err != nil {
-		return nil, fmt.Errorf("create raw root: %w", err)
-	}
-	fixtureRoot := ""
-	if evaluation.fixtureRoot != "" {
-		fixtureRoot = filepath.Join(evaluation.fixtureRoot, evaluation.Scenario.Fixture)
-	}
-	result, err := input.Adapter.Run(ctx, SkillEvalAdapterRequest{Case: evaluation, Arm: arm, FixtureRoot: fixtureRoot, RawRoot: rawRoot})
-	// The adapter ran between the pre-flight confinement check and every
-	// downstream consumer of the raw root, so confinement is re-checked before
-	// anything is recorded or accepted from it: an untrusted adapter that
-	// replaced a raw-root ancestor during Run must not yield a runner-written
-	// outcome receipt, grade, or digest read from the relocated namespace.
-	// The component walk cannot see the artifact root or any ancestor above
-	// it being replaced, because every component Lstat resolves through them,
-	// so the pinned ancestor identities are re-verified too. This is post-run
-	// detection — it cannot prevent or roll back bytes the adapter already
-	// wrote after the swap; only a handle-bound write boundary could
-	// establish that stronger prevention claim.
-	if confErr := skillEvalConfinedRawRoot(input.ArtifactRoot, rawRoot); confErr != nil {
-		return nil, fmt.Errorf("%s arm: raw root confinement changed during adapter run: %w", arm, confErr)
-	}
-	if confErr := skillEvalValidateExecutionAnchor(input); confErr != nil {
-		return nil, fmt.Errorf("%s arm: raw root confinement changed during adapter run: %w", arm, confErr)
-	}
-	if err != nil {
-		// Only a caller-declared unavailable arm is a reportable gap that leaves
-		// the run incomplete. Any other adapter failure is a defect in this run
-		// and must name itself rather than vanish into a lower arm count.
-		if errors.Is(err, errSkillEvalArmUnavailable) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("%s arm: %w", arm, err)
-	}
-	if !validSkillEvalRunOutcome(result.Outcome) {
-		return nil, nil
-	}
-	if err := writeSkillEvalOutcomeReceipt(rawRoot, result.Outcome); err != nil {
-		return nil, fmt.Errorf("record declared outcome: %w", err)
-	}
-	grade, err := skillEvalDeterministicGrade(evaluation, rawRoot, result.Facts)
-	if err != nil {
-		return nil, fmt.Errorf("evaluate deterministic oracle: %w", err)
-	}
-	digest, err := nonEmptySkillEvalRawDigest(rawRoot)
-	if err != nil {
-		return nil, fmt.Errorf("validate raw evidence: %w", err)
-	}
-	skills, executable := input.CandidateSkillSHA256[evaluation.Skill], input.CandidateExecutableSHA256
-	if arm == skillEvalBaselineArm {
-		skills, executable = input.BaselineSkillSHA256[evaluation.Skill], input.BaselineExecutableSHA256
-	}
-	return &SkillEvalRun{Outcome: result.Outcome, SkillSHA256: skills, ExecutableSHA256: executable, DeterministicGrade: grade, RawSHA256: digest}, nil
 }
 
 func skillEvalRawRoot(input SkillEvalRunInput, evaluation SkillEvalCase, arm string) string {

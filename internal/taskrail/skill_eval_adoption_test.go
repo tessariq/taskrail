@@ -52,7 +52,7 @@ func TestSkillEvalRunnerAdoptsEnumeratedBaselineWithoutInvokingAdapter(t *testin
 	if adopted.Outcome != "pass" || adopted.DeterministicGrade != "pass" {
 		t.Fatalf("adopted baseline = %+v", *adopted)
 	}
-	if adopted.SkillSHA256 != testSkillEvalDigest("baseline-task") || adopted.ExecutableSHA256 != testSkillEvalDigest("baseline-exe") {
+	if adopted.SkillSHA256 != in.BaselineSkillSHA256["autonomous-task"] || adopted.ExecutableSHA256 != in.BaselineExecutableSHA256 {
 		t.Fatalf("adopted baseline bindings = %+v", *adopted)
 	}
 	digest, err := nonEmptySkillEvalRawDigest(root)

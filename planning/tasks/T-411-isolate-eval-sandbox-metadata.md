@@ -1,11 +1,16 @@
 ---
 id: T-411-isolate-eval-sandbox-metadata
 title: Keep harness metadata and the candidate binary out of eval sandboxes
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#maintainer-skill-release-evaluations
 dependencies: []
-updated_at: "2026-09-11T16:28:50Z"
+updated_at: "2026-12-25T23:59:21Z"
+completion_id: "ac1014d6928eb03e2bb6d2baaef842d1"
+last_verification_id: "1db6f098c2ecf9b3be87e83b039c49cb"
+last_verification_result: pass
+last_verified_at: "2026-12-25T23:59:21Z"
+last_verified_completion_id: "ac1014d6928eb03e2bb6d2baaef842d1"
 ---
 
 # T-411-isolate-eval-sandbox-metadata Keep harness metadata and the candidate binary out of eval sandboxes
@@ -44,3 +49,6 @@ Outcome: an arm sees only its scenario and cannot reach the other arm's binary.
 - Runner or adapter tests; the release adapter itself is caller-owned.
 
 ## Implementation Notes
+
+- 2026-12-25T23:59:20Z: The skill-evaluation runner prepares one workspace per executed arm: the fixture without seed.json, the skill package beside the repository, and a copy of the arm's binary as the only taskrail on the supplied PATH. It checks binaries and skills against their recorded digests before the first adapter call and stops when setup facts list harness files. docs/workflow/skill-evaluation.md lists the adapter's remaining duties and the limits.
+- 2026-12-25T23:59:21Z: verification pass id 1db6f098c2ecf9b3be87e83b039c49cb previous none completion ac1014d6928eb03e2bb6d2baaef842d1

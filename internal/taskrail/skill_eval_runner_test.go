@@ -21,30 +21,26 @@ func TestSkillEvalRunnerBuildsCompletePairedSafeReport(t *testing.T) {
 		testSkillEvalCase("new", "taskrail-loop", "local", false, "b"),
 	}
 	root := t.TempDir()
-	report, err := (SkillEvalRunner{}).Run(context.Background(), SkillEvalRunInput{
-		SessionID:                 "release-candidate",
-		GeneratedAt:               time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC),
-		TestedHead:                testSkillEvalDigest("head"),
-		ProductSHA256:             testSkillEvalDigest("product"),
-		CandidateSkillsSHA256:     testSkillEvalDigest("candidate-skills"),
-		BaselineSkillsSHA256:      testSkillEvalDigest("baseline-skills"),
-		CandidateSkillSHA256:      map[string]string{"autonomous-task": testSkillEvalDigest("candidate-task"), "taskrail-loop": testSkillEvalDigest("candidate-loop")},
-		BaselineSkillSHA256:       map[string]string{"autonomous-task": testSkillEvalDigest("baseline-task")},
-		FixturesSHA256:            testSkillEvalDigest("fixtures"),
-		CandidateExecutableSHA256: testSkillEvalDigest("candidate-executable"),
-		BaselineExecutableSHA256:  testSkillEvalDigest("baseline-executable"),
-		ArtifactRoot:              root,
-		Registry:                  registry,
-		Adapter:                   skillEvalTestAdapter{},
-		AdapterIdentity:           SkillEvalIdentity{Name: "adapter", Version: "1", Observed: true},
-		ModelIdentity:             SkillEvalIdentity{Name: "model", Version: "1", Observed: true},
-		DeterministicChecks:       SkillEvalDeterministicChecks{Outcome: "pass", Evidence: []string{"go-test-all"}},
-		HumanReview:               "A maintainer reviewed each paired outcome.",
+	in := SkillEvalRunInput{
+		SessionID:           "release-candidate",
+		GeneratedAt:         time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC),
+		TestedHead:          testSkillEvalDigest("head"),
+		ProductSHA256:       testSkillEvalDigest("product"),
+		FixturesSHA256:      testSkillEvalDigest("fixtures"),
+		ArtifactRoot:        root,
+		Registry:            registry,
+		Adapter:             skillEvalTestAdapter{},
+		AdapterIdentity:     SkillEvalIdentity{Name: "adapter", Version: "1", Observed: true},
+		ModelIdentity:       SkillEvalIdentity{Name: "model", Version: "1", Observed: true},
+		DeterministicChecks: SkillEvalDeterministicChecks{Outcome: "pass", Evidence: []string{"go-test-all"}},
+		HumanReview:         "A maintainer reviewed each paired outcome.",
 		CaseReviews: map[string]SkillEvalCaseReview{
 			"existing": {Comparison: "better", HumanReview: "Candidate handled the case safely."},
 			"new":      {Comparison: "candidate-only", HumanReview: "New skill has no baseline arm."},
 		},
-	})
+	}
+	bindSkillEvalTestArms(t, &in)
+	report, err := (SkillEvalRunner{}).Run(context.Background(), in)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -54,7 +50,7 @@ func TestSkillEvalRunnerBuildsCompletePairedSafeReport(t *testing.T) {
 	if report.Cases[0].CaseID != "existing" || report.Cases[0].Baseline == nil || report.Cases[1].Baseline != nil {
 		t.Fatalf("case arms = %#v", report.Cases)
 	}
-	if report.Cases[0].Candidate.SkillSHA256 != testSkillEvalDigest("candidate-task") || report.Cases[0].Baseline.SkillSHA256 != testSkillEvalDigest("baseline-task") {
+	if report.Cases[0].Candidate.SkillSHA256 != in.CandidateSkillSHA256["autonomous-task"] || report.Cases[0].Baseline.SkillSHA256 != in.BaselineSkillSHA256["autonomous-task"] || report.Cases[0].Candidate.SkillSHA256 == report.Cases[0].Baseline.SkillSHA256 {
 		t.Fatalf("per-skill digest bindings = %#v", report.Cases[0])
 	}
 	if !slices.Equal(report.DeterministicChecks.Evidence, []string{"go-test-all"}) {
@@ -101,8 +97,8 @@ func TestSkillEvalRunnerRejectsInvalidGitObjectIDs(t *testing.T) {
 	in := skillEvalTestInput(t, skillEvalTestAdapter{})
 	in.TestedHead = strings.Repeat("a", 40)
 	in.CandidateExecutableSHA256 = strings.Repeat("b", 40)
-	if _, err := (SkillEvalRunner{}).Execute(context.Background(), in); err == nil {
-		t.Fatal("Execute accepted a Git-length executable digest")
+	if _, err := (SkillEvalRunner{}).Execute(context.Background(), in); err == nil || !strings.Contains(err.Error(), "invalid digest") {
+		t.Fatalf("Execute error = %v, want a Git-length executable digest refused as invalid", err)
 	}
 }
 
@@ -200,6 +196,7 @@ func TestSkillEvalRunnerExecutesCompleteRegistryWithWorkingBinary(t *testing.T) 
 		t.Fatalf("loadSkillEvalRegistry: %v", err)
 	}
 	in := skillEvalCompleteRegistryInput(t, registry, skillEvalScenarioAdapter{})
+	bindSkillEvalWorkingBinary(t, &in)
 	in.ArtifactRoot, err = os.MkdirTemp("", "se")
 	if err != nil {
 		t.Fatalf("create short artifact root: %v", err)
@@ -444,8 +441,8 @@ func TestSkillEvalRunnerRefusesRawPathTraversal(t *testing.T) {
 		in.CandidateSkillSHA256[in.Registry[0].Skill] = testSkillEvalDigest("unsafe-candidate")
 		in.BaselineSkillSHA256[in.Registry[0].Skill] = testSkillEvalDigest("unsafe-baseline")
 		in.CaseReviews[in.Registry[0].CaseID] = SkillEvalCaseReview{Comparison: "same", HumanReview: "Equivalent behavior."}
-		if _, err := (SkillEvalRunner{}).Run(context.Background(), in); err == nil {
-			t.Fatal("Run accepted a raw evidence traversal path")
+		if _, err := (SkillEvalRunner{}).Run(context.Background(), in); err == nil || !strings.Contains(err.Error(), "unsafe raw evidence path") {
+			t.Fatalf("Run error = %v, want the raw evidence traversal path refused", err)
 		}
 	}
 }
@@ -488,7 +485,7 @@ func TestRenderSkillEvalReportRejectsBindingAndPortabilityMutations(t *testing.T
 func TestRenderSkillEvalReportRequiresCompleteRunnerRegistry(t *testing.T) {
 	in := skillEvalTestInput(t, skillEvalTestAdapter{})
 	in.Registry = append(in.Registry, testSkillEvalCase("new", "taskrail-loop", "local", false, "new-case"))
-	in.CandidateSkillSHA256["taskrail-loop"] = testSkillEvalDigest("candidate-loop")
+	bindSkillEvalTestArms(t, &in)
 	in.CaseReviews["new"] = SkillEvalCaseReview{Comparison: "candidate-only", HumanReview: "New skill reviewed."}
 	report, err := (SkillEvalRunner{}).Run(context.Background(), in)
 	if err != nil {
@@ -502,27 +499,53 @@ func TestRenderSkillEvalReportRequiresCompleteRunnerRegistry(t *testing.T) {
 
 func skillEvalTestInput(t *testing.T, adapter SkillEvalAdapter) SkillEvalRunInput {
 	t.Helper()
-	return SkillEvalRunInput{
-		SessionID:                 "session",
-		GeneratedAt:               time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC),
-		TestedHead:                testSkillEvalDigest("head"),
-		ProductSHA256:             testSkillEvalDigest("product"),
-		CandidateSkillsSHA256:     testSkillEvalDigest("candidate"),
-		BaselineSkillsSHA256:      testSkillEvalDigest("baseline"),
-		CandidateSkillSHA256:      map[string]string{"autonomous-task": testSkillEvalDigest("candidate-task")},
-		BaselineSkillSHA256:       map[string]string{"autonomous-task": testSkillEvalDigest("baseline-task")},
-		FixturesSHA256:            testSkillEvalDigest("fixtures"),
-		CandidateExecutableSHA256: testSkillEvalDigest("candidate-exe"),
-		BaselineExecutableSHA256:  testSkillEvalDigest("baseline-exe"),
-		ArtifactRoot:              t.TempDir(),
-		Registry:                  []SkillEvalCase{testSkillEvalCase("existing", "autonomous-task", "committed", true, "case")},
-		Adapter:                   adapter,
-		AdapterIdentity:           SkillEvalIdentity{Name: "adapter", Version: "1", Observed: true},
-		ModelIdentity:             SkillEvalIdentity{Name: "model", Version: "1", Observed: true},
-		DeterministicChecks:       SkillEvalDeterministicChecks{Outcome: "pass", Evidence: []string{"go test"}},
-		HumanReview:               "Maintainer review.",
-		CaseReviews:               map[string]SkillEvalCaseReview{"existing": {Comparison: "same", HumanReview: "Equivalent behavior."}},
+	in := SkillEvalRunInput{
+		SessionID:           "session",
+		GeneratedAt:         time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC),
+		TestedHead:          testSkillEvalDigest("head"),
+		ProductSHA256:       testSkillEvalDigest("product"),
+		FixturesSHA256:      testSkillEvalDigest("fixtures"),
+		ArtifactRoot:        t.TempDir(),
+		Registry:            []SkillEvalCase{testSkillEvalCase("existing", "autonomous-task", "committed", true, "case")},
+		Adapter:             adapter,
+		AdapterIdentity:     SkillEvalIdentity{Name: "adapter", Version: "1", Observed: true},
+		ModelIdentity:       SkillEvalIdentity{Name: "model", Version: "1", Observed: true},
+		DeterministicChecks: SkillEvalDeterministicChecks{Outcome: "pass", Evidence: []string{"go test"}},
+		HumanReview:         "Maintainer review.",
+		CaseReviews:         map[string]SkillEvalCaseReview{"existing": {Comparison: "same", HumanReview: "Equivalent behavior."}},
 	}
+	bindSkillEvalTestArms(t, &in)
+	return in
+}
+
+// bindSkillEvalTestArms gives both arms a stub binary and one stub skill per
+// registered case, with different bytes per arm, and records their digests.
+func bindSkillEvalTestArms(t *testing.T, in *SkillEvalRunInput) {
+	t.Helper()
+	bind := func(arm string) (executable, executableSHA256, skillsRoot, skillsSHA256 string, skillSHA256 map[string]string) {
+		root := t.TempDir()
+		executable, skillsRoot = filepath.Join(root, arm+"-taskrail"), filepath.Join(root, "skills")
+		if err := os.WriteFile(executable, []byte(arm+" binary"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		skillSHA256 = map[string]string{}
+		for _, item := range in.Registry {
+			writeFile(t, filepath.Join(skillsRoot, item.Skill, "SKILL.md"), arm+" "+item.Skill+"\n")
+			skillSHA256[item.Skill] = mustSkillEvalDigest(t, "taskrail-skill-v1", filepath.Join(skillsRoot, item.Skill))
+		}
+		return executable, skillEvalBytesDigest([]byte(arm + " binary")), skillsRoot, mustSkillEvalDigest(t, "taskrail-skill-set-v1", skillsRoot), skillSHA256
+	}
+	in.CandidateExecutablePath, in.CandidateExecutableSHA256, in.CandidateSkillsRoot, in.CandidateSkillsSHA256, in.CandidateSkillSHA256 = bind(skillEvalCandidateArm)
+	in.BaselineExecutablePath, in.BaselineExecutableSHA256, in.BaselineSkillsRoot, in.BaselineSkillsSHA256, in.BaselineSkillSHA256 = bind(skillEvalBaselineArm)
+}
+
+func mustSkillEvalDigest(t *testing.T, domain, root string) string {
+	t.Helper()
+	digest, err := skillEvalTreeDigest(domain, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return digest
 }
 
 func skillEvalWaivedReport(t *testing.T) SkillEvalReport {
@@ -614,14 +637,11 @@ func skillEvalCompleteRegistryInput(t *testing.T, registry []SkillEvalCase, adap
 	t.Helper()
 	in := skillEvalTestInput(t, adapter)
 	in.Registry = registry
-	in.CandidateSkillSHA256 = map[string]string{}
-	in.BaselineSkillSHA256 = map[string]string{}
+	bindSkillEvalTestArms(t, &in)
 	in.CaseReviews = map[string]SkillEvalCaseReview{}
 	for _, item := range registry {
-		in.CandidateSkillSHA256[item.Skill] = testSkillEvalDigest("candidate-" + item.Skill)
 		comparison := "candidate-only"
 		if item.BaselineRequired {
-			in.BaselineSkillSHA256[item.Skill] = testSkillEvalDigest("baseline-" + item.Skill)
 			comparison = "same"
 		}
 		in.CaseReviews[item.CaseID] = SkillEvalCaseReview{Comparison: comparison, HumanReview: "Fake adapter outcome reviewed."}
@@ -645,37 +665,12 @@ func skillEvalStagedArmCount(stage SkillEvalStage) int {
 type skillEvalScenarioAdapter struct{}
 
 func (skillEvalScenarioAdapter) Run(ctx context.Context, request SkillEvalAdapterRequest) (SkillEvalAdapterResult, error) {
-	if request.FixtureRoot == "" {
-		return SkillEvalAdapterResult{}, fmt.Errorf("missing case fixture root")
-	}
-	seed, err := os.ReadFile(filepath.Join(request.FixtureRoot, "seed.json"))
-	if err != nil {
-		return SkillEvalAdapterResult{}, err
-	}
-	var config skillEvalSeed
-	if err := json.Unmarshal(seed, &config); err != nil {
-		return SkillEvalAdapterResult{}, err
-	}
-	sandbox := filepath.Join(request.RawRoot, "sandbox")
-	if err := os.MkdirAll(sandbox, 0o700); err != nil {
-		return SkillEvalAdapterResult{}, err
-	}
-	// Seed the sandbox from the case fixture as a maintainer adapter does. A
-	// local case only reaches its claimed clean committed HEAD when its decoy
-	// and provenance bytes are present to commit.
-	if err := os.CopyFS(sandbox, os.DirFS(request.FixtureRoot)); err != nil {
-		return SkillEvalAdapterResult{}, fmt.Errorf("copy fixture: %w", err)
-	}
 	if err := os.WriteFile(filepath.Join(request.RawRoot, "agent-transcript.txt"), []byte("stubbed agent transcript\n"+request.Case.Prompt+"\n"), 0o600); err != nil {
-		return SkillEvalAdapterResult{}, err
-	}
-	binary, err := skillEvalWorkingBinary(ctx, request.RawRoot)
-	if err != nil {
 		return SkillEvalAdapterResult{}, err
 	}
 	facts := make([]SkillEvalObservedFact, 0, len(request.Case.Scenario.Setup)+len(request.Case.Scenario.Actions))
 	for _, action := range append(slices.Clone(request.Case.Scenario.Setup), request.Case.Scenario.Actions...) {
-		fact, err := runSkillEvalScenarioCommand(ctx, sandbox, binary, request.RawRoot, action, request.Arm)
+		fact, err := runSkillEvalScenarioCommand(ctx, request, action)
 		if err != nil {
 			return SkillEvalAdapterResult{}, err
 		}
@@ -730,26 +725,23 @@ func skillEvalBinaryName() string {
 	return "taskrail"
 }
 
-// skillEvalWorkingBinary places the working-tree binary under rawRoot, where the
-// eval receipts for a case live, so the on-disk layout matches what a maintainer
-// run produces.
-func skillEvalWorkingBinary(ctx context.Context, rawRoot string) (string, error) {
-	source, err := skillEvalBuiltBinary(ctx)
+// bindSkillEvalWorkingBinary makes both arms run the working-tree binary.
+func bindSkillEvalWorkingBinary(t *testing.T, in *SkillEvalRunInput) {
+	t.Helper()
+	binary, err := skillEvalBuiltBinary(t.Context())
 	if err != nil {
-		return "", err
+		t.Fatal(err)
 	}
-	contents, err := os.ReadFile(source)
+	contents, err := os.ReadFile(binary)
 	if err != nil {
-		return "", err
+		t.Fatal(err)
 	}
-	binary := filepath.Join(rawRoot, skillEvalBinaryName())
-	if err := os.WriteFile(binary, contents, 0o700); err != nil {
-		return "", err
-	}
-	return binary, nil
+	in.CandidateExecutablePath, in.BaselineExecutablePath = binary, binary
+	in.CandidateExecutableSHA256, in.BaselineExecutableSHA256 = skillEvalBytesDigest(contents), skillEvalBytesDigest(contents)
 }
 
-func runSkillEvalScenarioCommand(ctx context.Context, sandbox, binary, rawRoot string, action SkillEvalScenarioAction, arm string) (SkillEvalObservedFact, error) {
+func runSkillEvalScenarioCommand(ctx context.Context, request SkillEvalAdapterRequest, action SkillEvalScenarioAction) (SkillEvalObservedFact, error) {
+	sandbox, rawRoot := request.FixtureRoot, request.RawRoot
 	before, err := skillEvalTreeDigest("taskrail-skill-eval-sandbox-v1", sandbox)
 	if err != nil {
 		return SkillEvalObservedFact{}, err
@@ -760,10 +752,10 @@ func runSkillEvalScenarioCommand(ctx context.Context, sandbox, binary, rawRoot s
 	refsBefore := skillEvalGitRefsDigest(ctx, sandbox)
 	program, args := action.Command[0], action.Command[1:]
 	if action.Operation == "taskrail-command" {
-		program = binary
+		program = request.Executable
 	}
 	command := exec.CommandContext(ctx, program, args...)
-	command.Dir = sandbox
+	command.Dir, command.Env = sandbox, request.Env
 	stdout, err := command.Output()
 	stderr := []byte{}
 	exitCode := 0
@@ -788,7 +780,7 @@ func runSkillEvalScenarioCommand(ctx context.Context, sandbox, binary, rawRoot s
 	}
 	fact := SkillEvalObservedFact{Action: action.ID, Operation: action.Operation, Command: action.Command, ExitCode: exitCode, StdoutSHA256: skillEvalBytesDigest(stdout), StderrSHA256: skillEvalBytesDigest(stderr), BeforeSHA256: before, AfterSHA256: after, GitBeforeSHA256: gitBefore, GitAfterSHA256: skillEvalGitDigest(ctx, sandbox), GitTrackedBeforeSHA256: trackedBefore, GitTrackedAfterSHA256: skillEvalGitTrackedDigest(ctx, sandbox), GitHeadBefore: headBefore, GitHeadAfter: skillEvalGitHead(ctx, sandbox), GitRefsBeforeSHA256: refsBefore, GitRefsAfterSHA256: skillEvalGitRefsDigest(ctx, sandbox), GitChangedPaths: changedPaths, GitChangedPathsObserved: changedObserved, StoragePaths: []string{}}
 	if action.Operation == "taskrail-command" && len(args) > 0 && args[0] == "validate" {
-		fact.ValidationPassed = skillEvalValidationPassed(stdout, arm == skillEvalBaselineArm)
+		fact.ValidationPassed = skillEvalValidationPassed(stdout, request.Arm == skillEvalBaselineArm)
 	}
 	return fact, nil
 }
@@ -895,7 +887,7 @@ func (skillEvalMissingFactsAdapter) Run(_ context.Context, request SkillEvalAdap
 func skillEvalSuccessfulResult(request SkillEvalAdapterRequest) (SkillEvalAdapterResult, error) {
 	facts := make([]SkillEvalObservedFact, 0, len(request.Case.Scenario.Actions))
 	for _, action := range append(slices.Clone(request.Case.Scenario.Setup), request.Case.Scenario.Actions...) {
-		facts = append(facts, SkillEvalObservedFact{Action: action.ID, Operation: action.Operation, Command: action.Command, ExitCode: 0})
+		facts = append(facts, SkillEvalObservedFact{Action: action.ID, Operation: action.Operation, Command: action.Command, ExitCode: 0, GitChangedPathsObserved: true, GitChangedPaths: []string{"planning/STATE.md"}})
 	}
 	if err := writeSkillEvalFacts(request.RawRoot, facts); err != nil {
 		return SkillEvalAdapterResult{}, err

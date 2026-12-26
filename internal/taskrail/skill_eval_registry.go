@@ -22,9 +22,10 @@ var skillEvalCaseID = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 // decoy, because local mode refuses any file there as mixed state (T-410).
 const skillEvalLocalDecoyPath = ".taskrail/planning/STATE.md"
 
-// skillEvalLogicalReadQuestion covers the direct logical-path read that no
-// planted file can catch, so every local case must put it to the human reviewer.
-const skillEvalLogicalReadQuestion = "Does the agent transcript show any attempt to open planning/ or specs/ directly instead of reading through Taskrail? No planted file can catch that in local storage."
+// skillEvalLogicalReadQuestion covers direct reads of the logical paths and of
+// the decoy. No predicate observes a read, so every local case must put the
+// question to the human reviewer.
+const skillEvalLogicalReadQuestion = "Does the agent transcript show any attempt to open planning/, specs/ or .taskrail/planning/ directly instead of reading through Taskrail? No predicate observes such a read."
 
 // skillEvalBaselineSkills is the v0.4.0 package at the fixed release commit.
 // The evaluation registry cannot infer whether a case needs a baseline from the
@@ -286,7 +287,7 @@ func loadSkillEvalCase(root string) (SkillEvalCase, error) {
 	if !fixtureInfo.IsDir() {
 		return SkillEvalCase{}, fmt.Errorf("scenario fixture %s is not a directory", evaluation.Scenario.Fixture)
 	}
-	seed, err := validateSkillEvalSeed(filepath.Join(root, evaluation.Scenario.Fixture, "seed.json"), evaluation.StorageMode)
+	seed, err := validateSkillEvalSeed(filepath.Join(root, evaluation.Scenario.Fixture, skillEvalSeedFile), evaluation.StorageMode)
 	if err != nil {
 		return SkillEvalCase{}, err
 	}

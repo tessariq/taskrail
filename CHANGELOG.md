@@ -209,6 +209,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
   dry-run subject; disposable setup tests check every registered case.
 - Skill-eval human review questions refer to the actual agent transcript,
   rather than a stubbed transcript, including the spec-review comparisons.
+- Maintainer skill evaluations give each executed arm its own workspace, without
+  `seed.json` and with only its own `taskrail` on the supplied `PATH`. Callers
+  supply both binaries and skill packages; a digest mismatch or a harness file
+  in the setup facts stops the run.
 - Sequential `taskrail loop` children can each complete and verify a task in one
   invocation without colliding on the prior child's verification identity.
 - `taskrail loop` gives each staged executable a unique hash-prefixed path, so
