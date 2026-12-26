@@ -202,7 +202,14 @@ func TestSkillEvalRunnerExecutesCompleteRegistryWithWorkingBinary(t *testing.T) 
 		t.Fatalf("create short artifact root: %v", err)
 	}
 	t.Cleanup(func() { os.RemoveAll(in.ArtifactRoot) })
-	if syncErr := skillEvalDirectoryDurabilityError(t, in.ArtifactRoot); syncErr != nil {
+	// Windows CI prints skipped subtests but not the logs of passing tests, so only a
+	// subtest shows there that a host left out the local cases.
+	localStorage := false
+	t.Run("local storage cases supported", func(t *testing.T) {
+		requireRecoveryDirectoryDurability(t, in.ArtifactRoot)
+		localStorage = true
+	})
+	if !localStorage {
 		registry = slices.DeleteFunc(registry, func(item SkillEvalCase) bool {
 			return item.StorageMode == "local"
 		})
@@ -212,7 +219,6 @@ func TestSkillEvalRunnerExecutesCompleteRegistryWithWorkingBinary(t *testing.T) 
 				delete(in.CaseReviews, caseID)
 			}
 		}
-		t.Logf("local-storage cases omitted: host does not support durable directory sync: %v", syncErr)
 	}
 	stage, err := (SkillEvalRunner{}).Execute(context.Background(), in)
 	if err != nil {
@@ -256,19 +262,6 @@ func TestSkillEvalRunnerExecutesCompleteRegistryWithWorkingBinary(t *testing.T) 
 		}
 		t.Fatalf("complete registry outcome = %q; failed cases = %d", report.Outcome, failed)
 	}
-}
-
-func skillEvalDirectoryDurabilityError(t *testing.T, root string) error {
-	t.Helper()
-	directory, err := os.Open(root)
-	if err != nil {
-		t.Fatalf("open directory durability probe: %v", err)
-	}
-	syncErr := directory.Sync()
-	if err := directory.Close(); err != nil {
-		t.Fatalf("close directory durability probe: %v", err)
-	}
-	return syncErr
 }
 
 func TestRenderSkillEvalReportAcceptsExactIncompleteWaiver(t *testing.T) {

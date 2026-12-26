@@ -105,9 +105,7 @@ func TestSkillEvalRunnerObservesEachAgentWrite(t *testing.T) {
 			root := "."
 			if tc.mode == "local" {
 				root = local
-				if err := skillEvalDirectoryDurabilityError(t, in.ArtifactRoot); err != nil {
-					t.Skipf("local storage needs durable directory sync: %v", err)
-				}
+				requireRecoveryDirectoryDurability(t, in.ArtifactRoot)
 			}
 			stage, err := (SkillEvalRunner{}).Execute(t.Context(), in)
 			if err != nil {
