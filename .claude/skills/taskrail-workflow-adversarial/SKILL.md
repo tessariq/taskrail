@@ -36,7 +36,17 @@ do not contain the source helper and skip this source-only guard.
    and local storage modes; managed reads always use logical paths. Compute the
    lower-case spec SHA-256 without normalizing bytes: in committed storage over
    the spec's `HEAD` blob, because a checkout can convert line endings, and in
-   local storage over the returned content.
+   local storage over the returned content. In committed storage, Git can convert
+   the line endings of prior memory on checkout, and step 9 then refuses it.
+   `.gitattributes` prevents this with the line `<planning-dir>/reviews/** -text`,
+   or with another rule that keeps LF there. If neither is there, do not add it
+   yourself: before the first publication, tell the human to commit that line. If
+   the directory already holds committed files, tell the human to run, in this
+   order: `git rm -r -q -- <planning-dir>/reviews` (if it reports local changes,
+   stop and save them first, because the checkout discards them), add the line,
+   `git add .gitattributes`, `git checkout HEAD -- <planning-dir>/reviews`, and
+   `git commit -m "Keep exact line endings" -- .gitattributes`. Then restart this
+   step, because the commit changes `HEAD`.
 2. **Read prior memory through Taskrail.** Let `<planning-dir>` be the
    configured logical planning directory, `planning` by default, and `<memory>`
    the logical `<planning-dir>/reviews/workflow-adversarial/INDEX.json`. Run

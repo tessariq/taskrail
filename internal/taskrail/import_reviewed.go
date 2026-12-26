@@ -112,9 +112,9 @@ func (s *Service) reviewedImportCandidate(input ReviewedImportInput) (reviewedIm
 	if err != nil {
 		return none, err
 	}
-	reviewed, err := s.decodePublishedDecomposition(input, files, state, tasks)
+	reviewed, err := s.decodePublishedDecomposition(input, files, state, tasks, nil)
 	if err != nil {
-		return none, err
+		return none, s.explainConvertedImport(input, err)
 	}
 	if baseline := s.validateLedger(state, tasks); !baseline.Valid {
 		return none, invalidCandidate(MachineCodeValidationFailed, "reviewed import requires a valid repository baseline", baseline)
@@ -189,7 +189,7 @@ func (s *Service) readPublishedDecomposition(input ReviewedImportInput) (map[str
 			return nil, invalidArgumentsf("published decomposition file %s does not exist", subject.path)
 		}
 		if digestRaw(data) != subject.digest {
-			return nil, WithMachineErrorCode(MachineCodeSourceChanged, fmt.Errorf("%s does not match its expected SHA-256", subject.path))
+			return nil, s.explainConvertedImport(input, WithMachineErrorCode(MachineCodeSourceChanged, fmt.Errorf("%s does not match its expected SHA-256", subject.path)))
 		}
 	}
 	return files, nil
@@ -204,8 +204,9 @@ type publishedDecomposition struct {
 }
 
 // decodePublishedDecomposition proves the bundle's bindings to the active spec,
-// the post-spec review it cites, and the directory it was published under.
-func (s *Service) decodePublishedDecomposition(input ReviewedImportInput, files map[string][]byte, state *State, tasks []*Task) (publishedDecomposition, error) {
+// the post-spec review it cites, and the directory it was published under. A
+// non-nil converted checks the LF form of the spec and the post-spec review.
+func (s *Service) decodePublishedDecomposition(input ReviewedImportInput, files map[string][]byte, state *State, tasks []*Task, converted *convertedFiles) (publishedDecomposition, error) {
 	out := publishedDecomposition{directory: path.Dir(input.ReviewManifestPath)}
 	refuse := func(err error) (publishedDecomposition, error) {
 		return publishedDecomposition{}, WithMachineErrorCode(MachineCodeInvalidProposal, err)
@@ -227,6 +228,8 @@ func (s *Service) decodePublishedDecomposition(input ReviewedImportInput, files 
 	if out.specReviewFiles, err = s.readDecompositionSpecReview(manifest.SpecReviewManifestPath, version); err != nil {
 		return publishedDecomposition{}, err
 	}
+	out.spec = string(converted.restoreSpec(manifest.SpecPath, []byte(out.spec)))
+	out.specReviewFiles = converted.restoreDirectory(path.Dir(manifest.SpecReviewManifestPath), out.specReviewFiles)
 	taskIDs := make(map[string]struct{}, len(tasks))
 	for _, task := range tasks {
 		taskIDs[task.Frontmatter.ID] = struct{}{}

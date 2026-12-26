@@ -36,6 +36,19 @@ do not contain the source helper and skip this source-only guard.
    `prompt render`, while the round files inside it stay absent until each lens
    writes them. Do not start this flow while the specification is still
    incoherent or while an operator has not selected the version and session.
+   In committed storage, Git can convert the line endings of published reviews and
+   specs on checkout, and later commands then refuse the review. `.gitattributes`
+   prevents this with the lines `<planning-dir>/reviews/** -text` and
+   `<specs-dir>/** -text`, or with another rule that keeps LF there. If neither is
+   there, do not add it yourself. Before the first publication, tell the human to
+   run, in this order: `git rm -r -q -- <specs-dir>` (if it reports local changes,
+   stop and save them first, because the checkout discards them), add the lines at
+   the end of `.gitattributes`, `git add .gitattributes`,
+   `git checkout HEAD -- <specs-dir>`, and
+   `git commit -m "Keep exact line endings" -- .gitattributes`. If
+   `<planning-dir>/reviews` holds committed files, both directory commands name it
+   too. Leave the specs out if a published review binds a spec with CRLF. Then
+   restart this step.
 2. **Render and hand off four isolated lenses per round.** Rounds number
    consecutively from 1; round `<n>` stages each lens at
    `<proposal-dir>/round-<n>-<lens>.json`. For each lens, render its own prompt

@@ -754,11 +754,12 @@ func (s *Service) decompositionReviewPublication(input ReviewPublishInput) (deco
 	for _, task := range tasks {
 		taskIDs[task.Frontmatter.ID] = struct{}{}
 	}
-	bundle, err := DecodeDecompositionBundle(files, DecompositionSubjects{
+	subjects := DecompositionSubjects{
 		SpecPath: specPath, Spec: spec, SpecReviewManifestPath: input.SpecReview, SpecReviewFiles: specReviewFiles, TaskIDs: taskIDs,
-	})
+	}
+	bundle, err := DecodeDecompositionBundle(files, subjects)
 	if err != nil {
-		return out, WithMachineErrorCode(MachineCodeInvalidProposal, err)
+		return out, s.explainConvertedSpecReview(files, subjects, WithMachineErrorCode(MachineCodeInvalidProposal, err))
 	}
 	bindings := make([]ReviewPromptBinding, len(bundle.Reviews))
 	for i, review := range bundle.Reviews {

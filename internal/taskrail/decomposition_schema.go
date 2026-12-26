@@ -90,22 +90,11 @@ func DecodeDecompositionBundle(files map[string][]byte, subjects DecompositionSu
 	if subjects.SpecPath == "" || subjects.SpecReviewManifestPath == "" || !utf8.Valid(subjects.Spec) || len(subjects.SpecReviewFiles) == 0 {
 		return bundle, fmt.Errorf("decomposition subjects are incomplete or selected spec is not UTF-8")
 	}
-	specReview, err := DecodeSpecReviewBundle(subjects.SpecReviewFiles)
-	if err != nil {
-		return bundle, fmt.Errorf("post-spec review bundle: %w", err)
-	}
-	if specReview.Manifest.SchemaVersion != 2 {
-		return bundle, fmt.Errorf("decomposition requires post-spec review manifest schema_version 2")
-	}
-	if specReview.Manifest.SpecPath != subjects.SpecPath || specReview.Manifest.SpecSHA256 != digestRaw(subjects.Spec) {
-		return bundle, fmt.Errorf("post-spec review manifest does not bind selected spec exact bytes")
-	}
-	for _, disposition := range specReview.Manifest.Dispositions {
-		if disposition.Disposition == "deferred" && (disposition.Severity == "high" || disposition.Severity == "medium") {
-			return bundle, fmt.Errorf("post-spec review manifest defers high or medium finding %q", disposition.FindingID)
-		}
+	if err := validatePostSpecReview(subjects); err != nil {
+		return bundle, err
 	}
 
+	var err error
 	if bundle.Draft, err = decodeReviewedDraft(files["draft.json"]); err != nil {
 		return bundle, fmt.Errorf("draft.json: %w", err)
 	}
@@ -146,6 +135,27 @@ func DecodeDecompositionBundle(files map[string][]byte, subjects DecompositionSu
 		bundle.Raw[name] = append([]byte(nil), raw...)
 	}
 	return bundle, nil
+}
+
+// validatePostSpecReview proves that the cited post-spec review is final and
+// binds the selected spec.
+func validatePostSpecReview(subjects DecompositionSubjects) error {
+	specReview, err := DecodeSpecReviewBundle(subjects.SpecReviewFiles)
+	if err != nil {
+		return fmt.Errorf("post-spec review bundle: %w", err)
+	}
+	if specReview.Manifest.SchemaVersion != 2 {
+		return fmt.Errorf("decomposition requires post-spec review manifest schema_version 2")
+	}
+	if specReview.Manifest.SpecPath != subjects.SpecPath || specReview.Manifest.SpecSHA256 != digestRaw(subjects.Spec) {
+		return fmt.Errorf("post-spec review manifest does not bind selected spec exact bytes")
+	}
+	for _, disposition := range specReview.Manifest.Dispositions {
+		if disposition.Disposition == "deferred" && (disposition.Severity == "high" || disposition.Severity == "medium") {
+			return fmt.Errorf("post-spec review manifest defers high or medium finding %q", disposition.FindingID)
+		}
+	}
+	return nil
 }
 
 func decodeReviewedDraft(data []byte) (ReviewedImportDraft, error) {

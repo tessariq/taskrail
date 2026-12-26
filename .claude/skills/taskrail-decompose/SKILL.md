@@ -58,6 +58,19 @@ Installed adopter repositories skip this source-only guard.
    An inactive session is draft/review-only: stop before publication or import.
    A human must activate the spec and explicitly start a new session before the
    active-spec publication, apply, validation, and coverage steps.
+   In committed storage, Git can convert the line endings of published reviews and
+   specs on checkout, and publication and import then refuse them.
+   `.gitattributes` prevents this with the lines `<planning-dir>/reviews/** -text`
+   and `<specs-dir>/** -text`, or with another rule that keeps LF there. If
+   neither is there, do not add it yourself. Before the first publication, tell
+   the human to run, in this order: `git rm -r -q -- <specs-dir>` (if it reports
+   local changes, stop and save them first, because the checkout discards them),
+   add the lines at the end of `.gitattributes`, `git add .gitattributes`,
+   `git checkout HEAD -- <specs-dir>`, and
+   `git commit -m "Keep exact line endings" -- .gitattributes`. If
+   `<planning-dir>/reviews` holds committed files, both directory commands name it
+   too. Leave the specs out if a published review binds a spec with CRLF. Then
+   restart this step.
 2. **Create an ignored proposal directory.** Run `${TASKRAIL:-taskrail} status
    --json` and consume its exact `storage.artifacts_dir`. Choose one portable
    session ID and an effectively ignored directory under the reported transient

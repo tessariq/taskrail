@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-26T20:47:12Z"
+updated_at: "2026-12-26T22:12:06Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-509-ignore-artifacts-after-promotion at 2026-12-26T20:47:12Z id 7ed4cd2c50ebb66638baee960f6cacfe
-last_verification_id: 7ed4cd2c50ebb66638baee960f6cacfe
-last_verified_completion_id: f9568ed2eb42d01e23798c94ca552f84
+last_verification_result: pass for T-522-keep-published-reviews-exact-in-crlf-checkouts at 2026-12-26T22:12:06Z id 317a730aa7613f64a9a44a26503e1c32
+last_verification_id: 317a730aa7613f64a9a44a26503e1c32
+last_verified_completion_id: e123ad737691e3fd21b0084ba772eaab
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-509-ignore-artifacts-after-promotion at 2026-12-26T20:47:12Z id 7ed4cd2c50ebb66638baee960f6cacfe
+- pass for T-522-keep-published-reviews-exact-in-crlf-checkouts at 2026-12-26T22:12:06Z id 317a730aa7613f64a9a44a26503e1c32
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 108
 - in_progress: 0
-- completed: 429
+- completed: 430
 - blocked: 0
 - cancelled: 0

@@ -207,7 +207,7 @@ func (s *Service) workflowMemory(logical string) ([]byte, error) {
 		return nil, reviewInputError("read workflow memory", err)
 	}
 	if _, err := DecodeWorkflowIndex(data); err != nil {
-		return nil, WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("decode workflow memory: %w", err))
+		return nil, s.explainConvertedMemory(logical, data, WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("decode workflow memory: %w", err)))
 	}
 	return data, nil
 }

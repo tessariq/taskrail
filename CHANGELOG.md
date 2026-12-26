@@ -86,6 +86,13 @@ All notable user-visible changes to Taskrail will be documented in this file.
   - `init` lists each backup of an edited skill in `writes` with kind `skill`.
   - `loop --dry-run` reports `taskrail_metadata_commit_required: false` in local
     storage.
+- `review publish --type workflow`, `review publish --type decomposition`, and the
+  import of a reviewed decomposition now explain a refusal that is caused only by
+  line endings which Git converted on checkout, mainly on Windows. The message names
+  the file, the `.gitattributes` rule for the configured directory, and the steps
+  that restore the exact files. The files are still refused, and the error codes are
+  unchanged. `docs/commands.md` and the review skills name the rule to commit before
+  the first publication.
 - `verify` now refuses a task whose status is unknown, with `invalid_status` and before
   it writes, also in text mode. Before, `--result pass --json` recorded the
   verification, printed no JSON document, and exited 1.

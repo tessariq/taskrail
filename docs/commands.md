@@ -387,6 +387,60 @@ Taskrail observed or certified the external review process. Implementation revie
 remains instructed by the separate `task-implementation` flow and is outside
 review-artifact publication.
 
+### Keeping published reviews exact
+
+Taskrail compares published reviews byte for byte. In committed storage, Git can
+convert their line endings when it writes the files again, for example in a clone or
+after a branch switch with `core.autocrlf=true`, the usual setting on Windows. The
+next workflow review, decomposition publication, or reviewed import then refuses,
+although `git status` is clean.
+
+To avoid this, set up two lines in `.gitattributes` before the first publication.
+First remove the files, so that Git writes them again later:
+
+```sh
+git rm -r -q -- planning/reviews specs
+```
+
+If this reports local changes, stop and save them first, for example with
+`git stash push -- planning/reviews specs`. The checkout below discards them. Then add
+these as new lines at the end of `.gitattributes`:
+
+```gitattributes
+planning/reviews/** -text
+specs/** -text
+```
+
+Restore the files with the new rule, and commit it:
+
+```sh
+git add .gitattributes
+git checkout HEAD -- planning/reviews specs
+git commit -m "Keep exact line endings" -- .gitattributes
+```
+
+- Use the configured `planning_dir` and `specs_dir`, and put a pattern with a space in
+  double quotes. Leave a directory without committed files out of the two directory
+  commands, but add its line.
+- The `specs` line is for spec reviews and decompositions, which also bind the exact
+  spec. If a published spec review was made of a spec with CRLF, that spec must stay
+  CRLF: leave `specs` and its line out.
+- Do not commit the lines first. Git does not rewrite files that are already checked
+  out, and it can then show every converted file as modified. That can also happen when
+  you pull the lines. Do not commit those files, because that stores the converted
+  bytes. `git diff --ignore-cr-at-eol` shows only real changes. After a stash,
+  `git stash show --numstat --ignore-cr-at-eol` lists the files that you changed, and
+  `git restore --source=stash -- <file>` gets one back. Save it with LF line endings.
+- A `.gitattributes` in a subdirectory can override these lines.
+- A rule such as `* text=auto eol=lf` that keeps LF everywhere works too, and local
+  storage is not affected.
+
+When a refusal is caused only by converted line endings, it names a converted file and
+prints these steps for the directories it needs. If the last commit itself holds a file
+with CRLF, a checkout cannot restore it, and the steps also say to save that file with
+LF. A file that is not committed, or that differs from the last commit in any other way,
+is refused without steps.
+
 ### Publishing a workflow review
 
 Stage `report.json` as the only file of the ignored directory

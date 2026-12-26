@@ -64,7 +64,17 @@ do not contain the source helper and skip this source-only guard.
    clean. Stage at least one finding that covers the placeholder sections, or
    refuse explicitly by stating the refusal and stopping without staging or
    publishing a review.
-5. **Preview and publish.** Run `${TASKRAIL:-taskrail} review publish --type task
+5. **Preview and publish.** In committed storage, Git can convert the line endings
+   of published reviews on checkout, which changes their digests. `.gitattributes`
+   prevents this with the line `<planning-dir>/reviews/** -text`, or with another
+   rule that keeps LF there. If neither is there, do not add it yourself: before
+   the first publication, tell the human to commit that line. If the directory
+   already holds committed files, tell the human to run, in this order:
+   `git rm -r -q -- <planning-dir>/reviews` (if it reports local changes, stop and
+   save them first, because the checkout discards them), add the line,
+   `git add .gitattributes`, `git checkout HEAD -- <planning-dir>/reviews`, and
+   `git commit -m "Keep exact line endings" -- .gitattributes`.
+   Then run `${TASKRAIL:-taskrail} review publish --type task
    --proposal <proposal> --destination <destination> --task <task-id>
    --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --dry-run --json`.
    Consume validation and subjects. If it is valid and the destination remains
