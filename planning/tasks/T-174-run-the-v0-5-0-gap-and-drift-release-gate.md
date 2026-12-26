@@ -86,6 +86,14 @@ dependencies:
     - T-492-keep-note-text-from-breaking-the-task-file
     - T-494-keep-state-valid-when-the-last-verified-task-is
     - T-499-keep-unindented-dependency-lists-when-editing-them
+    - T-502-back-up-edited-local-skills
+    - T-503-import-reviewed-drafts-in-local-mode
+    - T-504-publish-workflow-reviews-from-the-skill
+    - T-505-match-json-results-to-the-contract
+    - T-506-print-a-lock-recovery-that-works
+    - T-507-warn-about-local-head-drift
+    - T-508-name-init-in-uninitialized-repositories
+    - T-509-ignore-artifacts-after-promotion
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
