@@ -36,6 +36,41 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `--json` results now match the machine contract. Consumers that decoded v0.4.0
+  results must adapt to these changes under `result`; text output is unchanged:
+  - `validate` returns each of `violations`, and `repair`, `task rename`,
+    `task repoint`, `recover`, and every other result with `validation` return each
+    of `validation.violations`, as an object with `code`, `message`, and `path`
+    instead of a string. `docs/commands.md` lists the codes.
+  - `task loop list` and `loop --dry-run` give violations a more specific `code`
+    than `repository_invalid` where one exists, and a `path` when one file is
+    affected. So does the `validation` of a `loop --result-file` report.
+  - `next` returns `task_id`, `title`, and `priority` as `null` when no task is
+    eligible, and `status` does so under `next`. For a task without a title, both
+    return `title: ""` instead of leaving it out.
+  - `stats` returns `scope: null` without `--active-spec`.
+  - `spec activate` returns `previous_spec_path: null` instead of `""` when `STATE.md`
+    held no path.
+  - `next` and `status` return `priority: null` for a priority that does not exist.
+  - `spec show` always returns `content` and `anchors`, one of them `null` or `[]`.
+  - `coverage --gaps` returns `selected_area: null` without `--area`, and
+    `task_id: null` for a signal about an area.
+  - `repair` always returns `changes` and `body_diff`.
+  - `verify` returns `followup_task_id: null` without a follow-up.
+  - `retrofit` always returns `mapping`, `bootstrap`, and `validation`.
+  - `import` previews, also in `retrofit`, always return `state_seed`,
+    `draft.tasks`, `draft.spec_sections`, `dependencies`, and section `body`.
+  - `import --apply` of a v1 draft adds `schema_version`, `applied`, `coverage`, and
+    `validation`, and always returns `spec_path`, `tasks`, and `tasks[].key`.
+  - `init` lists each backup of an edited skill in `writes` with kind `skill`.
+  - `loop --dry-run` reports `taskrail_metadata_commit_required: false` in local
+    storage.
+- `verify` now refuses a task whose status is unknown, with `invalid_status` and before
+  it writes, also in text mode. Before, `--result pass --json` recorded the
+  verification, printed no JSON document, and exited 1.
+- Most `--json` errors about an unreadable task file now name it in `details.paths`,
+  and most refusals because validation failed list the reasons in
+  `details.violations`.
 - `import` previews and applies a published decomposition in committed and local
   storage, with the documented JSON result. Name it by its logical path; absolute
   and `./` draft paths are now refused.

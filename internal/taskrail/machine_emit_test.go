@@ -353,3 +353,15 @@ func TestMachineOutcomeExitClassificationMatchesHumanMode(t *testing.T) {
 		})
 	}
 }
+
+// A task file can have any name. A violation about it must not cost the document.
+func TestViolationAboutANameThatIsNotUTF8KeepsTheDocument(t *testing.T) {
+	t.Parallel()
+	violation := newViolation(violationTaskUnreadable, "planning/tasks/T-1\xff.md", "parse task T-1\xff.md")
+	document, err := EncodeMachineDocument(MachineOutcome{Command: "loop", Surface: MachineSurfaceStdout, Error: &MachineError{
+		Code: MachineCodeValidationFailed, Message: "invalid", Details: MachineErrorDetails{Violations: Violations{violation}},
+	}})
+	if err != nil || !strings.Contains(string(document), `"path": null`) {
+		t.Fatalf("document = %s, %v; want one without the path", document, err)
+	}
+}

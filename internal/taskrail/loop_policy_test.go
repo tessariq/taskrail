@@ -105,7 +105,7 @@ func TestValidateTaskLoopPolicyFrontmatter(t *testing.T) {
 			if tt.want == "" && !result.Valid {
 				t.Fatalf("violations = %v, want valid", result.Violations)
 			}
-			if tt.want != "" && !containsString(result.Violations, tt.want) {
+			if tt.want != "" && !containsString(result.Violations.Messages(), tt.want) {
 				t.Fatalf("violations = %v, want substring %q", result.Violations, tt.want)
 			}
 		})
@@ -180,7 +180,7 @@ updated_at: "2026-03-31T00:00:00Z"
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if result.Validation.Valid || !containsString(result.Validation.Violations, "loop_policy must be a string") {
+	if result.Validation.Valid || !containsString(result.Validation.Violations.Messages(), "loop_policy must be a string") {
 		t.Fatalf("post-write validation = %+v, want preserved null policy violation", result.Validation)
 	}
 	data, err := os.ReadFile(path)
@@ -223,7 +223,7 @@ func TestValidateRefusesLegacyAutonomyFileWithoutReadingIt(t *testing.T) {
 		t.Fatalf("Validate: %v", err)
 	}
 	for _, want := range []string{"AUTONOMY.tsv", "remove", "taskrail task loop allow|hold"} {
-		if !containsString(result.Violations, want) {
+		if !containsString(result.Violations.Messages(), want) {
 			t.Fatalf("violations = %v, want remediation substring %q", result.Violations, want)
 		}
 	}

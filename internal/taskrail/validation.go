@@ -21,10 +21,14 @@ func (s *Service) Validate() (ValidationResult, error) {
 	}
 	violations := s.layoutViolations()
 	if stateErr != nil {
-		violations = append(violations, stateErr.Error())
+		violations = append(violations, newViolation(MachineFailureFor(stateErr).Code, s.reportedStatePath(), "%v", stateErr))
 	}
 	if taskErr != nil {
-		violations = append(violations, taskErr.Error())
+		violation := errorViolation(taskErr)
+		if len(MachineFailureFor(taskErr).Paths) != 0 {
+			violation.Code = violationTaskUnreadable
+		}
+		violations = append(violations, violation)
 	}
 	return ValidationResult{Violations: violations}, nil
 }
@@ -40,25 +44,28 @@ func (s *Service) validateLedger(state *State, tasks []*Task) ValidationResult {
 // layoutViolations reports the on-disk structural checks, split out of Validate
 // so a caller holding state and tasks in memory can run the same rules without
 // re-reading them (validateInMemory, validateLedger).
-func (s *Service) layoutViolations() []string {
-	violations := make([]string, 0)
+func (s *Service) layoutViolations() Violations {
+	violations := make(Violations, 0)
 	// Artifacts (ArtifactsDir/VerifyDir) are gitignored output and empty on a
 	// clean checkout, so they are not required; verify creates them on demand.
 	for _, requiredDir := range []string{s.paths.SpecsDir, s.paths.PlanningDir} {
 		if !dirExists(requiredDir) {
-			violations = append(violations, fmt.Sprintf("missing required directory %s", s.paths.logicalManagedPath(requiredDir)))
+			logical := s.paths.logicalManagedPath(requiredDir)
+			violations = append(violations, newViolation(MachineCodeNotInitialized, logical, "missing required directory %s", logical))
 		}
 	}
 	for _, requiredFile := range []string{filepath.Join(s.paths.SpecsDir, "README.md"), s.paths.StateFile} {
 		if !fileExists(requiredFile) {
-			violations = append(violations, fmt.Sprintf("missing required file %s", s.paths.logicalManagedPath(requiredFile)))
+			logical := s.paths.logicalManagedPath(requiredFile)
+			violations = append(violations, newViolation(MachineCodeNotInitialized, logical, "missing required file %s", logical))
 		}
 	}
 	legacyPolicy := filepath.Join(s.paths.PlanningDir, "AUTONOMY.tsv")
+	logicalPolicy := s.paths.logicalManagedPath(legacyPolicy)
 	if _, err := os.Lstat(legacyPolicy); err == nil {
-		violations = append(violations, fmt.Sprintf("unsupported legacy input %s: record any intended decisions and reasons, remove the entry manually, complete any required layout upgrade, then use taskrail task loop allow|hold <task-id> --reason <reason>; tasks without explicit policy remain implicit hold", s.paths.logicalManagedPath(legacyPolicy)))
+		violations = append(violations, newViolation(MachineCodeUnsupported, logicalPolicy, "unsupported legacy input %s: record any intended decisions and reasons, remove the entry manually, complete any required layout upgrade, then use taskrail task loop allow|hold <task-id> --reason <reason>; tasks without explicit policy remain implicit hold", logicalPolicy))
 	} else if !errors.Is(err, os.ErrNotExist) {
-		violations = append(violations, fmt.Sprintf("inspect unsupported legacy input %s: %v", s.paths.logicalManagedPath(legacyPolicy), fsCause(err)))
+		violations = append(violations, newViolation(MachineCodeUnsupported, logicalPolicy, "inspect unsupported legacy input %s: %v", logicalPolicy, fsCause(err)))
 	}
 	return violations
 }
@@ -77,32 +84,36 @@ func (s *Service) validateInMemory(state *State, tasks []*Task) ValidationResult
 	return ValidationResult{Valid: len(violations) == 0, Violations: violations}
 }
 
-func (s *Service) validateState(state *State) []string {
-	violations := make([]string, 0)
+func (s *Service) validateState(state *State) Violations {
+	violations := make(Violations, 0)
+	statePath := s.reportedStatePath()
+	report := func(code, message string) {
+		violations = append(violations, newViolation(code, statePath, "%s", message))
+	}
 	expectedSchema := s.stateSchemaVersion()
 	if state.Frontmatter.SchemaVersion != expectedSchema {
-		violations = append(violations, fmt.Sprintf("state schema_version must be %d", expectedSchema))
+		report(MachineCodeIncompatibleLayout, fmt.Sprintf("state schema_version must be %d", expectedSchema))
 	}
 	if expectedSchema >= stateSchemaVersionLayout2 {
 		// Reject reintroduced prose rather than letting a later writer silently
 		// erase it (specs/v0.5.0.md#layout-compatibility-and-upgrade).
 		if state.Frontmatter.ContinuationNotes != nil {
-			violations = append(violations, "state schema 2 must not carry continuation_notes")
+			report(MachineCodeIncompatibleLayout, "state schema 2 must not carry continuation_notes")
 		}
 		if hasMarkdownHeading(state.Body, "Notes") {
-			violations = append(violations, "state schema 2 must not render a Notes section")
+			report(MachineCodeIncompatibleLayout, "state schema 2 must not render a Notes section")
 		}
 	}
 	if strings.TrimSpace(state.Frontmatter.ActiveSpecPath) == "" {
-		violations = append(violations, "state active_spec_path must not be empty")
+		report(MachineCodeRepositoryInvalid, "state active_spec_path must not be empty")
 	} else if err := s.validateActiveSpecCoherence(state); err != nil {
-		violations = append(violations, err.Error())
+		report(MachineCodeRepositoryInvalid, err.Error())
 	}
 	if strings.TrimSpace(state.Frontmatter.StatusSummary) == "" {
-		violations = append(violations, "state status_summary must not be empty")
+		report(MachineCodeRepositoryInvalid, "state status_summary must not be empty")
 	}
-	violations = append(violations, validateStateVerificationFields(state.Frontmatter)...)
-	violations = append(violations, stateArtifactRefsForPrefix(state.Frontmatter, s.logicalArtifactPrefix())...)
+	violations = append(violations, violationsAt(MachineCodeRepositoryInvalid, statePath, validateStateVerificationFields(state.Frontmatter))...)
+	violations = append(violations, violationsAt(violationArtifactReference, statePath, stateArtifactRefsForPrefix(state.Frontmatter, s.logicalArtifactPrefix()))...)
 	return violations
 }
 
@@ -358,8 +369,8 @@ func cycleSignature(cycle []string) string {
 	return strings.Join(rotated, ">")
 }
 
-func (s *Service) validateTasks(state *State, tasks []*Task) []string {
-	violations := make([]string, 0)
+func (s *Service) validateTasks(state *State, tasks []*Task) Violations {
+	violations := make(Violations, 0)
 	seen := make(map[string]struct{}, len(tasks))
 	// seenPrefix maps a numeric prefix to the first id that claimed it, so two
 	// distinct ids sharing a `^T-(\d+)` prefix (e.g. T-001 and
@@ -372,7 +383,7 @@ func (s *Service) validateTasks(state *State, tasks []*Task) []string {
 	canonical := make([]*Task, 0, len(tasks))
 	for _, task := range tasks {
 		if _, ok := seen[task.Frontmatter.ID]; ok {
-			violations = append(violations, fmt.Sprintf("duplicate task id %s", task.Frontmatter.ID))
+			violations = append(violations, newViolation(violationTaskIDConflict, s.violationTaskPath(task), "duplicate task id %s", task.Frontmatter.ID))
 			continue
 		}
 		seen[task.Frontmatter.ID] = struct{}{}
@@ -380,7 +391,7 @@ func (s *Service) validateTasks(state *State, tasks []*Task) []string {
 
 		if prefix, ok := taskNumericPrefix(task.Frontmatter.ID); ok {
 			if firstID, collides := seenPrefix[prefix]; collides {
-				violations = append(violations, fmt.Sprintf("tasks %s and %s share numeric id prefix T-%03d", firstID, task.Frontmatter.ID, prefix))
+				violations = append(violations, newViolation(violationTaskIDConflict, s.violationTaskPath(task), "tasks %s and %s share numeric id prefix T-%03d", firstID, task.Frontmatter.ID, prefix))
 			} else {
 				seenPrefix[prefix] = task.Frontmatter.ID
 			}
@@ -392,12 +403,12 @@ func (s *Service) validateTasks(state *State, tasks []*Task) []string {
 	for _, task := range tasks {
 		for _, dep := range task.Frontmatter.Dependencies {
 			if _, ok := seen[dep]; !ok {
-				violations = append(violations, fmt.Sprintf("task %s depends on missing task %s", task.Frontmatter.ID, dep))
+				violations = append(violations, newViolation(MachineCodeTaskNotFound, s.violationTaskPath(task), "task %s depends on missing task %s", task.Frontmatter.ID, dep))
 			}
 		}
 	}
 
-	violations = append(violations, detectDependencyCycles(tasks)...)
+	violations = append(violations, violationsAt(MachineCodeDependencyCycle, "", detectDependencyCycles(tasks))...)
 
 	inProgress := inProgressTasks(canonical)
 	if len(inProgress) > 1 {
@@ -405,10 +416,10 @@ func (s *Service) validateTasks(state *State, tasks []*Task) []string {
 		for _, task := range inProgress {
 			ids = append(ids, task.Frontmatter.ID)
 		}
-		violations = append(violations, fmt.Sprintf("multiple in_progress tasks: %s", strings.Join(ids, ", ")))
+		violations = append(violations, newViolation(MachineCodeInvalidStatus, "", "multiple in_progress tasks: %s", strings.Join(ids, ", ")))
 	}
 	if violation := validateCurrentTaskBinding(state.Frontmatter.CurrentTask, inProgress); violation != "" {
-		violations = append(violations, violation)
+		violations = append(violations, newViolation(violationStateDrift, s.reportedStatePath(), "%s", violation))
 	}
 
 	return violations
@@ -416,45 +427,53 @@ func (s *Service) validateTasks(state *State, tasks []*Task) []string {
 
 // validateTaskFields reports the rules that judge one task file on its own,
 // independent of the other tasks.
-func (s *Service) validateTaskFields(task *Task) []string {
-	violations := make([]string, 0)
-	if task.Frontmatter.ID == "" {
-		logicalPath := task.Path
-		if logicalPath == "" {
-			logicalPath = s.paths.logicalManagedPath(task.Filename)
-		}
-		violations = append(violations, fmt.Sprintf("task file %s missing id", logicalPath))
+func (s *Service) validateTaskFields(task *Task) Violations {
+	violations := make(Violations, 0)
+	id, taskPath := task.Frontmatter.ID, s.violationTaskPath(task)
+	report := func(code, format string, args ...any) {
+		violations = append(violations, newViolation(code, taskPath, format, args...))
 	}
-	if base := filepath.Base(task.Filename); base != task.Frontmatter.ID+".md" {
-		violations = append(violations, fmt.Sprintf("task %s filename must be %s.md", task.Frontmatter.ID, task.Frontmatter.ID))
+	if id == "" {
+		report(MachineCodeRepositoryInvalid, "task file %s missing id", taskPath)
+	}
+	if base := filepath.Base(task.Filename); base != id+".md" {
+		report(MachineCodeRepositoryInvalid, "task %s filename must be %s.md", id, id)
 	}
 	if _, ok := validStatuses[task.Frontmatter.Status]; !ok {
-		violations = append(violations, fmt.Sprintf("task %s has invalid status %q", task.Frontmatter.ID, task.Frontmatter.Status))
+		report(MachineCodeInvalidStatus, "task %s has invalid status %q", id, task.Frontmatter.Status)
 	}
 	if _, ok := validPriorites[task.Frontmatter.Priority]; !ok {
-		violations = append(violations, fmt.Sprintf("task %s has invalid priority %q", task.Frontmatter.ID, task.Frontmatter.Priority))
+		report(MachineCodeRepositoryInvalid, "task %s has invalid priority %q", id, task.Frontmatter.Priority)
 	}
 	for _, violation := range ValidateCompletionVerificationMetadata(task.Frontmatter.Status, task.Frontmatter.CompletionVerificationMetadata) {
-		violations = append(violations, fmt.Sprintf("task %s lifecycle metadata: %s", task.Frontmatter.ID, violation))
+		report(MachineCodeRepositoryInvalid, "task %s lifecycle metadata: %s", id, violation)
 	}
 	for _, violation := range ValidateLoopPolicyMetadata(task.Frontmatter.LoopPolicyMetadata) {
-		violations = append(violations, fmt.Sprintf("task %s loop policy: %s", task.Frontmatter.ID, violation))
+		report(MachineCodePolicyInvalid, "task %s loop policy: %s", id, violation)
 	}
 	for _, field := range loopPolicyFieldsInBody(task.Body) {
-		violations = append(violations, fmt.Sprintf("task %s has %s outside frontmatter", task.Frontmatter.ID, field))
+		report(MachineCodePolicyInvalid, "task %s has %s outside frontmatter", id, field)
 	}
 	for _, dep := range task.Frontmatter.Dependencies {
-		if dep == task.Frontmatter.ID {
-			violations = append(violations, fmt.Sprintf("task %s cannot depend on itself", task.Frontmatter.ID))
+		if dep == id {
+			report(MachineCodeDependencyCycle, "task %s cannot depend on itself", id)
 		}
 	}
 	if strings.TrimSpace(task.Frontmatter.SpecRef) == "" {
-		violations = append(violations, fmt.Sprintf("task %s missing spec_ref", task.Frontmatter.ID))
+		report(violationSpecRefInvalid, "task %s missing spec_ref", id)
 	} else if _, err := s.validateSpecRef(task.Frontmatter.SpecRef); err != nil {
-		violations = append(violations, fmt.Sprintf("task %s invalid spec_ref: %v", task.Frontmatter.ID, err))
+		report(violationSpecRefInvalid, "task %s invalid spec_ref: %v", id, err)
 	}
-	violations = append(violations, taskArtifactRefsForPrefix(task, s.logicalArtifactPrefix())...)
+	violations = append(violations, violationsAt(violationArtifactReference, taskPath, taskArtifactRefsForPrefix(task, s.logicalArtifactPrefix()))...)
 	return violations
+}
+
+// violationTaskPath is empty for a task that was never read from a file.
+func (s *Service) violationTaskPath(task *Task) string {
+	if task.Path != "" || task.Filename == "" {
+		return task.Path
+	}
+	return s.paths.logicalManagedPath(task.Filename)
 }
 
 func validateCurrentTaskBinding(currentTask string, inProgress []*Task) string {

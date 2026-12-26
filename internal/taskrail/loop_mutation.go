@@ -112,8 +112,7 @@ func (s *Service) MutateTaskLoopPolicy(input LoopPolicyMutationInput) (result Lo
 		Validation: validation,
 	}
 	if !validation.Valid {
-		return result, WithMachineErrorCode(MachineCodeValidationFailed,
-			fmt.Errorf("task loop %s candidate failed validation: %s", input.Operation, strings.Join(validation.Violations, "; ")))
+		return result, invalidCandidate(MachineCodeValidationFailed, fmt.Sprintf("task loop %s candidate failed validation", input.Operation), validation)
 	}
 	if input.DryRun {
 		return result, nil

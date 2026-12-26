@@ -30,8 +30,8 @@ type RepairChange struct {
 type RepairResult struct {
 	Applied    bool              `json:"applied"`
 	Changes    []RepairChange    `json:"changes"`
-	BodyDiff   []string          `json:"body_diff,omitempty"`
-	Validation *ValidationResult `json:"validation,omitempty"`
+	BodyDiff   []string          `json:"body_diff"`
+	Validation *ValidationResult `json:"validation"`
 }
 
 // Repair conservatively heals mechanical STATE.md inconsistencies: a current_task
@@ -111,7 +111,7 @@ func (s *Service) repairApply(own repotx.Ownership) (RepairResult, error) {
 func repairCurrentTask(fm *StateFrontmatter, tasks []*Task) []RepairChange {
 	inProgress := inProgressTasks(tasks)
 	if len(inProgress) > 1 {
-		return nil
+		return []RepairChange{}
 	}
 
 	// The expected pointer: the single in_progress task, or empty when none is.
@@ -181,7 +181,7 @@ func repairIdlePointers(fm *StateFrontmatter, tasks []*Task) []RepairChange {
 // lines are effectively unique, so order-preserving set differences read clearly.
 func lineDiff(oldText, newText string) []string {
 	if oldText == newText {
-		return nil
+		return []string{}
 	}
 	oldLines := nonBlankLines(oldText)
 	newLines := nonBlankLines(newText)

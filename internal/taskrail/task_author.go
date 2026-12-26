@@ -95,7 +95,7 @@ func (s *Service) TaskAuthor(input TaskAuthorInput) (result TaskAuthorResult, er
 	preview := withTaskBody(tasks, target, candidateBody)
 	validation := s.validateInMemory(state, preview)
 	if !validation.Valid {
-		return result, WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("task author candidate failed validation: %s", strings.Join(validation.Violations, "; ")))
+		return result, invalidCandidate(MachineCodeInvalidProposal, "task author candidate failed validation", validation)
 	}
 	result = TaskAuthorResult{
 		TaskID: input.TaskID, TaskPath: target.Path, TaskSHA256Before: digestRaw(before),
@@ -169,7 +169,7 @@ func (s *Service) taskAuthorRevalidate(corpus []string, state *State, preview []
 			testHookWriterValidated()
 		}
 		if got := s.validateInMemory(state, preview); !got.Valid {
-			return fmt.Errorf("task author candidate failed validation: %s", strings.Join(got.Violations, "; "))
+			return fmt.Errorf("task author candidate failed validation: %s", strings.Join(got.Violations.Messages(), "; "))
 		}
 		return nil
 	}

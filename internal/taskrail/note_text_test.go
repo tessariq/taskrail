@@ -68,11 +68,11 @@ func TestNoteTextNeverChangesHowTheFilesAreRead(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if taskVerificationRecorded(readBytes(t, filepath.Join(tasksDir, followup.FollowupTaskID+".md"))) {
+			if taskVerificationRecorded(readBytes(t, filepath.Join(tasksDir, string(followup.FollowupTaskID)+".md"))) {
 				t.Fatal("details read as a recorded verification")
 			}
 			writeFile(t, filepath.Join(repo, "proposal.md"), "## Description\n\nd\n\n## Acceptance\n\n- a\n\n## Verification Notes\n\n- v\n")
-			for _, id := range []string{loopSequenceTask, followup.FollowupTaskID} {
+			for _, id := range []string{loopSequenceTask, string(followup.FollowupTaskID)} {
 				digest := digestBytes([]byte(readBytes(t, filepath.Join(tasksDir, id+".md"))))
 				if _, err := svc.TaskAuthor(TaskAuthorInput{TaskID: id, BodyPath: "proposal.md", ExpectSHA256: digest}); err != nil {
 					t.Fatalf("author %s: %v", id, err)

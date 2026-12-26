@@ -374,7 +374,7 @@ func buildLayout2MigrationCandidate(root string) (*Layout2MigrationCandidate, er
 	service := &Service{paths: paths}
 	validationState := &State{Frontmatter: legacyStateShape(decodedState.Frontmatter)}
 	if violations := service.validateTasks(validationState, tasks); len(violations) > 0 {
-		return nil, fmt.Errorf("invalid migration source: %s", strings.Join(violations, "; "))
+		return nil, invalidCandidate(MachineCodeRepositoryInvalid, "invalid migration source", ValidationResult{Violations: violations})
 	}
 
 	notesPresent, err := classifyNotesDestination(root, paths.PlanningDir)

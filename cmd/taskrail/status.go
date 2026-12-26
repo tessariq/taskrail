@@ -101,7 +101,7 @@ func renderStatusNext(n taskrail.StatusNext) string {
 	if n.TaskID == "" {
 		return "next: none (no eligible task) — not persisted\n"
 	}
-	return fmt.Sprintf("next: %s %s (%s) — not persisted\n", n.TaskID, n.Title, n.Priority)
+	return fmt.Sprintf("next: %s %s (%s) — not persisted\n", n.TaskID, *n.Title, n.Priority)
 }
 
 func renderStatusCoverage(c taskrail.StatusCoverage) string {

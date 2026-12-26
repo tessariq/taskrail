@@ -98,7 +98,7 @@ func renderTaskLoopList(report taskrail.TaskLoopListResult) string {
 			row.Reason, row.Eligible, strings.Join(row.HeldDependencies, ","), row.Disposition)
 	}
 	for _, violation := range report.Violations {
-		if violation.Path == nil {
+		if violation.NamesItsSubject() {
 			fmt.Fprintf(&b, "violation: %s\n", violation.Message)
 			continue
 		}

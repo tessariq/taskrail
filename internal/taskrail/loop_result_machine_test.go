@@ -10,7 +10,7 @@ func TestEncodeLoopResultFileDocumentUsesDiagnosticForPostflightFailure(t *testi
 	diagnostic := LoopDiagnostic{
 		Outcome:             "child_failed",
 		IterationsCompleted: 1,
-		Validation:          LoopValidation{Valid: true, Violations: []MachineViolation{}},
+		Validation:          ValidationResult{Valid: true, Violations: Violations{}},
 		Git:                 LoopGitDiagnostic{Ref: "refs/heads/main", HeadBefore: "before", HeadAfter: "after", Clean: false, Descendant: true, Commits: []string{}},
 		Storage:             LoopStorageSnapshot{Mode: "committed", Root: "."},
 		Review:              LoopReviewPolicy{ConfiguredMaxRounds: 1, EffectiveMaxRounds: 1, MaxReviewersPerRound: 3, FinalDiffReviewRequiredOnChange: true, Source: "config"},

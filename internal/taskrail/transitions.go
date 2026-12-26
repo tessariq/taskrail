@@ -63,9 +63,9 @@ func computeNext(state *State, tasks []*Task, includeOffSpec bool) NextResult {
 	if state.Frontmatter.CurrentTask != "" {
 		if task, ok := taskByID(tasks, state.Frontmatter.CurrentTask); ok && task.Frontmatter.Status == "in_progress" {
 			return NextResult{
-				TaskID:     task.Frontmatter.ID,
-				Title:      task.Frontmatter.Title,
-				Priority:   task.Frontmatter.Priority,
+				TaskID:     NullableString(task.Frontmatter.ID),
+				Title:      &task.Frontmatter.Title,
+				Priority:   nullablePriority(task.Frontmatter.Priority),
 				Reason:     "active task already in progress",
 				Candidates: []string{task.Frontmatter.ID},
 				Warnings:   nextSelectionWarnings(state, task),
@@ -107,9 +107,9 @@ func computeNext(state *State, tasks []*Task, includeOffSpec bool) NextResult {
 // and reason stay identical.
 func selectedTodoResult(selected *Task, candidates []string) NextResult {
 	return NextResult{
-		TaskID:     selected.Frontmatter.ID,
-		Title:      selected.Frontmatter.Title,
-		Priority:   selected.Frontmatter.Priority,
+		TaskID:     NullableString(selected.Frontmatter.ID),
+		Title:      &selected.Frontmatter.Title,
+		Priority:   nullablePriority(selected.Frontmatter.Priority),
 		Reason:     "next eligible todo by priority and stable task id",
 		Candidates: candidates,
 	}
@@ -226,7 +226,7 @@ func nextAction(result NextResult) string {
 	case "no active-spec eligible task":
 		return "No active-spec task is ready"
 	default:
-		return fmt.Sprintf("Start task %s: %s", result.TaskID, result.Title)
+		return fmt.Sprintf("Start task %s: %s", result.TaskID, *result.Title)
 	}
 }
 
@@ -311,6 +311,10 @@ func (s *Service) Verify(input VerifyInput) (result VerifyResult, err error) {
 	if err != nil {
 		return VerifyResult{}, err
 	}
+	if _, ok := validStatuses[task.Frontmatter.Status]; !ok {
+		return VerifyResult{}, WithMachineErrorCode(MachineCodeInvalidStatus,
+			fmt.Errorf("task %s has invalid status %q", input.TaskID, task.Frontmatter.Status))
+	}
 
 	if err := s.transitionVerifyIDStillFree(state, tasks, verificationID); err != nil {
 		return VerifyResult{}, err
@@ -364,7 +368,7 @@ func (s *Service) Verify(input VerifyInput) (result VerifyResult, err error) {
 		PlanPath:               artifacts.relPlan,
 		ReportPath:             artifacts.relReport,
 		ReportMarkdown:         artifacts.relReportMarkdown,
-		FollowupTaskID:         followupTaskID,
+		FollowupTaskID:         NullableString(followupTaskID),
 		Warnings:               warnings,
 	}, nil
 }

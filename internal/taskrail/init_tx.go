@@ -67,7 +67,7 @@ func (s *Service) applyInitTransaction(in InitInput) (result InitResult, err err
 	// the discovered layout keeps one process that inits and then inspects from
 	// judging the new tree by the layout it replaced.
 	s.paths.LayoutVersion = plan.toVersion
-	result.SkillInstall = tx.installed
+	result.recordSkillInstall(tx.installed)
 	result.Skills, result.SkillExclusions, err = s.skillReportForInput(in, tx.installed)
 	if err != nil {
 		return InitResult{}, err

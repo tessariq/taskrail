@@ -16,8 +16,8 @@ import (
 // Those present must be readable and must not contradict the task or its chain.
 // `verify` publishes its report together with the task, and the loop checks a
 // child's fresh report separately (T-491).
-func (s *Service) validateVerificationEvidence(state *State, tasks []*Task) []string {
-	violations := make([]string, 0)
+func (s *Service) validateVerificationEvidence(state *State, tasks []*Task) Violations {
+	violations := make(Violations, 0)
 	for _, task := range tasks {
 		if task.Frontmatter.LastVerificationID == "" {
 			continue
@@ -27,7 +27,7 @@ func (s *Service) validateVerificationEvidence(state *State, tasks []*Task) []st
 			err = validateTaskVerificationReports(task, reports)
 		}
 		if err != nil {
-			violations = append(violations, fmt.Sprintf("task %s verification evidence: %v", task.Frontmatter.ID, err))
+			violations = append(violations, newViolation(violationVerificationEvidence, s.violationTaskPath(task), "task %s verification evidence: %v", task.Frontmatter.ID, err))
 		}
 	}
 
@@ -36,7 +36,8 @@ func (s *Service) validateVerificationEvidence(state *State, tasks []*Task) []st
 	if fm.LastVerificationID == "" || match == nil {
 		return violations
 	}
-	const tupleMismatch = "state verification tuple must match the task latest verification tuple"
+	tupleMismatch := newViolation(violationVerificationEvidence, s.reportedStatePath(),
+		"state verification tuple must match the task latest verification tuple")
 	result, taskID, at := match[1], match[2], match[3]
 	task, ok := taskByID(tasks, taskID)
 	if !ok {
@@ -47,7 +48,7 @@ func (s *Service) validateVerificationEvidence(state *State, tasks []*Task) []st
 	if cleared && fm.LastVerifiedCompletionID == "" {
 		want := verificationNoteLine(at, result, fm.LastVerificationID, fm.LastVerificationPreviousID)
 		if err := s.validateClearedVerification(task, want); err != nil {
-			violations = append(violations, fmt.Sprintf("task %s verification evidence: %v", taskID, err))
+			violations = append(violations, newViolation(violationVerificationEvidence, s.violationTaskPath(task), "task %s verification evidence: %v", taskID, err))
 		}
 	} else if meta.LastVerificationID != fm.LastVerificationID ||
 		meta.LastVerificationPreviousID != fm.LastVerificationPreviousID ||

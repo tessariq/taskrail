@@ -37,8 +37,10 @@ type envelope struct {
 		Changes    []change `json:"changes"`
 		BodyDiff   []string `json:"body_diff"`
 		Validation *struct {
-			Valid      bool     `json:"valid"`
-			Violations []string `json:"violations"`
+			Valid      bool `json:"valid"`
+			Violations []struct {
+				Message string `json:"message"`
+			} `json:"violations"`
 		} `json:"validation"`
 	} `json:"result"`
 }
@@ -77,8 +79,12 @@ func run(in io.Reader) error {
 	// Checked after drift so a tree that repair can fix is reported with the
 	// fix rather than with the violations the fix would clear.
 	if !result.Validation.Valid {
+		var messages []string
+		for _, violation := range result.Validation.Violations {
+			messages = append(messages, violation.Message)
+		}
 		return fmt.Errorf("statecheck: taskrail validation fails:\n  %s\n  repair cannot fix these mechanically; run 'taskrail validate' for details",
-			strings.Join(result.Validation.Violations, "\n  "))
+			strings.Join(messages, "\n  "))
 	}
 	return nil
 }

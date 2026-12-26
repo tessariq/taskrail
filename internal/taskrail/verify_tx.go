@@ -72,8 +72,7 @@ func (s *Service) verifyWriteClaim(input VerifyInput, ts, verificationID string)
 func (s *Service) commitVerify(own repotx.Ownership, ledger verifyLedger) error {
 	validation := s.validateInMemory(ledger.state, ledger.preview)
 	if candidateIntroducesViolations(validation, ledger.baseline) {
-		return WithMachineErrorCode(MachineCodeValidationFailed,
-			fmt.Errorf("verify candidate failed validation: %s", strings.Join(validation.Violations, "; ")))
+		return invalidCandidate(MachineCodeValidationFailed, "verify candidate failed validation", validation)
 	}
 
 	stateBytes, err := s.marshalState(ledger.state)
@@ -128,7 +127,7 @@ func (s *Service) commitVerify(own repotx.Ownership, ledger verifyLedger) error 
 				return fmt.Errorf("verify task corpus changed during candidate validation")
 			}
 			if got := s.validateInMemory(ledger.state, ledger.preview); candidateIntroducesViolations(got, ledger.baseline) {
-				return fmt.Errorf("verify candidate failed validation: %s", strings.Join(got.Violations, "; "))
+				return fmt.Errorf("verify candidate failed validation: %s", strings.Join(got.Violations.Messages(), "; "))
 			}
 			return nil
 		},

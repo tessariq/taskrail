@@ -50,7 +50,7 @@ func (s *Service) loadTasks() ([]*Task, error) {
 		return []*Task{}, nil
 	}
 	if err != nil {
-		return nil, WithMachineErrorCode(missingOrInvalidCode(err, MachineCodeNotInitialized),
+		return nil, s.unreadableTask(s.paths.TasksDir,
 			fmt.Errorf("read tasks dir %s: %w", s.paths.logicalManagedPath(s.paths.TasksDir), fsCause(err)))
 	}
 	tasks := make([]*Task, 0, len(entries))
@@ -61,11 +61,11 @@ func (s *Service) loadTasks() ([]*Task, error) {
 		filename := filepath.Join(s.paths.TasksDir, entry.Name())
 		data, err := os.ReadFile(filename)
 		if err != nil {
-			return nil, fmt.Errorf("read task %s: %w", entry.Name(), fsCause(err))
+			return nil, s.unreadableTask(filename, fmt.Errorf("read task %s: %w", entry.Name(), fsCause(err)))
 		}
 		frontmatter, body, err := parseFrontmatter[TaskFrontmatter](data)
 		if err != nil {
-			return nil, fmt.Errorf("parse task %s: %w", entry.Name(), err)
+			return nil, s.unreadableTask(filename, fmt.Errorf("parse task %s: %w", entry.Name(), err))
 		}
 		tasks = append(tasks, &Task{Frontmatter: frontmatter, Body: body, raw: data, Path: s.paths.logicalManagedPath(filename), Filename: filename})
 	}
@@ -73,6 +73,10 @@ func (s *Service) loadTasks() ([]*Task, error) {
 		return tasks[i].Frontmatter.ID < tasks[j].Frontmatter.ID
 	})
 	return tasks, nil
+}
+
+func (s *Service) unreadableTask(filename string, err error) error {
+	return WithMachineFailure(MachineFailure{Code: MachineCodeRepositoryInvalid, Paths: []string{s.paths.logicalManagedPath(filename)}}, err)
 }
 
 // stateSchemaVersion is the state schema this repository's layout implies. Every

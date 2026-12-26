@@ -38,12 +38,12 @@ type SpecAnchor struct {
 // exact raw spec bytes in both modes; plain mode returns Content, while --anchors
 // returns the stable, deduped anchor list.
 type SpecShowResult struct {
-	Version string       `json:"version"`
-	Path    string       `json:"path"`
-	Active  bool         `json:"active"`
-	Content string       `json:"content,omitempty"`
-	Anchors []SpecAnchor `json:"anchors,omitempty"`
-	SHA256  string       `json:"sha256"`
+	Version string         `json:"version"`
+	Path    string         `json:"path"`
+	Active  bool           `json:"active"`
+	Content NullableString `json:"content"`
+	Anchors []SpecAnchor   `json:"anchors"`
+	SHA256  string         `json:"sha256"`
 }
 
 // SpecList enumerates the versioned specs under specs/ (files matching the
@@ -133,12 +133,13 @@ func (s *Service) specShowSnapshot(version string, anchorsOnly bool) (SpecShowRe
 		Version: version,
 		Path:    s.paths.logicalManagedPath(specFile),
 		Active:  version == active,
+		Anchors: []SpecAnchor{},
 		SHA256:  digestBytes(data),
 	}
 	if anchorsOnly {
-		result.Anchors = collectHeadingAnchorList(string(data))
+		result.Anchors = append(result.Anchors, collectHeadingAnchorList(string(data))...)
 	} else {
-		result.Content = string(data)
+		result.Content = NullableString(data)
 	}
 	return result, nil
 }

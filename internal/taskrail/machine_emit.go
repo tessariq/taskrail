@@ -216,7 +216,8 @@ func machineOutcomeText(o MachineOutcome) []string {
 	text = append(text, o.Error.Code, o.Error.Message)
 	text = append(text, details.Paths...)
 	for _, violation := range details.Violations {
-		text = appendNonNil(append(text, violation.Code, violation.Message), violation.Path)
+		// A message may show U+FFFD, as it does in a result. A path may not.
+		text = appendNonNil(append(text, violation.Code), violation.Path)
 	}
 	for _, snapshot := range details.Snapshots {
 		text = append(text, snapshot.PathKind, snapshot.Path)
@@ -353,7 +354,7 @@ func encodeMachineViolations(violations []MachineViolation) []machineViolationWi
 	sorted := sortedByContractKey(violations, violationOrderKey)
 	wire := make([]machineViolationWire, 0, len(sorted))
 	for _, violation := range sorted {
-		wire = append(wire, machineViolationWire(violation))
+		wire = append(wire, machineViolationWire{Code: violation.Code, Message: violation.Message, Path: violation.Path})
 	}
 	return wire
 }

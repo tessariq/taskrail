@@ -205,6 +205,7 @@ func upgradeChangeLines(result taskrail.InitResult) []string {
 	preserved := 0
 	for _, write := range result.Writes {
 		switch {
+		case write.Kind == "skill": // the skill summary names the backups
 		case write.Action == "create":
 			changes = append(changes, "create "+write.Path)
 		case write.Action == "refresh" && write.Kind == "state":
@@ -242,6 +243,7 @@ func writeLines(result taskrail.InitResult) string {
 	var changes []string
 	for _, write := range result.Writes {
 		switch {
+		case write.Kind == "skill": // the skill summary names the backups
 		case write.Path == ".gitignore" && write.Action == "create":
 			changes = append(changes, "create .gitignore (Taskrail artifacts ignore)")
 		case write.Path == ".gitignore" && write.Action == "refresh":

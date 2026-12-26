@@ -14,21 +14,23 @@ import (
 // LoopDiagnostic is the terminal report for one sequential loop invocation.
 // It contains observations only; recovery remains an explicit operator action.
 type LoopDiagnostic struct {
-	Outcome             string              `json:"outcome"`
-	LastIteration       *LoopIteration      `json:"last_iteration"`
-	IterationsCompleted int                 `json:"iterations_completed"`
-	RemainingTask       *TaskLoopRow        `json:"remaining_task"`
-	Validation          LoopValidation      `json:"validation"`
-	Git                 LoopGitDiagnostic   `json:"git"`
-	Storage             LoopStorageSnapshot `json:"storage"`
-	Review              LoopReviewPolicy    `json:"review"`
-	Execution           LoopExecutionBudget `json:"execution"`
-	Executable          LoopExecutable      `json:"executable"`
-	MutationViolations  []MachineViolation  `json:"mutation_violations"`
-	ProcessViolations   []MachineViolation  `json:"process_violations"`
-	Remote              string              `json:"remote"`
-	NextAction          string              `json:"next_action"`
-	Parallel            *ParallelBatch      `json:"parallel"`
+	Outcome             string         `json:"outcome"`
+	LastIteration       *LoopIteration `json:"last_iteration"`
+	IterationsCompleted int            `json:"iterations_completed"`
+	RemainingTask       *TaskLoopRow   `json:"remaining_task"`
+	// Validation is repository validity only. Mutation and process violations
+	// never make a valid repository invalid.
+	Validation         ValidationResult    `json:"validation"`
+	Git                LoopGitDiagnostic   `json:"git"`
+	Storage            LoopStorageSnapshot `json:"storage"`
+	Review             LoopReviewPolicy    `json:"review"`
+	Execution          LoopExecutionBudget `json:"execution"`
+	Executable         LoopExecutable      `json:"executable"`
+	MutationViolations []MachineViolation  `json:"mutation_violations"`
+	ProcessViolations  []MachineViolation  `json:"process_violations"`
+	Remote             string              `json:"remote"`
+	NextAction         string              `json:"next_action"`
+	Parallel           *ParallelBatch      `json:"parallel"`
 	// GitReread says that Git describes the repository after the last check, not before it.
 	GitReread bool `json:"-"`
 }
@@ -53,11 +55,6 @@ func (d LoopDiagnostic) ProcessMayRemain() bool {
 	integration := d.Parallel.Integration
 	return integration.Check != nil && integration.Check.Evidence.uncontained != nil ||
 		slices.ContainsFunc(integration.Children, func(child ParallelIntegrationChild) bool { return child.Child.MayRemain })
-}
-
-type LoopValidation struct {
-	Valid      bool               `json:"valid"`
-	Violations []MachineViolation `json:"violations"`
 }
 
 type LoopExecutable struct {
@@ -161,7 +158,7 @@ func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, prepar
 		diagnostic.IterationsCompleted += completed
 		diagnostic.MutationViolations = mutation
 		diagnostic.ProcessViolations = process
-		diagnostic.Validation = loopValidation(s.loopPostflightValidation())
+		diagnostic.Validation = s.loopPostflightValidation()
 		// Capture delivery before the read-only gate, which may move refs or
 		// dirty the tree. A failed check must not replace these observations.
 		diagnostic.Git = s.loopPostflightDelivery(ctx, snapshot, iteration, mutation)
@@ -201,11 +198,11 @@ func (s *Service) loopExecuteAdvance(ctx context.Context, diagnostic *LoopDiagno
 		return selection, snapshot, true
 	}
 	if err != nil {
-		diagnostic.Validation = loopValidation(ValidationResult{Violations: []string{err.Error()}})
+		diagnostic.Validation = ValidationResult{Violations: Violations{errorViolation(err)}}
 		return fail("Inspect repository selection evidence before another loop invocation.")
 	}
 	if selection.Action != "none" && (selection.Action != "run" || selection.SelectedTask == nil) {
-		diagnostic.Validation = LoopValidation{Violations: selection.Violations}
+		diagnostic.Validation = ValidationResult{Violations: selection.Violations}
 		return fail("Inspect repository validation and task loop policy before retrying manually.")
 	}
 	if ctx.Err() != nil {
@@ -255,7 +252,7 @@ func loopDiagnosticBase(snapshot LoopPreflightSnapshot, ownership *loopOwnership
 	git := snapshot.Git()
 	review := snapshot.Review()
 	return LoopDiagnostic{
-		Validation:         LoopValidation{Valid: true, Violations: []MachineViolation{}},
+		Validation:         ValidationResult{Valid: true, Violations: []MachineViolation{}},
 		Git:                LoopGitDiagnostic{Ref: git.Ref, HeadBefore: git.Head, HeadAfter: git.Head, Clean: git.Clean, Descendant: true, Commits: []string{}},
 		Storage:            snapshot.Storage(),
 		Review:             LoopReviewPolicy{ConfiguredMaxRounds: review.ConfiguredMaxRounds, EffectiveMaxRounds: review.EffectiveMaxRounds, MaxReviewersPerRound: review.MaxReviewersPerRound, FinalDiffReviewRequiredOnChange: review.FinalDiffReviewRequiredOnChange, Source: review.Source},
@@ -325,7 +322,7 @@ func (s *Service) runLoopIterationTo(ctx context.Context, snapshot LoopPreflight
 		VerificationPreviousIDBefore: task.Frontmatter.LastVerificationPreviousID, Task: finalTask, State: state,
 		Reports: reports, PreflightVerificationIDs: loopFrozenVerificationIDsSet(snapshot.Inputs(), planningDir, verifyDir),
 		VerificationPaths: loopVerificationPathEvidence{Final: paths}, Validation: finalValidation, Child: execution, Policy: selected, Prompt: prompt})
-	iteration.Validation = loopValidation(finalValidation)
+	iteration.Validation = finalValidation
 	var mutation []MachineViolation
 	retryInterruptedUntil(ctx, func() bool {
 		mutation = s.loopPostflightMutations(snapshot, iteration)
@@ -379,7 +376,7 @@ func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iterat
 func (s *Service) loopPostflightValidation() ValidationResult {
 	result, err := s.Validate()
 	if err != nil {
-		return ValidationResult{Valid: false, Violations: []string{err.Error()}}
+		return ValidationResult{Violations: Violations{errorViolation(err)}}
 	}
 	return result
 }
@@ -508,16 +505,6 @@ func loopExecutionBudget(invocation LoopInvocation) LoopExecutionBudget {
 		budget.TimeoutSource = "flag"
 	}
 	return budget
-}
-
-// loopValidation reports repository validity only. Mutation and process
-// violations have their own members and never make a valid repository invalid.
-func loopValidation(result ValidationResult) LoopValidation {
-	violations := make([]MachineViolation, 0, len(result.Violations))
-	for _, message := range result.Violations {
-		violations = append(violations, MachineViolation{Code: MachineCodeRepositoryInvalid, Message: message})
-	}
-	return LoopValidation{Valid: result.Valid, Violations: violations}
 }
 
 func loopProcessViolations(execution loopChildExecution) []MachineViolation {

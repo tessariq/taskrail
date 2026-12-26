@@ -1,6 +1,7 @@
 package taskrail
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -40,7 +41,47 @@ type ImportResult struct {
 	Source    string      `json:"source"`
 	Target    string      `json:"target"`
 	Draft     ImportDraft `json:"draft"`
-	StateSeed string      `json:"state_seed,omitempty"`
+	StateSeed string      `json:"state_seed"`
+}
+
+// MarshalJSON writes the required lists and texts that the draft leaves out,
+// because the draft on its own keeps the short form a person edits.
+func (r ImportResult) MarshalJSON() ([]byte, error) {
+	type taskWire struct {
+		Key          string   `json:"key,omitempty"`
+		Title        string   `json:"title"`
+		SpecRef      string   `json:"spec_ref,omitempty"`
+		Priority     string   `json:"priority,omitempty"`
+		Dependencies []string `json:"dependencies"`
+		Body         string   `json:"body,omitempty"`
+	}
+	type sectionWire struct {
+		Heading string `json:"heading"`
+		Body    string `json:"body"`
+	}
+	type draftWire struct {
+		SchemaVersion int           `json:"schema_version"`
+		Target        string        `json:"target"`
+		Source        string        `json:"source,omitempty"`
+		Tasks         []taskWire    `json:"tasks"`
+		SpecSections  []sectionWire `json:"spec_sections"`
+	}
+	draft := draftWire{SchemaVersion: r.Draft.SchemaVersion, Target: r.Draft.Target, Source: r.Draft.Source, Tasks: []taskWire{}, SpecSections: []sectionWire{}}
+	for _, task := range r.Draft.Tasks {
+		if task.Dependencies == nil {
+			task.Dependencies = []string{}
+		}
+		draft.Tasks = append(draft.Tasks, taskWire(task))
+	}
+	for _, section := range r.Draft.SpecSections {
+		draft.SpecSections = append(draft.SpecSections, sectionWire(section))
+	}
+	return json.Marshal(struct {
+		Source    string         `json:"source"`
+		Target    string         `json:"target"`
+		Draft     draftWire      `json:"draft"`
+		StateSeed NullableString `json:"state_seed"`
+	}{r.Source, r.Target, draft, NullableString(r.StateSeed)})
 }
 
 // Import performs one deterministic structural import preview. It never calls an

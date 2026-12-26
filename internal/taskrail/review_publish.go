@@ -883,7 +883,7 @@ func (p decompositionReviewPublication) result(applied bool) ReviewPublishResult
 	}
 	return ReviewPublishResult{Type: string(reviewdir.TypeDecomposition), Applied: applied, Proposal: p.proposal, Destination: p.destination,
 		Files: resultFiles, Subjects: []ReviewPublishSubject{{Path: p.specPath, SHA256: p.specSHA256}, {Path: p.specReviewPath, SHA256: p.specReviewSHA256}},
-		Validation: ValidationResult{Valid: true, Violations: []string{}}, Transaction: nil}
+		Validation: ValidationResult{Valid: true, Violations: Violations{}}, Transaction: nil}
 }
 
 func sameDecompositionReviewPublication(a, b decompositionReviewPublication) bool {
@@ -938,7 +938,7 @@ func (p taskReviewPublication) result(applied bool) ReviewPublishResult {
 	return ReviewPublishResult{Type: "task", Applied: applied, Proposal: p.proposal, Destination: p.destination,
 		Files:      []ReviewPublishFile{{Source: path.Join(p.proposal, "review.json"), Destination: path.Join(p.destination, "review.json"), SHA256: digestRaw(p.proposalFile)}},
 		Subjects:   []ReviewPublishSubject{{Path: p.taskPath, SHA256: p.taskSHA256}, {Path: p.specPath, SHA256: p.specSHA256}},
-		Validation: ValidationResult{Valid: true, Violations: []string{}}, Transaction: nil}
+		Validation: ValidationResult{Valid: true, Violations: Violations{}}, Transaction: nil}
 }
 
 func sameTaskReviewPublication(a, b taskReviewPublication) bool {
@@ -964,7 +964,7 @@ func (p specReviewPublication) result(applied bool) ReviewPublishResult {
 	files := p.files()
 	result := ReviewPublishResult{Type: "spec", Applied: applied, Proposal: p.proposal, Destination: p.destination,
 		Files: make([]ReviewPublishFile, len(files)), Subjects: []ReviewPublishSubject{{Path: p.specPath, SHA256: p.specSHA256}},
-		Validation: ValidationResult{Valid: true, Violations: []string{}}, Transaction: nil}
+		Validation: ValidationResult{Valid: true, Violations: Violations{}}, Transaction: nil}
 	for i, file := range files {
 		result.Files[i] = ReviewPublishFile{Source: path.Join(p.proposal, file.Name), Destination: path.Join(p.destination, file.Name), SHA256: digestRaw(file.Content)}
 	}
@@ -1057,7 +1057,7 @@ func reviewPublishError(err error) error {
 	if failure := MachineFailureFor(err); failure.Code != MachineCodeRepositoryInvalid {
 		return err
 	}
-	code := MachineCodeRepositoryInvalid
+	var code string
 	switch {
 	case errors.Is(err, os.ErrExist):
 		code = MachineCodeDestinationExists
@@ -1065,6 +1065,8 @@ func reviewPublishError(err error) error {
 		code = MachineCodePathBlocked
 	case errors.Is(err, durablefs.ErrConflict):
 		code = MachineCodeWriteConflict
+	default:
+		return err
 	}
 	return WithMachineErrorCode(code, err)
 }

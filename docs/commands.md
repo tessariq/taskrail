@@ -110,6 +110,37 @@ human-oriented.
 On an invalid repository, `validate` exits non-zero and lists the same violations
 in text output as under `--json`, one per line with unprintable characters escaped.
 
+### Violations
+
+A violation in a result or in `error.details` has a `code`, a `message`, and the
+`path` of the affected file. `path` is `null` when no single file is the cause, as
+in a dependency cycle, or when the file name is not valid UTF-8. The order is by
+code, path, and message. `validate`, `task loop list`, `loop --dry-run`, and every
+result with `validation` use these codes. The table gives no permission to edit
+`STATE.md` or a task status by hand. The only exception is [several active
+tasks](workflow/human-workflow.md#several-active-tasks), and only for a human
+operator; an agent stops and asks.
+
+| Code | Finding | What to do |
+|---|---|---|
+| `not_initialized` | A required directory or file is missing | Restore it, or run `taskrail init` |
+| `incompatible_layout` | `STATE.md` does not fit the layout version | Restore `STATE.md` from Git or a copy. Without one, save any notes in it elsewhere, because `taskrail repair --apply` deletes them, then run that command and `taskrail validate` |
+| `unsupported` | A legacy `AUTONOMY.tsv` exists | Note its decisions, remove the file, then record them with `task loop` |
+| `state_drift` | `STATE.md` disagrees with the task files about the current task | `taskrail repair --apply` |
+| `task_unreadable` | A task file or the tasks directory cannot be read, a task file cannot be parsed, or `task loop list` finds no id in one | Fix the file; it can hide other findings |
+| `task_id_conflict` | Two tasks share an id or a number; `path` names one of them | Give one task a free number in its `id`, its file name, and the tasks that depend on it |
+| `invalid_status` | An unknown status, or several tasks `in_progress` | Unknown status: restore the task file from Git or a copy. Two active tasks, and `current_task` names one: `taskrail block` and then `taskrail unblock` the other. `current_task` names a task that is not active: `taskrail block` that task first, and `taskrail unblock` it at the end. Three or more, or two with an empty `current_task`: no command helps, see [several active tasks](workflow/human-workflow.md#several-active-tasks) |
+| `task_not_found` | A dependency names a missing task | Restore the task, or delete the dependency in the file |
+| `dependency_cycle` | Tasks depend on each other or on themselves | `task dependency remove`. If it refuses, because of a second cycle or finished tasks, delete the dependency in the file |
+| `spec_ref_invalid` | `spec_ref` is missing or names no heading | `task repoint` if an open task names a wrong heading; otherwise correct the file |
+| `policy_invalid` | The loop policy of a task is incomplete or misplaced | Delete policy lines outside the frontmatter. For a `todo` or `blocked` task, then use `task loop allow`, `hold`, or `clear`; for any other task, or if several tasks are affected, restore the files from Git or a copy |
+| `artifact_reference` | A tracked file names a file in the ignored artifacts directory | Remove the path from the task file. In `STATE.md`, restore the file from Git or a copy, or run `verify` |
+| `verification_evidence_invalid` | A verification report contradicts its task | Restore the report or move it out of the directory. If `STATE.md` does not match the task, run `verify` again |
+| `repository_invalid` | Another rule about one file | Read the message |
+
+Import drafts that fail validation use `invalid_proposal`. Loop reports add codes for
+the [child and its process](loop.md).
+
 ## Next-task selection and the active spec
 
 Idle `next` selection is anchored to the active spec: it considers only `todo`

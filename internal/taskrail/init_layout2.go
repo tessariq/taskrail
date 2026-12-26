@@ -112,7 +112,7 @@ func layout2UpgradeResult(candidate *Layout2MigrationCandidate) InitResult {
 		Skills:            layout2UpgradeSkills(candidate),
 		SkillExclusions:   []InitSkillExclusion{},
 		ContinuationNotes: notes,
-		Validation:        &ValidationResult{Valid: true, Violations: []string{}},
+		Validation:        &ValidationResult{Valid: true, Violations: Violations{}},
 		Layout2Facts: &Layout2UpgradeFacts{
 			ReviewMaxRounds: candidate.Marker.ImplementationReviewMaxRounds,
 			StorageRoot:     committedStorageRoot,

@@ -208,7 +208,7 @@ func (s *Service) buildLocalPromotionCandidate(transactionID string, withSkills 
 		return localPromotionCandidate{}, WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("local promotion requires an unfenced local layout marker"))
 	}
 	if validation, err := s.Validate(); err != nil || !validation.Valid {
-		return localPromotionCandidate{}, WithMachineErrorCode(MachineCodeValidationFailed, fmt.Errorf("local semantic state is not valid: %v %v", validation.Violations, err))
+		return localPromotionCandidate{}, WithMachineFailure(MachineFailure{Code: MachineCodeValidationFailed, Violations: validation.Violations}, fmt.Errorf("local semantic state is not valid: %v %v", validation.Violations.Messages(), err))
 	}
 	if shared, err := localSkillSharedGitScope(s.paths); err != nil {
 		return localPromotionCandidate{}, err
@@ -273,7 +273,7 @@ func (s *Service) buildLocalPromotionCandidate(transactionID string, withSkills 
 
 func (s *Service) buildPendingSkillPromotionCandidate(_ string) (localPromotionCandidate, error) {
 	if validation, err := s.Validate(); err != nil || !validation.Valid {
-		return localPromotionCandidate{}, WithMachineErrorCode(MachineCodeValidationFailed, fmt.Errorf("committed pending skill state is not valid: %v %v", validation.Violations, err))
+		return localPromotionCandidate{}, WithMachineFailure(MachineFailure{Code: MachineCodeValidationFailed, Violations: validation.Violations}, fmt.Errorf("committed pending skill state is not valid: %v %v", validation.Violations.Messages(), err))
 	}
 	if shared, err := localSkillSharedGitScope(s.paths); err != nil {
 		return localPromotionCandidate{}, err
@@ -302,7 +302,7 @@ func (s *Service) buildPendingSkillPromotionCandidate(_ string) (localPromotionC
 		SourceMode: string(StorageCommitted), TargetMode: string(StorageCommitted),
 		Writes: []LocalPromoteEntry{}, Preserved: []LocalPromoteEntry{}, Excluded: []LocalPromoteEntry{},
 		RemovedExclusions: removed, Skills: localPromotionSkills(skills, true),
-		Validation: ValidationResult{Valid: true, Violations: []string{}},
+		Validation: ValidationResult{Valid: true, Violations: Violations{}},
 	}
 	return localPromotionCandidate{exclude: exclude, excludeFinal: excludeFinal, skills: skills, result: result, withSkills: true}, nil
 }
@@ -612,7 +612,7 @@ func localPromotionResult(files []localPromotionFile, skills localSkillPlan, exc
 	slices.Sort(removed)
 	return LocalPromoteResult{SourceMode: string(StorageLocal), TargetMode: string(StorageCommitted), Writes: writes,
 		Preserved: []LocalPromoteEntry{}, Excluded: excluded, RemovedExclusions: removed, Skills: skillsResult,
-		Validation: ValidationResult{Valid: true, Violations: []string{}}}
+		Validation: ValidationResult{Valid: true, Violations: Violations{}}}
 }
 
 func localPromotionSkills(skills localSkillPlan, withSkills bool) []LocalPromoteSkill {
@@ -663,7 +663,7 @@ func (s *Service) localPromotionMembers(candidate localPromotionCandidate) ([]du
 
 func (s *Service) validateLocalPromotionSource(candidate localPromotionCandidate) error {
 	if validation, err := s.Validate(); err != nil || !validation.Valid {
-		return fmt.Errorf("local promotion source changed or became invalid: %v %v", validation.Violations, err)
+		return fmt.Errorf("local promotion source changed or became invalid: %v %v", validation.Violations.Messages(), err)
 	}
 	if err := s.validatePromotionDestinations(candidate.files); err != nil {
 		return err
@@ -688,7 +688,7 @@ func (s *Service) validateLocalPromotionCandidate(candidate localPromotionCandid
 	committed := s.localPromotionCommittedService()
 	validation, err := committed.Validate()
 	if err != nil || !validation.Valid {
-		return fmt.Errorf("promoted candidate is not valid: %v %v", validation.Violations, err)
+		return fmt.Errorf("promoted candidate is not valid: %v %v", validation.Violations.Messages(), err)
 	}
 	if candidate.withSkills {
 		if err := s.validatePromotionSkillVisibility(candidate.skills); err != nil {
@@ -705,7 +705,7 @@ func (s *Service) validateLocalPromotionCandidate(candidate localPromotionCandid
 
 func (s *Service) validatePendingSkillPromotionSource(candidate localPromotionCandidate) error {
 	if validation, err := s.Validate(); err != nil || !validation.Valid {
-		return fmt.Errorf("pending skill source changed or became invalid: %v %v", validation.Violations, err)
+		return fmt.Errorf("pending skill source changed or became invalid: %v %v", validation.Violations.Messages(), err)
 	}
 	plan, err := s.planGitAwarePromotionSkills()
 	if err != nil {
@@ -722,7 +722,7 @@ func (s *Service) validatePendingSkillPromotionSource(candidate localPromotionCa
 
 func (s *Service) validatePendingSkillPromotionCandidate(candidate localPromotionCandidate) error {
 	if validation, err := s.Validate(); err != nil || !validation.Valid {
-		return fmt.Errorf("promoted pending skill state is not valid: %v %v", validation.Violations, err)
+		return fmt.Errorf("promoted pending skill state is not valid: %v %v", validation.Violations.Messages(), err)
 	}
 	return s.validatePromotionSkillVisibility(candidate.skills)
 }
@@ -732,7 +732,7 @@ func (s *Service) validatePendingSkillPromotionRecovery(snapshots []durabletx.Ev
 		return fmt.Errorf("pending skill recovery requires committed storage")
 	}
 	if validation, err := s.Validate(); err != nil || !validation.Valid {
-		return fmt.Errorf("recovered pending skill state is not valid: %v %v", validation.Violations, err)
+		return fmt.Errorf("recovered pending skill state is not valid: %v %v", validation.Violations.Messages(), err)
 	}
 	byPath := make(map[string]durabletx.Evidence, len(snapshots))
 	for _, snapshot := range snapshots {

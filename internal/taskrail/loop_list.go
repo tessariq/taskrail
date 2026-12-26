@@ -27,19 +27,19 @@ type TaskLoopRow struct {
 // Violations do not suppress decodable rows, so an operator can inspect the
 // policy ledger before repairing malformed files.
 type TaskLoopListResult struct {
-	Tasks      []TaskLoopRow      `json:"tasks"`
-	Violations []MachineViolation `json:"violations"`
+	Tasks      []TaskLoopRow `json:"tasks"`
+	Violations Violations    `json:"violations"`
 }
 
 // TaskLoopSelectionResult is the read-only policy-filtered selection that loop
 // preflight uses. The full row is retained so later command surfaces do not need
 // a second ranking or policy projection.
 type TaskLoopSelectionResult struct {
-	Action       string             `json:"action"`
-	Reason       string             `json:"reason"`
-	SelectedTask *TaskLoopRow       `json:"selected_task"`
-	Tasks        []TaskLoopRow      `json:"tasks"`
-	Violations   []MachineViolation `json:"violations"`
+	Action       string        `json:"action"`
+	Reason       string        `json:"reason"`
+	SelectedTask *TaskLoopRow  `json:"selected_task"`
+	Tasks        []TaskLoopRow `json:"tasks"`
+	Violations   Violations    `json:"violations"`
 }
 
 // TaskLoopList reports every decodable task's policy without changing ordinary
@@ -61,9 +61,7 @@ func buildTaskLoopListResult(s *Service, state *State, tasks []*Task, violations
 	validation = append(validation, s.validateTasks(state, tasks)...)
 	validation = append(validation, s.validateVerificationEvidence(state, tasks)...)
 	invalid := invalidLoopTasks(tasks, validation, decodedInvalid)
-	for _, message := range validation {
-		violations = append(violations, MachineViolation{Code: MachineCodeRepositoryInvalid, Message: message})
-	}
+	violations = append(violations, validation...)
 	sortLoopViolations(violations)
 
 	rows := make([]TaskLoopRow, 0, len(tasks))
@@ -192,19 +190,32 @@ func (s *Service) loadLoopListTasks() ([]*Task, []MachineViolation, map[*Task]bo
 }
 
 func loopViolation(path, message string) MachineViolation {
-	return MachineViolation{Code: MachineCodeRepositoryInvalid, Message: message, Path: &path}
+	violation := newViolation(violationTaskUnreadable, path, "%s", message)
+	if violation.Path == nil {
+		violation.Message = path + ": " + message
+		return violation
+	}
+	violation.unnamed = true
+	return violation
 }
 
+// sortLoopViolations is the order of the text report: unreadable task files by
+// path, then the violated rules by message.
 func sortLoopViolations(violations []MachineViolation) {
-	sort.Slice(violations, func(i, j int) bool {
-		return slices.Compare(violationOrderKey(violations[i]), violationOrderKey(violations[j])) < 0
-	})
+	key := func(violation MachineViolation) []string {
+		if violation.NamesItsSubject() {
+			return []string{"1", violation.Message}
+		}
+		return []string{"0", *violation.Path, violation.Message}
+	}
+	slices.SortFunc(violations, func(a, b MachineViolation) int { return slices.Compare(key(a), key(b)) })
 }
 
-func invalidLoopTasks(tasks []*Task, violations []string, invalid map[*Task]bool) map[*Task]bool {
+func invalidLoopTasks(tasks []*Task, violations Violations, invalid map[*Task]bool) map[*Task]bool {
+	messages := violations.Messages()
 	for _, task := range tasks {
 		id := task.Frontmatter.ID
-		for _, violation := range violations {
+		for _, violation := range messages {
 			if strings.Contains(violation, "task "+id+" ") ||
 				strings.Contains(violation, "task id "+id) ||
 				strings.Contains(violation, task.Path) ||

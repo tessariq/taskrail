@@ -866,6 +866,9 @@ func TestCoverageGapsJSONMirrorsReport(t *testing.T) {
 	if !kinds["missing-verification:done-area"] || !kinds["under-decomposed-area:big-area"] {
 		t.Errorf("json signals missing expected candidates: %q", out)
 	}
+	if !strings.Contains(out, `"task_id": null`) {
+		t.Errorf("a signal about an area has no null task_id: %q", out)
+	}
 }
 
 func TestCoverageGapsComposesWithArea(t *testing.T) {

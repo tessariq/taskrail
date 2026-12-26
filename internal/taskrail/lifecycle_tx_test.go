@@ -378,7 +378,7 @@ func TestLifecycleRefusesWhenTransitionAddsViolations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("block with a pre-existing violation: %v", err)
 	}
-	if result.Validation.Valid || !containsString(result.Validation.Violations, "loop_policy must be a string") {
+	if result.Validation.Valid || !containsString(result.Validation.Violations.Messages(), "loop_policy must be a string") {
 		t.Fatalf("block healed or hid the pre-existing violation: %+v", result.Validation)
 	}
 	if got := readBytes(t, nullPath); !strings.Contains(got, "loop_policy: null") {

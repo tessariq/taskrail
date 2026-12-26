@@ -154,7 +154,7 @@ continuation_notes: []
 	if result.Valid {
 		t.Fatal("expected invalid state")
 	}
-	joined := strings.Join(result.Violations, "\n")
+	joined := strings.Join(result.Violations.Messages(), "\n")
 	for _, want := range []string{"schema_version", "active_spec_path does not exist", "status_summary", "current_task"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("expected violation mentioning %q in:\n%s", want, joined)
@@ -178,7 +178,7 @@ func TestValidateTaskViolations(t *testing.T) {
 	if result.Valid {
 		t.Fatal("expected invalid state")
 	}
-	joined := strings.Join(result.Violations, "\n")
+	joined := strings.Join(result.Violations.Messages(), "\n")
 	for _, want := range []string{"multiple in_progress", "cannot depend on itself"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("expected violation mentioning %q in:\n%s", want, joined)

@@ -155,8 +155,7 @@ func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, le
 	}
 	validation := validate(ledger.state, ledger.preview)
 	if refuses(validation) {
-		return ValidationResult{}, WithMachineErrorCode(MachineCodeValidationFailed,
-			fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(validation.Violations, "; ")))
+		return ValidationResult{}, invalidCandidate(MachineCodeValidationFailed, fmt.Sprintf("%s candidate failed validation", w.command), validation)
 	}
 
 	stateBytes, err := s.marshalState(ledger.state)
@@ -196,7 +195,7 @@ func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, le
 			// arbitrary time: re-prove it under the snapshot so a repository
 			// that changed in between is refused rather than published.
 			if got := validate(ledger.state, ledger.preview); refuses(got) {
-				return fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(got.Violations, "; "))
+				return fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(got.Violations.Messages(), "; "))
 			}
 			return nil
 		},

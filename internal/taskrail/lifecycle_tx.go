@@ -230,10 +230,10 @@ type lifecycleLedger struct {
 func candidateIntroducesViolations(candidate, baseline ValidationResult) bool {
 	known := make(map[string]struct{}, len(baseline.Violations))
 	for _, violation := range baseline.Violations {
-		known[violation] = struct{}{}
+		known[violation.Message] = struct{}{}
 	}
 	for _, violation := range candidate.Violations {
-		if _, ok := known[violation]; !ok {
+		if _, ok := known[violation.Message]; !ok {
 			return true
 		}
 	}
@@ -247,8 +247,7 @@ func candidateIntroducesViolations(candidate, baseline ValidationResult) bool {
 func (s *Service) commitLifecycle(own repotx.Ownership, w writerCommand, ledger lifecycleLedger) (ValidationResult, error) {
 	validation := s.validateInMemory(ledger.state, ledger.preview)
 	if candidateIntroducesViolations(validation, ledger.baseline) {
-		return ValidationResult{}, WithMachineErrorCode(MachineCodeValidationFailed,
-			fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(validation.Violations, "; ")))
+		return ValidationResult{}, invalidCandidate(MachineCodeValidationFailed, fmt.Sprintf("%s candidate failed validation", w.command), validation)
 	}
 
 	stateBytes, err := s.marshalState(ledger.state)
@@ -306,7 +305,7 @@ func (s *Service) commitLifecycle(own repotx.Ownership, w writerCommand, ledger 
 			// arbitrary time: re-prove it under the snapshot so a repository
 			// that changed in between is refused rather than published.
 			if got := s.validateInMemory(ledger.state, ledger.preview); candidateIntroducesViolations(got, ledger.baseline) {
-				return fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(got.Violations, "; "))
+				return fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(got.Violations.Messages(), "; "))
 			}
 			return nil
 		},

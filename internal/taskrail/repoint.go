@@ -29,7 +29,7 @@ type RepointTaskResult struct {
 	OldSpecRef string            `json:"old_spec_ref"`
 	NewSpecRef string            `json:"new_spec_ref"`
 	Applied    bool              `json:"applied"`
-	Validation *ValidationResult `json:"validation,omitempty"`
+	Validation *ValidationResult `json:"validation"`
 }
 
 // RepointTask rewrites one open task's spec_ref onto a new area, then re-projects

@@ -280,8 +280,8 @@ func TestStatsDefaultJSONRemainsUnscoped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stats --json: %v (output %q)", err, out)
 	}
-	if strings.Contains(out, `"scope"`) {
-		t.Errorf("default stats payload gained scoped output: %q", out)
+	if !strings.Contains(out, `"scope": null`) {
+		t.Errorf("default stats payload does not say that it is unscoped: %q", out)
 	}
 }
 

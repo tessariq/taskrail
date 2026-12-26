@@ -94,7 +94,7 @@ func (d *LoopDiagnostic) addMutationOnce(code, when string, details ...string) {
 // next allowed task there. A task of the batch never counts: if unpublished, it is
 // pending, and after a remote merge the source still lists it as todo (T-441).
 func (s *Service) validateParallelSource(ctx context.Context, diagnostic *LoopDiagnostic) {
-	diagnostic.Validation = loopValidation(s.loopPostflightValidation())
+	diagnostic.Validation = s.loopPostflightValidation()
 	selection, err := rereadInterrupted(ctx, func() (TaskLoopSelectionResult, error) {
 		return s.taskLoopSelectOutside(diagnostic.Parallel.Plan.Frontier)
 	})
@@ -104,9 +104,9 @@ func (s *Service) validateParallelSource(ctx context.Context, diagnostic *LoopDi
 	switch {
 	case !diagnostic.Validation.Valid:
 	case err != nil:
-		diagnostic.Validation = loopValidation(ValidationResult{Violations: []string{err.Error()}})
+		diagnostic.Validation = ValidationResult{Violations: Violations{errorViolation(err)}}
 	case selection.Action == "invalid":
-		diagnostic.Validation = LoopValidation{Violations: selection.Violations}
+		diagnostic.Validation = ValidationResult{Violations: selection.Violations}
 	}
 }
 

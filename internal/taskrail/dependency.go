@@ -87,8 +87,7 @@ func (s *Service) EditDependency(input EditDependencyInput) (result DependencyRe
 	previewTasks := withDependencies(tasks, target, after)
 	validation := s.validateInMemory(state, previewTasks)
 	if !validation.Valid {
-		return result, WithMachineErrorCode(MachineCodeValidationFailed,
-			fmt.Errorf("dependency candidate failed validation: %s", strings.Join(validation.Violations, "; ")))
+		return result, invalidCandidate(MachineCodeValidationFailed, "dependency candidate failed validation", validation)
 	}
 	result = DependencyResult{
 		TaskID: input.TaskID, DependencyID: input.DependencyID, Operation: input.Operation,

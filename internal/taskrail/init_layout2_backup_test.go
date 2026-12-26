@@ -123,6 +123,7 @@ func TestLayout2UpgradeBacksUpOnlyEditedSkills(t *testing.T) {
 	if got := result.SkillInstall.BackedUp; !slices.Equal(got, slices.Sorted(maps.Keys(want))) {
 		t.Fatalf("backed up %v, want exactly the edited skills", got)
 	}
+	requireBackupWrites(t, result)
 	for backup, content := range want {
 		if got := readFileString(t, filepath.Join(repo, filepath.FromSlash(backup))); got != content {
 			t.Fatalf("backup %s = %q, want the edited bytes", backup, got)

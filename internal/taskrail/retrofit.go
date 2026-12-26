@@ -30,10 +30,10 @@ type RetrofitInput struct {
 // readable diff of what applying would create; Validation is set only after apply.
 type RetrofitResult struct {
 	Applied    bool              `json:"applied"`
-	Mapping    []RetrofitMapping `json:"mapping,omitempty"`
-	Bootstrap  *ImportResult     `json:"bootstrap,omitempty"`
-	Changes    []string          `json:"changes,omitempty"`
-	Validation *ValidationResult `json:"validation,omitempty"`
+	Mapping    []RetrofitMapping `json:"mapping"`
+	Bootstrap  *ImportResult     `json:"bootstrap"`
+	Changes    []string          `json:"changes"`
+	Validation *ValidationResult `json:"validation"`
 }
 
 // Retrofit runs the guided bootstrap flow against an unmarked, non-standard

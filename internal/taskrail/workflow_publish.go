@@ -269,7 +269,7 @@ func (p workflowReviewPublication) result(applied bool) ReviewPublishResult {
 	return ReviewPublishResult{Type: "workflow", Applied: applied, Proposal: p.proposal, Destination: p.destination,
 		Files:      []ReviewPublishFile{{Source: path.Join(p.proposal, workflowReportName), Destination: p.destination, SHA256: digestRaw(p.report)}, {Source: p.memory, Destination: p.memory, SHA256: digestRaw(p.index)}},
 		Subjects:   []ReviewPublishSubject{{Path: p.subjects.SpecPath, SHA256: p.subjects.SpecSHA256}},
-		Validation: ValidationResult{Valid: true, Violations: []string{}}, Transaction: nil}
+		Validation: ValidationResult{Valid: true, Violations: Violations{}}, Transaction: nil}
 }
 
 // validateWorkflowPublicationRecovery confirms that the retained durable pair

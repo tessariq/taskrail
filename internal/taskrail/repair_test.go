@@ -313,7 +313,7 @@ func TestRepairLeavesMultipleInProgressToValidation(t *testing.T) {
 		t.Fatal("expected validation result")
 	}
 	found := false
-	for _, v := range result.Validation.Violations {
+	for _, v := range result.Validation.Violations.Messages() {
 		if strings.Contains(v, "multiple in_progress") {
 			found = true
 		}

@@ -1,6 +1,7 @@
 package taskrail
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,8 +18,8 @@ func validateRepo(t *testing.T, repo string) ValidationResult {
 	return res
 }
 
-func hasViolation(violations []string, substr string) bool {
-	for _, v := range violations {
+func hasViolation(violations Violations, substr string) bool {
+	for _, v := range violations.Messages() {
 		if strings.Contains(v, substr) {
 			return true
 		}
@@ -191,7 +192,7 @@ func TestValidateDetectsThreeNodeCycleOnce(t *testing.T) {
 		t.Fatal("expected invalid repo for three-node dependency cycle")
 	}
 	count := 0
-	for _, v := range res.Violations {
+	for _, v := range res.Violations.Messages() {
 		if strings.Contains(v, "dependency cycle detected") {
 			count++
 		}
@@ -239,6 +240,52 @@ updated_at: "2026-03-31T00:00:00Z"
 	}
 	if !hasViolation(res.Violations, "duplicate task id") {
 		t.Fatalf("expected duplicate task id violation, got %v", res.Violations)
+	}
+}
+
+func TestValidateLocatesFindingsOutsideOneTaskRule(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		damage     func(t *testing.T, svc *Service)
+		code, path string
+	}{
+		"unreadable tasks directory": {func(t *testing.T, svc *Service) {
+			if err := os.RemoveAll(svc.paths.TasksDir); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, svc.paths.TasksDir, "")
+		}, "task_unreadable", "planning/tasks"},
+		"duplicate id": {func(t *testing.T, svc *Service) {
+			first := filepath.Join(svc.paths.TasksDir, "T-001-one.md")
+			writeFile(t, filepath.Join(svc.paths.TasksDir, "T-001-two.md"), readFileString(t, first))
+		}, "task_id_conflict", "planning/tasks/T-001-two.md"},
+		"state names another verification": {func(t *testing.T, svc *Service) {
+			state, err := svc.loadState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := strings.Repeat("a", 32)
+			state.Frontmatter.LastVerificationID = id
+			state.Frontmatter.LastVerificationResult = "pass for T-001-one at 2026-01-02T03:04:05Z id " + id
+			data, err := svc.marshalState(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, svc.paths.StateFile, string(data))
+		}, "verification_evidence_invalid", "planning/STATE.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo := seedFixtureRepo(t)
+			writeTask(t, repo, "T-001-one", "One", "todo", "medium", "specs/v0.1.0.md#summary", nil)
+			tc.damage(t, newTestService(t, repo, time.Now()))
+			for _, violation := range validateRepo(t, repo).Violations {
+				if violation.Code == tc.code && violation.Path != nil && *violation.Path == tc.path {
+					return
+				}
+			}
+			t.Fatalf("violations = %+v, want %s at %s", validateRepo(t, repo).Violations, tc.code, tc.path)
+		})
 	}
 }
 

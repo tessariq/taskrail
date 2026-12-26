@@ -532,17 +532,17 @@ func TestVerifyWritesArtifactsAndCreatesFollowup(t *testing.T) {
 	if err := json.Unmarshal(data, &artifact); err != nil {
 		t.Fatalf("unmarshal report: %v", err)
 	}
-	if artifact.FollowupTaskID != result.FollowupTaskID {
+	if artifact.FollowupTaskID != string(result.FollowupTaskID) {
 		t.Fatalf("expected follow-up %s, got %s", result.FollowupTaskID, artifact.FollowupTaskID)
 	}
-	if _, err := os.Stat(filepath.Join(repo, "planning", "tasks", result.FollowupTaskID+".md")); err != nil {
+	if _, err := os.Stat(filepath.Join(repo, "planning", "tasks", string(result.FollowupTaskID)+".md")); err != nil {
 		t.Fatalf("expected follow-up task file: %v", err)
 	}
 	_, tasks, err := svc.loadStateAndTasks()
 	if err != nil {
 		t.Fatalf("load tasks: %v", err)
 	}
-	followup, ok := taskByID(tasks, result.FollowupTaskID)
+	followup, ok := taskByID(tasks, string(result.FollowupTaskID))
 	if !ok {
 		t.Fatalf("follow-up %s not persisted", result.FollowupTaskID)
 	}
@@ -1009,7 +1009,7 @@ func TestNativeTaskProducersUseOutcomeFocusedBodyContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load tasks: %v", err)
 	}
-	for _, id := range []string{normal.TaskID, implementationFollowup.TaskID, verification.FollowupTaskID} {
+	for _, id := range []string{normal.TaskID, implementationFollowup.TaskID, string(verification.FollowupTaskID)} {
 		task, ok := taskByID(tasks, id)
 		if !ok {
 			t.Fatalf("created task %s not found", id)
@@ -1031,7 +1031,7 @@ func TestNativeTaskProducersUseOutcomeFocusedBodyContract(t *testing.T) {
 	if !strings.Contains(implementationTask.Body, "Follow-up derived from T-002") {
 		t.Fatalf("implementation follow-up lost provenance: %s", implementationTask.Body)
 	}
-	verificationTask, _ := taskByID(tasks, verification.FollowupTaskID)
+	verificationTask, _ := taskByID(tasks, string(verification.FollowupTaskID))
 	if !strings.Contains(verificationTask.Body, "outcome: Deliver the deferred boundary behavior as one integrated result.\n") {
 		t.Fatalf("verification follow-up does not carry its description: %s", verificationTask.Body)
 	}

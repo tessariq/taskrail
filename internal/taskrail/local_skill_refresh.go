@@ -131,7 +131,7 @@ func (s *Service) localSkillRefreshResult(installed SkillInstallResult) (InitRes
 	if err != nil {
 		return InitResult{}, err
 	}
-	result.SkillInstall = installed
+	result.recordSkillInstall(installed)
 	result.Skills, result.SkillExclusions, err = s.skillReport(installed)
 	if err != nil {
 		return InitResult{}, err

@@ -36,7 +36,8 @@ destination, or a divergent or conflicting skill copy.
 - the combined `--with-skills --force` whenever stamped skill copies require
   normalization. The upgrade first saves each edited copy beside the skill as
   `<file>.bak.<time>`; the preview marks these copies, and the apply lists the
-  backups. `--json` reports neither. A copy counts as edited unless it matches
+  backups. Under `--json`, the preview does not mark them, and the apply lists each
+  backup in `writes` with kind `skill`. A copy counts as edited unless it matches
   v0.4.0 or this version, apart from the version stamp and line endings.
 
 ## Applying is durable

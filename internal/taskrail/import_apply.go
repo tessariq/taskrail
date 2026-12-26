@@ -42,7 +42,7 @@ func importApplyParseV1Draft(data []byte) (ImportDraft, error) {
 		return ImportDraft{}, WithMachineErrorCode(MachineCodeInvalidProposal, err)
 	}
 	if violations := ValidateImportDraft(draft); len(violations) > 0 {
-		return ImportDraft{}, WithMachineErrorCode(MachineCodeInvalidProposal,
+		return ImportDraft{}, WithMachineFailure(MachineFailure{Code: MachineCodeInvalidProposal, Violations: violationsAt(MachineCodeInvalidProposal, "", violations)},
 			fmt.Errorf("import draft is invalid: %s", strings.Join(violations, "; ")))
 	}
 	return draft, nil
@@ -108,18 +108,23 @@ func candidatePaths(consumed []repotx.Path, published []repotx.Candidate) []stri
 // CreatedTaskRef records one task an import creates or would create, pairing the draft-local
 // key with the allocated real task id and file path.
 type CreatedTaskRef struct {
-	Key    string `json:"key,omitempty"`
-	TaskID string `json:"task_id"`
-	Path   string `json:"path"`
+	Key    NullableString `json:"key"`
+	TaskID string         `json:"task_id"`
+	Path   string         `json:"path"`
 }
 
 // ApplyDraftResult reports what apply wrote: an optional spec file and the tasks
-// it created, in dependency order.
+// it created, in dependency order. Coverage and Validation describe the
+// repository after the import. Coverage is null if the active spec is unusable.
 type ApplyDraftResult struct {
-	Target   string           `json:"target"`
-	SpecPath string           `json:"spec_path,omitempty"`
-	Tasks    []CreatedTaskRef `json:"tasks,omitempty"`
-	Warnings []Warning        `json:"-"`
+	SchemaVersion int              `json:"schema_version"`
+	Target        string           `json:"target"`
+	Applied       bool             `json:"applied"`
+	SpecPath      NullableString   `json:"spec_path"`
+	Tasks         []CreatedTaskRef `json:"tasks"`
+	Coverage      *CoverageReport  `json:"coverage"`
+	Validation    ValidationResult `json:"validation"`
+	Warnings      []Warning        `json:"-"`
 }
 
 // ApplyImportDraft publishes a fully validated v1 import through one normal
@@ -213,6 +218,14 @@ func (s *Service) ApplyImportDraft(input ApplyDraftInput) (result ApplyDraftResu
 			return ApplyDraftResult{}, importInputConflict(err)
 		}
 		return ApplyDraftResult{}, writerTransactionError(err)
+	}
+	result.Applied = true
+	// The rules read the imported spec from disk, so they run after publication.
+	if result.Validation, err = s.Validate(); err != nil {
+		return ApplyDraftResult{}, WithMachineFailure(MachineFailure{Code: MachineCodeRepositoryInvalid, Applied: true}, err)
+	}
+	if coverage, err := s.Coverage(); err == nil {
+		result.Coverage = &coverage
 	}
 	return result, nil
 }
@@ -358,7 +371,7 @@ func (s *Service) preflightImportDraft(tasks []*Task, draft ImportDraft) error {
 // buildImportCandidate preserves v1's task scaffolding and allocation semantics
 // while keeping every proposed byte in memory until the transaction commits.
 func (s *Service) buildImportCandidate(draft ImportDraft, state *State, tasks []*Task, reviewed bool) (ApplyDraftResult, []repotx.Candidate, []*Task, error) {
-	result := ApplyDraftResult{Target: draft.Target}
+	result := ApplyDraftResult{SchemaVersion: draft.SchemaVersion, Target: draft.Target, Tasks: make([]CreatedTaskRef, 0, len(draft.Tasks))}
 	published := make([]repotx.Candidate, 0, len(draft.Tasks)+1)
 	if len(draft.SpecSections) > 0 {
 		specPath := s.importedSpecPath(draft)
@@ -367,8 +380,8 @@ func (s *Service) buildImportCandidate(draft ImportDraft, state *State, tasks []
 			return ApplyDraftResult{}, nil, nil, WithMachineErrorCode(MachineCodeDestinationExists,
 				fmt.Errorf("spec file %s already exists; refusing to overwrite", logicalSpecPath))
 		}
-		result.SpecPath = logicalSpecPath
-		published = append(published, managedCandidate(result.SpecPath, specPath, []byte(renderImportedSpec(draft))))
+		result.SpecPath = NullableString(logicalSpecPath)
+		published = append(published, managedCandidate(logicalSpecPath, specPath, []byte(renderImportedSpec(draft))))
 	}
 
 	order, err := orderTaskDraftsByDeps(draft.Tasks)
@@ -402,7 +415,7 @@ func (s *Service) buildImportCandidate(draft ImportDraft, state *State, tasks []
 			keyToID[draftTask.Key] = id
 		}
 		preview = append(preview, candidate)
-		result.Tasks = append(result.Tasks, CreatedTaskRef{Key: draftTask.Key, TaskID: id, Path: candidate.Path})
+		result.Tasks = append(result.Tasks, CreatedTaskRef{Key: NullableString(draftTask.Key), TaskID: id, Path: candidate.Path})
 		result.Warnings = append(result.Warnings, warnings...)
 		published = append(published, managedCandidate(candidate.Path, candidate.Filename, bytes))
 	}

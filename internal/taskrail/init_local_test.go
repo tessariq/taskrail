@@ -205,6 +205,7 @@ func TestInitLocalSkillsRefreshPreservesParityAndNormalizesLegacyMarker(t *testi
 	if got := refreshed.SkillInstall.BackedUp; len(got) != 1 || !strings.Contains(got[0], "/"+legacyPath+".bak.") {
 		t.Fatalf("backed up %v, want only %s", got, legacyPath)
 	}
+	requireBackupWrites(t, refreshed)
 	for _, skill := range refreshed.Skills {
 		switch skill.Path {
 		case parityPath:
@@ -545,7 +546,7 @@ func TestLifecycleAndTaskWritersUseOnlyLocalStorage(t *testing.T) {
 
 	statusBefore := gitOutput(t, repo, "status", "--porcelain")
 
-	if result, err := svc.Next(); err != nil || result.TaskID != first.TaskID {
+	if result, err := svc.Next(); err != nil || string(result.TaskID) != first.TaskID {
 		t.Fatalf("next = %+v, %v", result, err)
 	}
 	if _, err := svc.Start(first.TaskID); err != nil {

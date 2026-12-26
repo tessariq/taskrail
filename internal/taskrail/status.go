@@ -22,12 +22,12 @@ type StatusCounts struct {
 // false: unlike `next`, status computes the selection without writing it, so the
 // field makes the read-only guarantee explicit to agents.
 type StatusNext struct {
-	TaskID    string    `json:"task_id,omitempty"`
-	Title     string    `json:"title,omitempty"`
-	Priority  string    `json:"priority,omitempty"`
-	Reason    string    `json:"reason"`
-	Persisted bool      `json:"persisted"`
-	Warnings  []Warning `json:"-"`
+	TaskID    NullableString   `json:"task_id"`
+	Title     *string          `json:"title"`
+	Priority  nullablePriority `json:"priority"`
+	Reason    string           `json:"reason"`
+	Persisted bool             `json:"persisted"`
+	Warnings  []Warning        `json:"-"`
 }
 
 // BlockedTask is a blocked task paired with its recorded reason.

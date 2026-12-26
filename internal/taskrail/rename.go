@@ -37,10 +37,10 @@ type RenameTaskInput struct {
 // heading naming the old id, so the change set never claims an edit that does not
 // happen.
 type RenameChange struct {
-	Kind   string `json:"kind"`
-	TaskID string `json:"task_id,omitempty"`
-	From   string `json:"from"`
-	To     string `json:"to"`
+	Kind   string         `json:"kind"`
+	TaskID NullableString `json:"task_id"`
+	From   string         `json:"from"`
+	To     string         `json:"to"`
 }
 
 // RenameTaskResult reports the re-slug the command planned (dry run) or applied.
@@ -52,7 +52,7 @@ type RenameTaskResult struct {
 	NewID      string            `json:"new_id"`
 	Applied    bool              `json:"applied"`
 	Changes    []RenameChange    `json:"changes"`
-	Validation *ValidationResult `json:"validation,omitempty"`
+	Validation *ValidationResult `json:"validation"`
 	// Warnings reports the empty-derived-slug de-slug, the one non-fatal signal a
 	// rename can raise.
 	Warnings []Warning `json:"-"`
@@ -264,19 +264,19 @@ func bodyHeadingLine(body string) string {
 // dependency_ref edit per inbound task.
 func renameChanges(oldID, newID, oldPath, newPath, body string, inbound []*Task) []RenameChange {
 	changes := []RenameChange{
-		{Kind: "frontmatter_id", TaskID: oldID, From: oldID, To: newID},
-		{Kind: "file_rename", TaskID: oldID, From: oldPath, To: newPath},
+		{Kind: "frontmatter_id", TaskID: NullableString(oldID), From: oldID, To: newID},
+		{Kind: "file_rename", TaskID: NullableString(oldID), From: oldPath, To: newPath},
 	}
 	if rewritten, ok := renameBodyHeading(body, oldID, newID); ok {
 		changes = append(changes, RenameChange{
 			Kind:   "body_heading",
-			TaskID: oldID,
+			TaskID: NullableString(oldID),
 			From:   bodyHeadingLine(body),
 			To:     bodyHeadingLine(rewritten),
 		})
 	}
 	for _, task := range inbound {
-		changes = append(changes, RenameChange{Kind: "dependency_ref", TaskID: task.Frontmatter.ID, From: oldID, To: newID})
+		changes = append(changes, RenameChange{Kind: "dependency_ref", TaskID: NullableString(task.Frontmatter.ID), From: oldID, To: newID})
 	}
 	return changes
 }

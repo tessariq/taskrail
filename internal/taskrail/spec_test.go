@@ -58,7 +58,7 @@ func TestSpecShowReturnsContent(t *testing.T) {
 	if len(result.Anchors) != 0 {
 		t.Fatalf("expected no anchors in content mode, got %+v", result.Anchors)
 	}
-	if want := "## Summary"; !strings.Contains(result.Content, want) {
+	if want := "## Summary"; !strings.Contains(string(result.Content), want) {
 		t.Fatalf("content missing %q:\n%s", want, result.Content)
 	}
 }

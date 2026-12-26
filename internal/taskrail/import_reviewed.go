@@ -125,8 +125,7 @@ func (s *Service) reviewedImportCandidate(input ReviewedImportInput) (reviewedIm
 		return none, err
 	}
 	if baseline := s.validateLedger(state, tasks); !baseline.Valid {
-		return none, WithMachineErrorCode(MachineCodeValidationFailed,
-			fmt.Errorf("reviewed import requires a valid repository baseline: %s", strings.Join(baseline.Violations, "; ")))
+		return none, invalidCandidate(MachineCodeValidationFailed, "reviewed import requires a valid repository baseline", baseline)
 	}
 	draft := ImportDraft{SchemaVersion: 2, Target: string(TargetTasks), Tasks: reviewed.bundle.Draft.Tasks}
 	if err := s.preflightImportDraft(tasks, draft); err != nil {
@@ -154,7 +153,7 @@ func (s *Service) reviewedImportCandidate(input ReviewedImportInput) (reviewedIm
 			SchemaVersion: 2, Target: draft.Target, ReviewSessionID: reviewed.bundle.Manifest.SessionID,
 			DraftSHA256: input.ExpectSHA256, ReviewManifestPath: input.ReviewManifestPath, ReviewManifestSHA256: input.ExpectReviewSHA256,
 			Tasks: created.Tasks, Coverage: computeCoverage(reviewed.spec, state.Frontmatter.ActiveSpecPath, preview),
-			Validation: ValidationResult{Valid: true, Violations: []string{}}, Warnings: created.Warnings,
+			Validation: ValidationResult{Valid: true, Violations: Violations{}}, Warnings: created.Warnings,
 		},
 		request: durabletx.Request{
 			Command: "import", Consumed: durableImportPaths(consumed), Members: durableImportMembers(published),
@@ -163,7 +162,7 @@ func (s *Service) reviewedImportCandidate(input ReviewedImportInput) (reviewedIm
 					return errImportInputChanged
 				}
 				if validation := s.validateLedger(state, preview); !validation.Valid {
-					return fmt.Errorf("import candidate failed validation: %s", strings.Join(validation.Violations, "; "))
+					return fmt.Errorf("import candidate failed validation: %s", strings.Join(validation.Violations.Messages(), "; "))
 				}
 				return nil
 			},

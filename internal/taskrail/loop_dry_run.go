@@ -18,7 +18,7 @@ type LoopDryRunResult struct {
 	Reason       string               `json:"reason"`
 	SelectedTask *TaskLoopRow         `json:"selected_task"`
 	Tasks        []TaskLoopRow        `json:"tasks"`
-	Violations   []MachineViolation   `json:"violations"`
+	Violations   Violations           `json:"violations"`
 	Prompt       *LoopPromptExecution `json:"prompt"`
 	Git          *LoopDryRunGit       `json:"git"`
 	Lock         *LoopDryRunLock      `json:"lock"`
@@ -388,7 +388,7 @@ func loopDryRunReport(snapshot LoopPreflightSnapshot, selection TaskLoopSelectio
 		Review: &LoopReviewPolicy{ConfiguredMaxRounds: review.ConfiguredMaxRounds, EffectiveMaxRounds: review.EffectiveMaxRounds,
 			MaxReviewersPerRound: review.MaxReviewersPerRound, FinalDiffReviewRequiredOnChange: review.FinalDiffReviewRequiredOnChange, Source: review.Source},
 		Execution: LoopExecutionBudget{Timeout: timeout, TimeoutSource: timeoutSource},
-		Delivery:  &LoopDryRunDelivery{TaskrailMetadataCommitRequired: true, ProductCommitRequired: true, Remote: "not_checked"},
+		Delivery:  &LoopDryRunDelivery{TaskrailMetadataCommitRequired: storage.Mode == string(StorageCommitted), ProductCommitRequired: true, Remote: "not_checked"},
 	}
 }
 

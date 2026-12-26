@@ -759,6 +759,36 @@ func TestVerifyOrderWarningIsAbsentForCompletedPassAndEveryFail(t *testing.T) {
 	}
 }
 
+// The order warning cannot name an unknown status. The JSON document was missing
+// after the verification had been recorded (T-505).
+func TestVerifyRefusesAnUnknownStatusBeforeWriting(t *testing.T) {
+	root := setupRepo(t)
+	writeTask(t, root, "T-100", "odd", "")
+	planning := func() (content string) {
+		for _, name := range []string{"STATE.md", "tasks/T-100.md"} {
+			data, err := os.ReadFile(filepath.Join(root, "planning", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			content += string(data)
+		}
+		return content
+	}
+	before := planning()
+	for _, args := range [][]string{{"--json"}, nil} {
+		stdout, _, err := runRootSplit(t, append([]string{"verify", "T-100", "--result", "pass", "--summary", "checked"}, args...)...)
+		if err == nil || !strings.Contains(err.Error(), "odd") {
+			t.Fatalf("verify %v: error %v, want a refusal that names the status", args, err)
+		}
+		if args != nil && !strings.Contains(stdout, `"code": "invalid_status"`) {
+			t.Fatalf("stdout = %q, want an invalid_status envelope", stdout)
+		}
+	}
+	if planning() != before {
+		t.Fatal("the refused verification changed tracked files")
+	}
+}
+
 func TestVerifyInvalidResult(t *testing.T) {
 	root := setupRepo(t)
 	writeTask(t, root, "T-100", "todo", "")

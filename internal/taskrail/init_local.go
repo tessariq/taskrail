@@ -312,7 +312,7 @@ func (s *Service) initLocalResult(in InitInput, skillPlan localSkillPlan, marker
 		Outcome: InitCreated, ToVersion: layout2Version, Applied: true, StorageMode: string(StorageLocal),
 		Config: InitConfig{Path: markerRelPath(), Action: configActionCreate, CandidateSHA256: digest}, SkillInstall: installed,
 		Writes: s.localInitWrites(), Notes: s.initNotes(true, false, nil), Skills: []InitSkill{}, SkillExclusions: []InitSkillExclusion{}, ContinuationNotes: []string{},
-		Validation: &ValidationResult{Valid: true, Violations: []string{}},
+		Validation: &ValidationResult{Valid: true, Violations: Violations{}},
 	}
 	if !in.WithSkills {
 		return result, nil

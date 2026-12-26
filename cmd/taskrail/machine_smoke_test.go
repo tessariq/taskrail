@@ -142,8 +142,8 @@ func TestGatingReportsStayResultEnvelopes(t *testing.T) {
 			t.Fatal("expected an invalid repository to exit non-zero")
 		}
 		var result struct {
-			Valid      bool     `json:"valid"`
-			Violations []string `json:"violations"`
+			Valid      bool                `json:"valid"`
+			Violations taskrail.Violations `json:"violations"`
 		}
 		decodeMachineResult(t, stdout, &result)
 		if result.Valid {

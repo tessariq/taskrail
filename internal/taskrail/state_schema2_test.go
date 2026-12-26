@@ -136,7 +136,7 @@ func TestStateSchemaFollowsLayout(t *testing.T) {
 		if validation.Valid {
 			t.Fatal("schema 2 accepted the removed continuation_notes field and Notes section")
 		}
-		joined := strings.Join(validation.Violations, "\n")
+		joined := strings.Join(validation.Violations.Messages(), "\n")
 		if !strings.Contains(joined, "continuation_notes") || !strings.Contains(joined, "Notes") {
 			t.Fatalf("violations do not name the removed field and section: %v", validation.Violations)
 		}
@@ -155,7 +155,7 @@ func TestStateSchemaFollowsLayout(t *testing.T) {
 		if validation.Valid {
 			t.Fatal("layout 2 accepted state schema 1")
 		}
-		if !strings.Contains(strings.Join(validation.Violations, "\n"), "state schema_version must be 2") {
+		if !strings.Contains(strings.Join(validation.Violations.Messages(), "\n"), "state schema_version must be 2") {
 			t.Fatalf("violations = %v, want the layout-implied schema", validation.Violations)
 		}
 	})

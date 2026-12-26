@@ -59,8 +59,8 @@ type SpecRefIssue struct {
 	Classification string `json:"classification"`
 }
 
-// StatsScope describes the opt-in active-spec projection. It is absent from the
-// default report so the pre-existing JSON contract remains byte-compatible.
+// StatsScope describes the opt-in active-spec projection. The default report
+// has none, which JSON shows as null.
 type StatsScope struct {
 	Kind                       string         `json:"kind"`
 	ActiveSpecPath             string         `json:"active_spec_path"`
@@ -84,7 +84,7 @@ type StatsReport struct {
 	Coverage               StatsCoverage   `json:"coverage"`
 	Dependencies           DependencyShape `json:"dependencies"`
 	LastVerificationResult string          `json:"last_verification_result"`
-	Scope                  *StatsScope     `json:"scope,omitempty"`
+	Scope                  *StatsScope     `json:"scope"`
 }
 
 // Stats returns the aggregate tracked-work metrics. It is strictly read-only: it

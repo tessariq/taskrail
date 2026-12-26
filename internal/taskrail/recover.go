@@ -233,7 +233,7 @@ func (s *Service) recoveryValidator(transactionID string) func(string, []durable
 				return err
 			}
 			if !validation.Valid {
-				return fmt.Errorf("recovered import candidate failed validation: %s", strings.Join(validation.Violations, "; "))
+				return fmt.Errorf("recovered import candidate failed validation: %s", strings.Join(validation.Violations.Messages(), "; "))
 			}
 			return nil
 		case localPromoteCommand:

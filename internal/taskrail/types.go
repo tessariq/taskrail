@@ -146,6 +146,7 @@ const (
 	writeKindState  = "state"
 	writeKindTask   = "task"
 	writeKindNote   = "note"
+	writeKindSkill  = "skill"
 
 	writeActionCreate   = "create"
 	writeActionPreserve = "preserve"
@@ -335,16 +336,16 @@ type Task struct {
 }
 
 type ValidationResult struct {
-	Valid      bool     `json:"valid"`
-	Violations []string `json:"violations"`
+	Valid      bool       `json:"valid"`
+	Violations Violations `json:"violations"`
 }
 
 type NextResult struct {
-	TaskID     string   `json:"task_id,omitempty"`
-	Title      string   `json:"title,omitempty"`
-	Priority   string   `json:"priority,omitempty"`
-	Reason     string   `json:"reason"`
-	Candidates []string `json:"candidates"`
+	TaskID     NullableString   `json:"task_id"`
+	Title      *string          `json:"title"`
+	Priority   nullablePriority `json:"priority"`
+	Reason     string           `json:"reason"`
+	Candidates []string         `json:"candidates"`
 	// OffSpec reports whether the selected task's spec_ref points away from the
 	// active spec. It can only be true on the --include-off-spec recovery path
 	// (default idle selection filters off-spec work out); it is always emitted so
@@ -478,17 +479,17 @@ type VerifyInput struct {
 }
 
 type VerifyResult struct {
-	TaskID                 string    `json:"task_id"`
-	VerificationID         string    `json:"verification_id"`
-	PreviousVerificationID *string   `json:"previous_verification_id"`
-	Result                 string    `json:"result"`
-	ObservedCompletionID   *string   `json:"observed_completion_id"`
-	ArtifactDir            string    `json:"artifact_dir"`
-	PlanPath               string    `json:"plan_path"`
-	ReportPath             string    `json:"report_path"`
-	ReportMarkdown         string    `json:"report_markdown"`
-	FollowupTaskID         string    `json:"followup_task_id,omitempty"`
-	Warnings               []Warning `json:"-"`
+	TaskID                 string         `json:"task_id"`
+	VerificationID         string         `json:"verification_id"`
+	PreviousVerificationID *string        `json:"previous_verification_id"`
+	Result                 string         `json:"result"`
+	ObservedCompletionID   *string        `json:"observed_completion_id"`
+	ArtifactDir            string         `json:"artifact_dir"`
+	PlanPath               string         `json:"plan_path"`
+	ReportPath             string         `json:"report_path"`
+	ReportMarkdown         string         `json:"report_markdown"`
+	FollowupTaskID         NullableString `json:"followup_task_id"`
+	Warnings               []Warning      `json:"-"`
 }
 
 type VerificationArtifact struct {

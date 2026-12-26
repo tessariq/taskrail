@@ -183,8 +183,8 @@ tasks:
     # lefthook docs hook; otherwise a reworded contract fails first on a later,
     # unrelated code PR. The list is every internal/taskrail test that fails when
     # the documentation files are absent; keep it in step when adding one. Left out
-    # are the tests that check a running loop against the machine contract: they take
-    # too long here. TestLoopResultShapesMatchGoTypes and
+    # are the tests that check a running loop or every command's JSON result against
+    # the machine contract: they take too long here. TestLoopResultShapesMatchGoTypes and
     # TestLoopResultContractRejectsDeviations still catch a changed member name,
     # order, or basic type in a loop diagnostic, but nothing in an error envelope
     # and few enum values or nullable members.

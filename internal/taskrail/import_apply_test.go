@@ -189,7 +189,7 @@ func TestApplyImportDraftWritesSpecSections(t *testing.T) {
 	if result.SpecPath == "" {
 		t.Fatal("expected a written spec path")
 	}
-	data, err := os.ReadFile(filepath.Join(svc.paths.RepoRoot, result.SpecPath))
+	data, err := os.ReadFile(filepath.Join(svc.paths.RepoRoot, string(result.SpecPath)))
 	if err != nil {
 		t.Fatalf("read written spec: %v", err)
 	}
@@ -531,7 +531,7 @@ func TestApplyImportDraftOverwritesOrphanImportedSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply must overwrite an orphan imported spec on retry: %v", err)
 	}
-	data, err := os.ReadFile(filepath.Join(svc.paths.RepoRoot, result.SpecPath))
+	data, err := os.ReadFile(filepath.Join(svc.paths.RepoRoot, string(result.SpecPath)))
 	if err != nil {
 		t.Fatalf("read rewritten spec: %v", err)
 	}

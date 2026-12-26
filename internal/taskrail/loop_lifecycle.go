@@ -29,7 +29,7 @@ type LoopIteration struct {
 	Prompt                        LoopIterationPrompt `json:"prompt"`
 	// Validation describes the repository the child wrote to. A parallel worker's
 	// is its own clone, which the contract does not cover (T-473).
-	Validation LoopValidation `json:"-"`
+	Validation ValidationResult `json:"-"`
 }
 
 type LoopIterationChild struct {

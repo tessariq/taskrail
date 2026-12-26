@@ -88,7 +88,7 @@ func (s *Service) applyLayout2Upgrade(in InitInput) (result InitResult, err erro
 	result.Outcome = InitMigrated
 	result.Applied = true
 	result.Validation = validation
-	result.SkillInstall = installed
+	result.recordSkillInstall(installed)
 	recordAppliedContinuationChoice(&result, in, candidate)
 	return result, nil
 }
@@ -304,7 +304,7 @@ func fencedMarkerBytes(marker Layout2Config, transactionID string) ([]byte, erro
 func validatePublishedLayout2(root string, candidate *Layout2MigrationCandidate) (*ValidationResult, error) {
 	violations := strictLayout2Violations(root, candidate.Marker.PlanningDir)
 	if len(violations) > 0 {
-		return nil, fmt.Errorf("validate published layout 2: %s", strings.Join(violations, "; "))
+		return nil, fmt.Errorf("validate published layout 2: %s", strings.Join(violations.Messages(), "; "))
 	}
 	markerData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(candidate.MarkerPath)))
 	if err != nil {
@@ -326,38 +326,39 @@ func validatePublishedLayout2(root string, candidate *Layout2MigrationCandidate)
 			return nil, fmt.Errorf("published task %s is not the byte-preserved candidate: %w", logical, fsCause(err))
 		}
 	}
-	return &ValidationResult{Valid: true, Violations: []string{}}, nil
+	return &ValidationResult{Valid: true, Violations: Violations{}}, nil
 }
 
 // strictLayout2Violations decodes one repository's marker, state, and task set
 // with the strict layout-2 readers and reports every violation. The recovery
 // boundary uses it directly for a completed migration, because this binary's
 // schema-1 Validate cannot read state schema 2 as valid yet.
-func strictLayout2Violations(root, planningDir string) []string {
-	var violations []string
+func strictLayout2Violations(root, planningDir string) Violations {
+	violations := make(Violations, 0)
+	statePath, tasksPath := path.Join(planningDir, "STATE.md"), path.Join(planningDir, "tasks")
 	markerData, err := os.ReadFile(filepath.Join(root, taskrailConfigDir, taskrailConfigFile))
 	if err != nil {
-		return append(violations, fmt.Sprintf("read published marker: %v", fsCause(err)))
+		return append(violations, newViolation(MachineCodeRepositoryInvalid, markerRelPath(), "read published marker: %v", fsCause(err)))
 	}
 	marker, err := decodeLayoutMarkerStrict(markerData)
 	if err != nil {
-		return append(violations, fmt.Sprintf("validate published marker: %v", err))
+		return append(violations, newViolation(MachineCodeRepositoryInvalid, markerRelPath(), "validate published marker: %v", err))
 	}
 	if marker.MigrationFence != nil {
-		violations = append(violations, "published marker still carries its migration fence")
+		violations = append(violations, newViolation(MachineCodeMigrationInProgress, markerRelPath(), "published marker still carries its migration fence"))
 	}
 	planning := filepath.Join(root, filepath.FromSlash(planningDir))
 	stateData, err := os.ReadFile(filepath.Join(planning, "STATE.md"))
 	if err != nil {
-		return append(violations, fmt.Sprintf("read published state: %v", fsCause(err)))
+		return append(violations, newViolation(MachineCodeRepositoryInvalid, statePath, "read published state: %v", fsCause(err)))
 	}
 	state, _, err := decodeStateStrict(stateData)
 	if err != nil {
-		return append(violations, fmt.Sprintf("validate published state: %v", err))
+		return append(violations, newViolation(MachineCodeRepositoryInvalid, statePath, "validate published state: %v", err))
 	}
 	entries, err := os.ReadDir(filepath.Join(planning, "tasks"))
 	if err != nil {
-		return append(violations, fmt.Sprintf("read published tasks: %v", fsCause(err)))
+		return append(violations, newViolation(MachineCodeRepositoryInvalid, tasksPath, "read published tasks: %v", fsCause(err)))
 	}
 	var tasks []*Task
 	for _, entry := range entries {
@@ -366,18 +367,18 @@ func strictLayout2Violations(root, planningDir string) []string {
 		}
 		data, err := os.ReadFile(filepath.Join(planning, "tasks", entry.Name()))
 		if err != nil {
-			violations = append(violations, fmt.Sprintf("read published task %s: %v", entry.Name(), fsCause(err)))
+			violations = append(violations, newViolation(violationTaskUnreadable, path.Join(tasksPath, entry.Name()), "read published task %s: %v", entry.Name(), fsCause(err)))
 			continue
 		}
 		task, err := decodeMigrationTaskStrict(data)
 		if err != nil {
-			violations = append(violations, fmt.Sprintf("validate published task %s: %v", entry.Name(), err))
+			violations = append(violations, newViolation(violationTaskUnreadable, path.Join(tasksPath, entry.Name()), "validate published task %s: %v", entry.Name(), err))
 			continue
 		}
 		tasks = append(tasks, task)
 	}
 	if err := validateMigrationStateTaskLinks(state.Frontmatter, tasks); err != nil {
-		violations = append(violations, err.Error())
+		violations = append(violations, newViolation(violationStateDrift, statePath, "%v", err))
 	}
 	return violations
 }

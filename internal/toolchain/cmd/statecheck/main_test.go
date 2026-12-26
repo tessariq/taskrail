@@ -27,7 +27,7 @@ func TestRun(t *testing.T) {
 		},
 		{
 			name:     "invalid tree fails without drift",
-			input:    `{"command":"repair","result":{"changes":[],"validation":{"valid":false,"violations":["T-001 missing spec_ref"]}}}`,
+			input:    `{"command":"repair","result":{"changes":[],"validation":{"valid":false,"violations":[{"code":"spec_ref_invalid","message":"T-001 missing spec_ref","path":"planning/tasks/T-001.md"}]}}}`,
 			wantErrs: []string{"validation fails", "T-001 missing spec_ref"},
 		},
 		{

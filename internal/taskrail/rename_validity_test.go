@@ -2,7 +2,7 @@ package taskrail
 
 import (
 	"path/filepath"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -140,7 +140,7 @@ func TestRenameTaskReportsVerificationEvidenceViolations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dry run: %v", err)
 	}
-	if !slices.Equal(preview.Validation.Violations, want.Violations) {
+	if !reflect.DeepEqual(preview.Validation.Violations, want.Violations) {
 		t.Errorf("dry run violations = %v, want %v", preview.Validation.Violations, want.Violations)
 	}
 	if _, err := svc.RenameTask(RenameTaskInput{OldID: "T-001", Slug: "base"}); err == nil || MachineFailureFor(err).Code != MachineCodeValidationFailed {

@@ -128,7 +128,7 @@ func requireValidParallelRepository(service *Service) error {
 		return fmt.Errorf("validate integration repository: %w", err)
 	}
 	if !validation.Valid {
-		return parallelRejection{fmt.Errorf("repository validation failed: %s", strings.Join(validation.Violations, "; "))}
+		return parallelRejection{fmt.Errorf("repository validation failed: %s", strings.Join(validation.Violations.Messages(), "; "))}
 	}
 	return nil
 }

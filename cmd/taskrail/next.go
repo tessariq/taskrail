@@ -17,7 +17,7 @@ func newNextCmd() *cobra.Command {
 				if err != nil {
 					return commandResult{}, err
 				}
-				fallback := result.TaskID
+				fallback := string(result.TaskID)
 				if fallback == "" {
 					fallback = "no eligible task"
 				}

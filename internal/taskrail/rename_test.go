@@ -326,7 +326,7 @@ func TestRenameTaskDryRunPreviewKeepsUnrelatedViolations(t *testing.T) {
 		t.Fatalf("expected the unrelated violation to survive the preview, got %+v", result.Validation)
 	}
 	found := false
-	for _, v := range result.Validation.Violations {
+	for _, v := range result.Validation.Violations.Messages() {
 		if strings.Contains(v, "T-003") {
 			found = true
 		}

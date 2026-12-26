@@ -344,6 +344,16 @@ func (s *Service) initWrites(plan initPlan, notesPresent bool) ([]WriteEntry, er
 	return writes, nil
 }
 
+// recordSkillInstall adds what the installer did. Its backups are new files that
+// no other member of the result names.
+func (r *InitResult) recordSkillInstall(installed SkillInstallResult) {
+	r.SkillInstall = installed
+	for _, backup := range installed.BackedUp {
+		r.Writes = append(r.Writes, WriteEntry{Path: backup, Kind: writeKindSkill, Action: writeActionCreate})
+	}
+	slices.SortFunc(r.Writes, func(a, b WriteEntry) int { return strings.Compare(a.Path, b.Path) })
+}
+
 // logicalNotesPath is the sidecar's managed logical path, which is where every
 // reported note entry names it regardless of the physical storage root.
 func (s *Service) logicalNotesPath() string {
@@ -433,11 +443,11 @@ var retrofitCandidates = []struct {
 
 // detectRetrofit scans an unmarked, non-standard repository for candidate
 // directories that suggest an existing layout to adopt, returning the proposed
-// mapping onto the Taskrail layout. It returns nil for an empty repository (which
-// should be fresh-initialized) and never proposes the same role twice, so a
+// mapping onto the Taskrail layout. The mapping is empty for an empty repository
+// (which should be fresh-initialized) and never proposes the same role twice, so a
 // human confirms one clear mapping rather than a redundant one.
 func (s *Service) detectRetrofit() []RetrofitMapping {
-	var mapping []RetrofitMapping
+	mapping := []RetrofitMapping{}
 	claimed := map[string]bool{}
 	for _, c := range retrofitCandidates {
 		if claimed[c.role] {

@@ -151,7 +151,7 @@ func newSpecShowCmd() *cobra.Command {
 					return commandResult{}, err
 				}
 				if !anchors {
-					return commandResult{shape: "SpecShowResult", value: result, text: result.Content, exactText: true}, nil
+					return commandResult{shape: "SpecShowResult", value: result, text: string(result.Content), exactText: true}, nil
 				}
 				return commandResult{shape: "SpecShowResult", value: result, text: renderSpecShowText(result)}, nil
 			})
@@ -182,7 +182,7 @@ func renderSpecListText(r taskrail.SpecListResult) string {
 // anchor (`#anchor (Hn) heading`) so a human can copy a real spec_ref anchor.
 func renderSpecShowText(r taskrail.SpecShowResult) string {
 	if r.Content != "" {
-		return strings.TrimRight(r.Content, "\n")
+		return strings.TrimRight(string(r.Content), "\n")
 	}
 	if len(r.Anchors) == 0 {
 		return "no anchors found"

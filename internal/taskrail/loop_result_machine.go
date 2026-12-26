@@ -46,10 +46,10 @@ func EncodeLoopResultFileDocument(report *LoopDiagnostic, cause error, warnings 
 	return document, nil
 }
 
-// orderLoopViolations returns a copy with its own and its workers' violations in
-// contract order. Producers append them as found; check evidence is already sorted.
+// orderLoopViolations returns a copy with its mutation and process violations and
+// its workers' violations in contract order. Producers append them as found; check
+// evidence is already sorted, and Violations sorts itself when encoded.
 func orderLoopViolations(report LoopDiagnostic) *LoopDiagnostic {
-	report.Validation.Violations = sortedByContractKey(report.Validation.Violations, violationOrderKey)
 	report.MutationViolations = sortedByContractKey(report.MutationViolations, violationOrderKey)
 	report.ProcessViolations = sortedByContractKey(report.ProcessViolations, violationOrderKey)
 	if report.Parallel != nil {

@@ -52,7 +52,13 @@ type MachineViolation struct {
 	Code    string  `json:"code"`
 	Message string  `json:"message"`
 	Path    *string `json:"path"`
+
+	unnamed bool // Message does not say which file Path is
 }
+
+// NamesItsSubject reports whether the message says which file is affected. Text
+// output shows Path only if it does not.
+func (v MachineViolation) NamesItsSubject() bool { return !v.unnamed }
 
 // MachineSnapshot is the common snapshot shape. Its JSON tags are the wire
 // member names, because a command-owned result payload that carries snapshots

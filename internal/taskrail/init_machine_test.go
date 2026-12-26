@@ -283,6 +283,28 @@ func TestInitCommittedSkillInventory(t *testing.T) {
 			t.Fatalf("forced refresh rewrote unmodified %+v", skill)
 		}
 	}
+	requireBackupWrites(t, refreshed)
+}
+
+// requireBackupWrites compares the reported writes with the backups the refresh
+// made. Only backups have the kind skill; Skills reports the skills themselves.
+func requireBackupWrites(t *testing.T, result InitResult) {
+	t.Helper()
+	var got []string
+	for i, write := range result.Writes {
+		if i > 0 && result.Writes[i-1].Path >= write.Path {
+			t.Errorf("writes are not in path order at %s", write.Path)
+		}
+		if write.Kind == "skill" {
+			if write.Action != writeActionCreate || !strings.Contains(write.Path, ".bak.") {
+				t.Errorf("skill write %+v is not a new backup", write)
+			}
+			got = append(got, write.Path)
+		}
+	}
+	if want := result.SkillInstall.BackedUp; len(want) == 0 || !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		t.Errorf("writes name the backups %v, want %v", got, want)
+	}
 }
 
 // A local installation keeps the normal discovery paths and adds one exact

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -365,5 +366,40 @@ func TestRenderLoopDiagnosticStaysWithinTheEvidence(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Logf("reports:\n%q\n%q", text, unread)
+	}
+}
+
+// Only the report of an unreadable task file needs the path: every other message
+// names its subject.
+func TestLoopValidationTextNamesAnUnreadableTask(t *testing.T) {
+	root := setupRepo(t)
+	writeTask(t, root, "T-001-odd", "odd", "")
+	tasks := filepath.Join(root, "planning", "tasks")
+	if err := os.WriteFile(filepath.Join(tasks, "T-002-broken.md"), []byte("broken\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Windows changes a name that is not UTF-8, and some file systems refuse it.
+	notUTF8 := runtime.GOOS != "windows" && os.WriteFile(filepath.Join(tasks, "T-003-\xff.md"), []byte("broken\n"), 0o644) == nil
+	service, err := taskrail.NewService(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := service.TaskLoopList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := &loopReport{}
+	report.validation("", taskrail.ValidationResult{Violations: list.Violations})
+	want := []string{
+		"validation: invalid",
+		"    repository_invalid: parse task: missing frontmatter start (planning/tasks/T-002-broken.md)",
+		"    repository_invalid: planning/tasks/T-003-\\xff.md: parse task: missing frontmatter start",
+		`    repository_invalid: task T-001-odd has invalid status "odd"`,
+	}
+	if !notUTF8 {
+		want = slices.Delete(want, 2, 3)
+	}
+	if !slices.Equal(report.lines, want) {
+		t.Fatalf("lines = %q, want %q", report.lines, want)
 	}
 }

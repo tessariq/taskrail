@@ -27,7 +27,7 @@ type SpecActivateResult struct {
 	ActiveSpecPath      string           `json:"active_spec_path"`
 	Validation          ValidationResult `json:"validation"`
 	Coverage            CoverageReport   `json:"coverage"`
-	PreviousSpecPath    string           `json:"previous_spec_path"`
+	PreviousSpecPath    NullableString   `json:"previous_spec_path"`
 	PreviousSpecOrphans []CoverageOrphan `json:"previous_spec_orphans"`
 }
 
@@ -93,7 +93,7 @@ func (s *Service) ActivateSpec(version string) (result SpecActivateResult, err e
 		ActiveSpecPath:      state.Frontmatter.ActiveSpecPath,
 		Validation:          validation,
 		Coverage:            coverage,
-		PreviousSpecPath:    previousSpecPath,
+		PreviousSpecPath:    NullableString(previousSpecPath),
 		PreviousSpecOrphans: orphansPointingAt(coverage.Orphans, previousSpecPath),
 	}, nil
 }

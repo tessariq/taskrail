@@ -16,6 +16,7 @@ import (
 	"github.com/tessariq/taskrail/internal/durablefs"
 	"github.com/tessariq/taskrail/internal/durabletx"
 	"github.com/tessariq/taskrail/internal/repolock"
+	"github.com/tessariq/taskrail/internal/taskrail"
 )
 
 // The `recover` command surface over fabricated retained state: the exact bytes
@@ -207,8 +208,8 @@ type recoverResultJSON struct {
 		Current   *string `json:"current_sha256"`
 	} `json:"snapshots"`
 	Validation struct {
-		Valid      bool     `json:"valid"`
-		Violations []string `json:"violations"`
+		Valid      bool                `json:"valid"`
+		Violations taskrail.Violations `json:"violations"`
 	} `json:"validation"`
 }
 

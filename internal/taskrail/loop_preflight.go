@@ -313,7 +313,7 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 	if validation, err := s.Validate(); err != nil {
 		return LoopPreflightSnapshot{}, err
 	} else if !validation.Valid {
-		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeValidationFailed, errors.New("loop requires a valid Taskrail repository"))
+		return LoopPreflightSnapshot{}, WithMachineFailure(MachineFailure{Code: MachineCodeValidationFailed, Violations: validation.Violations}, errors.New("loop requires a valid Taskrail repository"))
 	}
 	tasks, err := s.loadTasks()
 	if err != nil {

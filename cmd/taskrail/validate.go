@@ -24,7 +24,7 @@ func newValidateCmd() *cobra.Command {
 				if !result.Valid {
 					return commandResult{
 						shape: "ValidateResult", value: result,
-						text: renderInvalidState(result.Violations), gate: errors.New("state invalid"),
+						text: renderInvalidState(result.Violations.Messages()), gate: errors.New("state invalid"),
 					}, nil
 				}
 				return commandResult{shape: "ValidateResult", value: result, text: "state valid"}, nil

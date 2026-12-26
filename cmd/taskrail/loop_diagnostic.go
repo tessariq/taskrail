@@ -25,13 +25,20 @@ func (r *loopReport) add(format string, args ...any) {
 	r.lines = append(r.lines, terminalSafe(fmt.Sprintf(format, args...)))
 }
 
-func (r *loopReport) validation(prefix string, validation taskrail.LoopValidation) {
+func (r *loopReport) validation(prefix string, validation taskrail.ValidationResult) {
 	if validation.Valid {
 		r.add("%svalidation: valid", prefix)
 		return
 	}
 	r.add("%svalidation: invalid", prefix)
-	r.violations("    ", validation.Violations)
+	for _, violation := range validation.Violations {
+		suffix := ""
+		if !violation.NamesItsSubject() {
+			suffix = " (" + *violation.Path + ")"
+		}
+		r.add("    %s: %s%s", taskrail.MachineCodeRepositoryInvalid, violation.Message, suffix)
+		r.violated = true
+	}
 }
 
 func (r *loopReport) violations(label string, violations []taskrail.MachineViolation) {

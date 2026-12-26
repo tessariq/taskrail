@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,29 +30,81 @@ type contractAlternative struct {
 }
 
 type contractField struct {
-	name string
-	typ  contractType
+	name     string
+	optional bool // written as name? in the companion
+	typ      contractType
 }
 
 var (
-	contractShapeStart = regexp.MustCompile(`(?m)^([A-Z]\w+) \{`)
-	contractToken      = regexp.MustCompile(`[\w./-]+|[{}\[\]:,|]`)
-	contractSHA256     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	contractShapeStart  = regexp.MustCompile(`(?m)^([A-Z]\w+) (?:\{|= )`)
+	contractEmptyMember = regexp.MustCompile("(?m)^\\| `([A-Z]\\w+)\\.([^`]+)` \\|")
+	contractToken       = regexp.MustCompile(`[\w./-]+|[{}\[\]:,|?]`)
+	contractSHA256      = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// Fixture tasks are numbered from T-001, Taskrail's own current ones above T-100.
 	internalTaskKey = regexp.MustCompile(`\bT-[1-9]\d{2}`)
 )
 
-func loopResultShapes(t *testing.T) map[string]contractType {
+func loopResultShapes(t *testing.T) contractChecker {
+	t.Helper()
+	return companionShapes(t, "LoopDiagnostic")
+}
+
+// companionShapes reads every documented shape. An envelope then accepts only the
+// given results, because the companion assigns results to each command.
+func companionShapes(t *testing.T, results ...string) contractChecker {
 	t.Helper()
 	companion := readCompanion(t)
-	shapes := map[string]contractType{}
+	shapes := contractChecker{}
 	for _, match := range contractShapeStart.FindAllStringSubmatchIndex(companion, -1) {
 		block, _, _ := strings.Cut(companion[match[1]-1:], "\n\n") // tokenizing the rest each time is slow
 		parser := contractParser{tokens: contractToken.FindAllString(block, -1)}
 		shapes[companion[match[2]:match[3]]] = parser.parseType()
 	}
-	shapes["CommandResult"] = contractType{{token: "LoopDiagnostic"}}
+	// The Warnings section states this union in prose.
+	for _, name := range slices.Sorted(maps.Keys(shapes)) {
+		if strings.HasSuffix(name, "Warning") {
+			shapes["Warning"] = append(shapes["Warning"], contractAlternative{token: name})
+		}
+	}
+	exceptions := contractEmptyMember.FindAllStringSubmatch(companion, -1)
+	if len(exceptions) == 0 {
+		t.Fatal("the companion has no table of members that may be empty")
+	}
+	for _, member := range exceptions {
+		shapes.allowEmpty(t, member[1], strings.Split(member[2], "."))
+	}
+	shapes.acceptResults(results...)
 	return shapes
+}
+
+func (c contractChecker) allowEmpty(t *testing.T, shape string, path []string) {
+	t.Helper()
+	typ := c[shape]
+	for i, name := range path {
+		name, isList := strings.CutSuffix(name, "[]")
+		at := -1
+		if len(typ) != 0 {
+			at = slices.IndexFunc(typ[0].object, func(field contractField) bool { return field.name == name })
+		}
+		if at < 0 {
+			t.Fatalf("the companion lists an unknown member %s.%s", shape, strings.Join(path, "."))
+		}
+		member := &typ[0].object[at].typ
+		if isList {
+			member = &(*member)[0].list
+		}
+		if i == len(path)-1 {
+			*member = append(*member, contractAlternative{token: `""`})
+		}
+		typ = *member
+	}
+}
+
+func (c contractChecker) acceptResults(results ...string) {
+	c["CommandResult"] = nil
+	for _, result := range results {
+		c["CommandResult"] = append(c["CommandResult"], contractAlternative{token: result})
+	}
 }
 
 type contractParser struct{ tokens []string }
@@ -84,9 +137,13 @@ func (p *contractParser) parseType() contractType {
 				if p.tokens[0] == "," {
 					p.next()
 				}
-				name := p.next()
+				field := contractField{name: p.next(), optional: p.tokens[0] == "?"}
+				if field.optional {
+					p.next()
+				}
 				p.expect(":")
-				alternative.object = append(alternative.object, contractField{name, p.parseType()})
+				field.typ = p.parseType()
+				alternative.object = append(alternative.object, field)
 			}
 			p.next()
 		default:
@@ -140,8 +197,10 @@ func (c contractChecker) checkAlternative(path string, alternative contractAlter
 		number, ok := value.(json.Number)
 		_, err := number.Int64()
 		matches = ok && err == nil
+	case token == "number":
+		_, matches = value.(json.Number)
 	case token == "string":
-		matches = isText && text != "" && (!strings.HasSuffix(path, "sha256") || contractSHA256.MatchString(text))
+		matches = isText && text != "" && (!strings.Contains(path[strings.LastIndex(path, ".")+1:], "sha256") || contractSHA256.MatchString(text))
 	case token == "ErrorCode":
 		matches = isText && slices.Contains(MachineErrorCodes(), text)
 	case unicode.IsUpper(rune(token[0])):
@@ -178,7 +237,9 @@ func (c contractChecker) checkObject(path string, fields []contractField, raw js
 		}
 	}
 	for _, field := range fields {
-		want = append(want, field.name)
+		if !field.optional || slices.Contains(names, field.name) {
+			want = append(want, field.name)
+		}
 	}
 	if !slices.Equal(names, want) {
 		failures = append(failures, fmt.Errorf("%s: members are %v, want %v", path, names, want))
@@ -192,6 +253,9 @@ func (c contractChecker) checkList(path string, element contractType, raw json.R
 		return fmt.Errorf("%s: not a list: %s", path, raw)
 	}
 	var failures []error
+	if len(element) == 0 && len(items) != 0 {
+		failures = append(failures, fmt.Errorf("%s: not an empty list: %s", path, raw))
+	}
 	var previous []string
 	for i, item := range items {
 		failures = append(failures, c.check(fmt.Sprintf("%s[%d]", path, i), element, item))
@@ -359,7 +423,7 @@ func (c contractChecker) matchesGoType(path string, shape contractType, typ refl
 // This runs in the documentation lane, where the tests that check real result
 // files are too slow (T-470).
 func TestLoopResultShapesMatchGoTypes(t *testing.T) {
-	shapes := contractChecker(loopResultShapes(t))
+	shapes := loopResultShapes(t)
 	if err := shapes.matchesGoType("LoopDiagnostic", shapes["LoopDiagnostic"], reflect.TypeFor[LoopDiagnostic]()); err != nil {
 		t.Fatal(err)
 	}

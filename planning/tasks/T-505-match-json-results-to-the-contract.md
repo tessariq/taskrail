@@ -1,11 +1,16 @@
 ---
 id: T-505-match-json-results-to-the-contract
 title: Match every JSON result to the machine contract
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#uniform-agent-machine-results
 dependencies: []
-updated_at: "2026-12-26T03:25:26Z"
+updated_at: "2026-12-26T12:27:55Z"
+completion_id: "5b109de5bf1c08904b6f6d547b21f027"
+last_verification_id: "c3dd2b26f11a96c97931a5f02d611200"
+last_verification_result: pass
+last_verified_at: "2026-12-26T12:27:55Z"
+last_verified_completion_id: "5b109de5bf1c08904b6f6d547b21f027"
 ---
 
 # T-505-match-json-results-to-the-contract Match every JSON result to the machine contract
@@ -46,3 +51,6 @@ Outcome: a consumer that decodes strictly by the companion can read every result
 - Record which members changed for the changelog, because v0.4.0 consumers may read violations as strings.
 
 ## Implementation Notes
+
+- 2026-12-26T12:27:54Z: Every JSON result matches the companion; one check derives the shapes from it and runs every registered command in both storage modes.
+- 2026-12-26T12:27:55Z: verification pass id c3dd2b26f11a96c97931a5f02d611200 previous none completion 5b109de5bf1c08904b6f6d547b21f027

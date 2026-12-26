@@ -32,7 +32,7 @@ func signalKinds(signals []GapSignal, anchor string) []string {
 
 func hasSignal(signals []GapSignal, kind, anchor, taskID string) bool {
 	for _, s := range signals {
-		if s.Kind == kind && s.Anchor == anchor && s.TaskID == taskID {
+		if s.Kind == kind && s.Anchor == anchor && s.TaskID == NullableString(taskID) {
 			return true
 		}
 	}

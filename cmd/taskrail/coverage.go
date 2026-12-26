@@ -149,7 +149,7 @@ func renderGapText(r taskrail.GapReport) string {
 	var b strings.Builder
 	scope := r.ActiveSpecPath
 	if r.SelectedArea != "" {
-		scope += " (area: " + r.SelectedArea + ")"
+		scope += " (area: " + string(r.SelectedArea) + ")"
 	}
 	fmt.Fprintf(&b, "gap analysis (advisory; promote a candidate to a task if it is real) — %s\n", scope)
 	if len(r.Signals) == 0 {
@@ -167,7 +167,7 @@ func renderGapText(r taskrail.GapReport) string {
 func gapSignalLine(sig taskrail.GapSignal) string {
 	scope := sig.Anchor
 	if sig.TaskID != "" {
-		scope += "/" + sig.TaskID
+		scope += "/" + string(sig.TaskID)
 	}
 	return fmt.Sprintf("%s: %s — %s", sig.Kind, scope, sig.Detail)
 }

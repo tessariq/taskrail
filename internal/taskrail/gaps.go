@@ -28,10 +28,10 @@ const (
 // scoped ones; Detail is a short mechanical explanation. A signal is always a
 // candidate to promote into a real task, never auto-created state.
 type GapSignal struct {
-	Kind   string `json:"kind"`
-	Anchor string `json:"anchor"`
-	TaskID string `json:"task_id,omitempty"`
-	Detail string `json:"detail"`
+	Kind   string         `json:"kind"`
+	Anchor string         `json:"anchor"`
+	TaskID NullableString `json:"task_id"`
+	Detail string         `json:"detail"`
 }
 
 // GapReport is the advisory structural-gap analysis for the active spec: the
@@ -42,8 +42,8 @@ type GapReport struct {
 	// SelectedArea names the coverable area a `--area` run was narrowed to; it is
 	// empty for a full-spec report. It identifies the scope even when Signals is
 	// empty, so an area with no gaps is distinguishable from an unscoped run.
-	SelectedArea string      `json:"selected_area,omitempty"`
-	Signals      []GapSignal `json:"signals"`
+	SelectedArea NullableString `json:"selected_area"`
+	Signals      []GapSignal    `json:"signals"`
 }
 
 // CoverageGaps computes the read-only structural gap signals for the active
@@ -87,7 +87,7 @@ func (s *Service) CoverageGapsForArea(anchor string) (GapReport, error) {
 			scoped = append(scoped, sig)
 		}
 	}
-	return GapReport{ActiveSpecPath: activePath, SelectedArea: anchor, Signals: scoped}, nil
+	return GapReport{ActiveSpecPath: activePath, SelectedArea: NullableString(anchor), Signals: scoped}, nil
 }
 
 // validateGapAnchor rejects an anchor that is not a coverable ### area, reusing
@@ -183,7 +183,7 @@ func dependencyAnomalies(area CoverageArea, byID map[string]*Task) []GapSignal {
 			signals = append(signals, GapSignal{
 				Kind:   "dependency-anomaly",
 				Anchor: area.Anchor,
-				TaskID: id,
+				TaskID: NullableString(id),
 				Detail: "blocked task has no incomplete dependency that would unblock it",
 			})
 		}
@@ -192,7 +192,7 @@ func dependencyAnomalies(area CoverageArea, byID map[string]*Task) []GapSignal {
 		signals = append(signals, GapSignal{
 			Kind:   "dependency-anomaly",
 			Anchor: area.Anchor,
-			TaskID: id,
+			TaskID: NullableString(id),
 			Detail: "task shares no dependency edge with the area's clustered tasks",
 		})
 	}

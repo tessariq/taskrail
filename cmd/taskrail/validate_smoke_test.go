@@ -41,8 +41,8 @@ func TestValidateInvalidRepoExitsNonZero(t *testing.T) {
 		`task T-100 has invalid status "bogus"`,
 		"task T-100 depends on missing task T-404\x1b[2J\nstate valid",
 	}
-	if !slices.Equal(result.Violations, wantViolations) {
-		t.Fatalf("violations = %q, want %q", result.Violations, wantViolations)
+	if !slices.Equal(result.Violations.Messages(), wantViolations) {
+		t.Fatalf("violations = %q, want %q", result.Violations.Messages(), wantViolations)
 	}
 
 	stdout, stderr, err := runRootSplit(t, "validate")

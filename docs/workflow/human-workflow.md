@@ -59,7 +59,18 @@ Never mutate `planning/STATE.md` or task statuses by hand. Earlier guidance
 allowed "explicit bootstrap edits" because the CLI did not exist yet; it has
 shipped since v0.1.0 and owns every tracked-work write. If no command can
 express the repair you need, that is a missing capability worth a task, not a
-reason to edit state directly.
+reason to edit state directly. [Several active tasks](#several-active-tasks) are the
+only exception.
+
+### Several active tasks
+
+No command helps when three or more tasks are `in_progress`, or when two are and
+`current_task` in `STATE.md` is empty. Only in these two states, a human operator may
+return all but one task to `todo` in the task files, then run
+`taskrail repair --apply` if needed, and `taskrail validate`. An agent stops and asks.
+
+For every other violation, use the remedy in the
+[violation table](../commands.md#violations).
 
 ### Refreshing rendered `STATE.md` after hand-edits
 
