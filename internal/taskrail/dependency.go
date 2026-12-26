@@ -3,13 +3,13 @@ package taskrail
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/tessariq/taskrail/internal/repolock"
 	"github.com/tessariq/taskrail/internal/repotx"
+	"gopkg.in/yaml.v3"
 )
 
 type DependencyOperation string
@@ -95,18 +95,14 @@ func (s *Service) EditDependency(input EditDependencyInput) (result DependencyRe
 		DependenciesBefore: nonNilStrings(before), DependenciesAfter: nonNilStrings(after),
 		Validation: &validation,
 	}
+	candidate, err := dependencyTaskCandidate(target, after)
+	if err != nil {
+		return DependencyResult{}, err
+	}
 	if input.DryRun {
 		return result, nil
 	}
 
-	taskBytes, err := os.ReadFile(target.Filename)
-	if err != nil {
-		return DependencyResult{}, fmt.Errorf("read task %s: %w", target.Path, fsCause(err))
-	}
-	taskCandidate, err := replaceDependenciesField(taskBytes, before, after)
-	if err != nil {
-		return DependencyResult{}, WithMachineErrorCode(MachineCodeRepositoryInvalid, err)
-	}
 	stateCandidate := *state
 	stateCandidate.Frontmatter.UpdatedAt = timestamp(s.now())
 	stateCandidate.Body = renderStateBody(stateCandidate.Frontmatter, previewTasks)
@@ -114,7 +110,7 @@ func (s *Service) EditDependency(input EditDependencyInput) (result DependencyRe
 	validation, err = s.commitTaskWriter(own, writer, taskWriterLedger{
 		state:     &stateCandidate,
 		preview:   previewTasks,
-		published: []repotx.Candidate{managedCandidate(target.Path, target.Filename, taskCandidate)},
+		published: []repotx.Candidate{candidate},
 		selected:  input.TaskID,
 		tasks:     tasks,
 		written:   []*Task{target},
@@ -198,15 +194,41 @@ func withDependencies(tasks []*Task, target *Task, dependencies []string) []*Tas
 
 func nonNilStrings(values []string) []string { return append([]string{}, values...) }
 
+// dependencyTaskCandidate patches the dependencies field in the loaded bytes. The
+// check of the patched task cannot see a field that Taskrail does not model, so
+// this also refuses a patch that dropped one.
+func dependencyTaskCandidate(target *Task, after []string) (repotx.Candidate, error) {
+	id := target.Frontmatter.ID
+	content, err := replaceDependenciesField(target.raw, target.Frontmatter.Dependencies, after)
+	if err != nil {
+		return repotx.Candidate{}, WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("task %s: %w", id, err))
+	}
+	want := *target
+	want.Frontmatter.Dependencies = after
+	candidate, err := patchedTaskCandidate(want, id, content)
+	if err == nil && frontmatterNodeCount(content) != frontmatterNodeCount(target.raw) {
+		err = WithMachineErrorCode(MachineCodeRepositoryInvalid,
+			fmt.Errorf("task %s: editing dependencies would remove another field; use one kind of line ending", id))
+	}
+	return candidate, err
+}
+
+// frontmatterNodeCount counts the top-level keys and values of a loadable task. It
+// decodes no value, because a field Taskrail does not model may not decode.
+func frontmatterNodeCount(data []byte) int {
+	document, _, _ := parseFrontmatter[yaml.Node](data)
+	return len(document.Content[0].Content)
+}
+
 func replaceDependenciesField(data []byte, before, after []string) ([]byte, error) {
 	newline := "\n"
 	if strings.Contains(string(data), "\r\n") {
 		newline = "\r\n"
 	}
 	lines := strings.SplitAfter(string(data), newline)
-	start, end := dependencyFieldBounds(lines, newline)
-	if start < 0 || end < 0 {
-		return nil, errors.New("task frontmatter has no bounded dependencies field")
+	start, end := dependencyFieldBounds(lines, newline, before)
+	if start < 0 {
+		return nil, errors.New("cannot locate the dependencies field; write its key as plain dependencies: and use one kind of line ending")
 	}
 	headerValue := strings.TrimSpace(strings.TrimPrefix(strings.TrimSuffix(lines[start], newline), "dependencies:"))
 	if headerValue == "" || strings.HasPrefix(headerValue, "#") {
@@ -219,35 +241,33 @@ func replaceDependenciesField(data []byte, before, after []string) ([]byte, erro
 }
 
 // dependencyFieldBounds returns the line range [start, end) of the frontmatter
-// dependencies field, or -1 for a bound it could not find.
-func dependencyFieldBounds(lines []string, newline string) (int, int) {
-	inFrontmatter := false
-	start, end := -1, -1
-	for i, line := range lines {
-		plain := strings.TrimSuffix(line, newline)
-		if plain == "---" {
-			if !inFrontmatter {
-				inFrontmatter = true
-				continue
-			}
-			if start >= 0 {
-				end = i
-			}
-			break
-		}
-		if !inFrontmatter {
-			continue
-		}
+// dependencies field, or -1, -1 when it finds none. An unindented line can still
+// belong to the list (T-499), so the field ends at the first one before which the
+// frontmatter already loads the current dependencies.
+func dependencyFieldBounds(lines []string, newline string, dependencies []string) (int, int) {
+	start := -1
+	for i := 1; i < len(lines); i++ { // Line 0 starts with the opening fence.
+		plain := strings.TrimSuffix(lines[i], newline)
 		if start < 0 && (plain == "dependencies:" || strings.HasPrefix(plain, "dependencies: ") || strings.HasPrefix(plain, "dependencies:\t")) {
 			start = i
 			continue
 		}
-		if start >= 0 && plain != "" && plain[0] != ' ' && plain[0] != '\t' {
-			end = i
+		if start >= 0 && plain != "" && plain[0] != ' ' && plain[0] != '\t' && loadsDependencies(lines[1:i], dependencies) {
+			return start, i
+		}
+		if plain == "---" {
 			break
 		}
 	}
-	return start, end
+	return -1, -1
+}
+
+func loadsDependencies(lines, want []string) bool {
+	var frontmatter struct {
+		Dependencies []string `yaml:"dependencies"`
+	}
+	err := yaml.Unmarshal([]byte(strings.Join(lines, "")), &frontmatter)
+	return err == nil && slices.Equal(frontmatter.Dependencies, want)
 }
 
 // dependencyBlockEdit applies a single-entry append or removal to a block-style

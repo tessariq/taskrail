@@ -430,6 +430,16 @@ remove rejects an absent edge. Both operations preserve all other task bytes,
 transactionally publish the task with a reprojected `STATE.md`, and support the
 common `--json` envelope.
 
+The list may be indented or not, and may have comments, blank lines, and quoted
+entries. An edit usually adds or removes one line. Some edits rewrite the whole field
+without its comments, for example adding to an empty list, removing the only entry,
+editing an inline `[...]` list, or removing an entry that is quoted or has a comment
+on its line.
+
+If the edited file would not load with exactly the reported dependencies, or a field
+would be lost, the command and its dry run refuse and write nothing. For example,
+`add` refuses when the last entry is on the line after its dash.
+
 ## Import drafts
 
 Bootstrap drafts from rough notes without any LLM — preview first, then apply:

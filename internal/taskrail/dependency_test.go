@@ -3,6 +3,7 @@ package taskrail
 import (
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +106,86 @@ func TestEditDependencyHandlesInlineListsWithoutChangingOtherBytes(t *testing.T)
 	}
 	if strings.Replace(after, wantField, "", 1) != strings.Replace(inlineBefore, inline, "", 1) {
 		t.Fatal("inline edit changed bytes outside the dependencies field")
+	}
+}
+
+// Validation sees the preview, not the published bytes, so an unindented list
+// became unreadable YAML behind a result reported as valid (T-499).
+func TestEditDependencyKeepsHandFormattedListsLoadable(t *testing.T) {
+	const add, remove = DependencyAdd, DependencyRemove
+	const first, second, third = "T-002-first", "T-003-second", "T-005-third"
+	const commented = "dependencies:\n# one\n- T-002-first\n\n# two\n- \"T-003-second\" # why\n# next field\n"
+	cases := []struct {
+		name       string
+		operation  DependencyOperation
+		dependency string
+		field      string
+		want       string // empty when the edit must be refused
+	}{
+		{"add after comments, blank line, and quotes", add, third, commented,
+			"dependencies:\n# one\n- T-002-first\n\n# two\n- \"T-003-second\" # why\n- T-005-third\n# next field\n"},
+		{"remove first", remove, first, commented,
+			"dependencies:\n# one\n\n# two\n- \"T-003-second\" # why\n# next field\n"},
+		{"remove quoted", remove, second, commented, "dependencies:\n    - T-002-first\n# next field\n"},
+		{"remove middle", remove, second, "dependencies:\n- T-002-first\n- T-003-second\n- T-005-third\n",
+			"dependencies:\n- T-002-first\n- T-005-third\n"},
+		{"remove last", remove, second, "dependencies:\n- T-002-first\n- T-003-second\n", "dependencies:\n- T-002-first\n"},
+		{"remove only", remove, first, "dependencies:\n- T-002-first\n", "dependencies: []\n"},
+		{"unindented multi-line flow", add, third, "dependencies: [\nT-002-first,\nT-003-second ]\n",
+			"dependencies:\n    - T-002-first\n    - T-003-second\n    - T-005-third\n"},
+		{"custom field after another line ending", remove, second, "dependencies:\n- T-002-first\n- T-003-second\rx_owner: anna\nx_n: {a: 1, a: 2}\n", ""},
+		{"entry on the line after its dash", add, third, "dependencies:\n- T-002-first\n-\n  T-003-second\n", ""},
+	}
+	for _, tc := range cases {
+		for _, layout := range []string{"before a field", "at the end", "CRLF"} {
+			t.Run(tc.name+"/"+layout, func(t *testing.T) {
+				svc, repo := dependencyFixture(t)
+				writeTask(t, repo, third, "Third", "todo", "medium", "specs/v0.1.0.md#summary", nil)
+				path := filepath.Join(svc.paths.TasksDir, "T-001-target.md")
+				const block, updated = "dependencies: \n  - T-002-first\n\n", "updated_at: \"2026-03-31T00:00:00Z\"\n"
+				template := readBytes(t, path)
+				document := func(field string) string {
+					fields := field + updated
+					if layout == "at the end" {
+						fields = updated + field
+					}
+					text := strings.Replace(template, block+updated, fields, 1)
+					if layout == "CRLF" {
+						text = strings.ReplaceAll(text, "\n", "\r\n")
+					}
+					return text
+				}
+				original, want := document(tc.field), document(tc.want)
+				refused := tc.want == ""
+				writeFile(t, path, original)
+
+				for _, dryRun := range []bool{true, false} {
+					result, err := svc.EditDependency(EditDependencyInput{
+						TaskID: "T-001-target", DependencyID: tc.dependency, Operation: tc.operation, DryRun: dryRun,
+					})
+					if (err != nil) != refused {
+						t.Fatalf("edit (dry run %v) = %v, want refusal %v", dryRun, err, refused)
+					}
+					got := readBytes(t, path)
+					if dryRun || refused {
+						if got != original {
+							t.Fatalf("edit (dry run %v) wrote %q, want %q unchanged", dryRun, got, original)
+						}
+						continue
+					}
+					if got != want {
+						t.Fatalf("task after edit = %q, want %q", got, want)
+					}
+					_, tasks, err := svc.loadStateAndTasks()
+					if err != nil {
+						t.Fatalf("load after edit: %v", err)
+					}
+					if loaded := tasks[0].Frontmatter.Dependencies; !slices.Equal(loaded, result.DependenciesAfter) {
+						t.Fatalf("loaded dependencies = %v, reported %v", loaded, result.DependenciesAfter)
+					}
+				}
+			})
+		}
 	}
 }
 

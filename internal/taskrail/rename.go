@@ -363,7 +363,7 @@ func (s *Service) renameCandidates(target *Task, inbound []*Task, oldID, newID, 
 	want.Path, want.Filename = s.paths.logicalManagedPath(newPath), newPath
 	want.Frontmatter.ID, want.Frontmatter.UpdatedAt = newID, now
 	want.Body, _ = renameBodyHeading(target.Body, oldID, newID)
-	renamed, err := renamedTaskCandidate(want, oldID, []byte(frontmatter+leading+rewrittenBody))
+	renamed, err := patchedTaskCandidate(want, oldID, []byte(frontmatter+leading+rewrittenBody))
 	if err != nil {
 		return nil, err
 	}
@@ -405,17 +405,17 @@ func (s *Service) renamedDependentCandidate(task *Task, oldID, newID, now string
 	}
 	want := *task
 	want.Frontmatter.Dependencies, want.Frontmatter.UpdatedAt = renamedDependencies(task, oldID, newID), now
-	return renamedTaskCandidate(want, task.Frontmatter.ID, []byte(frontmatter+body))
+	return patchedTaskCandidate(want, task.Frontmatter.ID, []byte(frontmatter+body))
 }
 
-// renamedTaskCandidate refuses patched bytes that do not load as the wanted task.
+// patchedTaskCandidate refuses patched bytes that do not load as the wanted task.
 // Validation sees the preview, not these bytes, so a value the patch missed or
 // damaged would be reported as valid (T-494).
-func renamedTaskCandidate(want Task, taskID string, content []byte) (repotx.Candidate, error) {
+func patchedTaskCandidate(want Task, taskID string, content []byte) (repotx.Candidate, error) {
 	frontmatter, body, err := parseFrontmatter[TaskFrontmatter](content)
 	if err != nil || body != want.Body || !reflect.DeepEqual(frontmatter, want.Frontmatter) {
 		return repotx.Candidate{}, WithMachineErrorCode(MachineCodeRepositoryInvalid,
-			fmt.Errorf("task %s cannot be rewritten safely: use one kind of line ending, and write its id, updated_at, and dependencies as plain values", taskID))
+			fmt.Errorf("task %s cannot be rewritten safely: use one kind of line ending, and write its id, updated_at, and dependencies as plain values next to their key or dash", taskID))
 	}
 	return managedCandidate(want.Path, want.Filename, content), nil
 }
@@ -437,7 +437,7 @@ var yamlLineBreak = regexp.MustCompile(`\r\n|[\r\n\x{85}\x{2028}\x{2029}]`)
 // rewriteDependencyRefs repoints the plain and quoted dependencies entries that
 // are oldID. The YAML parser locates them, so the patch works in block and flow
 // lists and changes no other byte. It skips an entry written in another form, such
-// as an escaped id; renamedTaskCandidate refuses that result.
+// as an escaped id; patchedTaskCandidate refuses that result.
 func rewriteDependencyRefs(frontmatter, taskID, oldID, newID string) (string, error) {
 	var document struct {
 		Dependencies yaml.Node `yaml:"dependencies"`

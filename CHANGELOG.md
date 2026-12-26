@@ -36,6 +36,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `task dependency add` and `remove` now work on a list whose entries are not indented.
+  Before, they reported `valid` and wrote a file that no longer parsed, which stopped
+  every command that reads tasks. The command and its dry run now refuse if the edited
+  file would not load with the reported dependencies.
 - `task rename` of the last verified task no longer leaves an invalid repository.
   The verification summary in `STATE.md` now moves to the new id. The rename and its
   dry run now apply every rule of `validate`, so they no longer report `valid` when
