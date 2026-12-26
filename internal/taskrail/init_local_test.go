@@ -3,11 +3,14 @@ package taskrail
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -197,6 +200,11 @@ func TestInitLocalSkillsRefreshPreservesParityAndNormalizesLegacyMarker(t *testi
 	if err != nil {
 		t.Fatalf("refresh local skills: %v", err)
 	}
+	// Only the legacy marker differs from what this binary could have installed;
+	// every other copy is merely restamped and needs no backup.
+	if got := refreshed.SkillInstall.BackedUp; len(got) != 1 || !strings.Contains(got[0], "/"+legacyPath+".bak.") {
+		t.Fatalf("backed up %v, want only %s", got, legacyPath)
+	}
 	for _, skill := range refreshed.Skills {
 		switch skill.Path {
 		case parityPath:
@@ -295,7 +303,7 @@ func TestInitLocalSkillsRefreshRequiresForce(t *testing.T) {
 	}
 }
 
-func TestInitLocalSkillsRefreshPreservesCurrentBytes(t *testing.T) {
+func TestInitLocalSkillsRefreshBacksUpOnlyEditedSkills(t *testing.T) {
 	skipDurableSkillPublication(t)
 
 	t.Parallel()
@@ -303,22 +311,110 @@ func TestInitLocalSkillsRefreshPreservesCurrentBytes(t *testing.T) {
 	repo := t.TempDir()
 	initLocalGitRepo(t, repo)
 	requireRecoveryDirectoryDurability(t, repo)
-	setup := newTestService(t, repo, time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC))
-	if _, err := setup.Init(InitInput{Local: true, WithSkills: true, SkillVersion: "v9.9.9"}); err != nil {
+	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	if _, err := newTestService(t, repo, now).Init(InitInput{Local: true, WithSkills: true, SkillVersion: "v9.9.9"}); err != nil {
 		t.Fatalf("init local with skills: %v", err)
 	}
-	svc, err := NewService(repo)
-	if err != nil {
-		t.Fatalf("rediscover local service: %v", err)
+	// Backups must follow a configured planning directory: promotion refuses
+	// anything else it finds in the local store.
+	localRoot := filepath.Join(repo, ".taskrail", "local")
+	if err := os.Rename(filepath.Join(localRoot, "planning"), filepath.Join(localRoot, "plans")); err != nil {
+		t.Fatalf("move local planning: %v", err)
+	}
+	marker := filepath.Join(repo, filepath.FromSlash(markerRelPath()))
+	writeFile(t, marker, strings.Replace(readFileString(t, marker), "planning_dir: planning", "planning_dir: plans", 1))
+	svc := newTestService(t, repo, now)
+	refresh := func() (InitResult, error) {
+		return svc.Init(InitInput{WithSkills: true, ForceSkills: true, SkillVersion: "v9.9.9"})
+	}
+	edit := func(skill, text string) string {
+		t.Helper()
+		file := filepath.Join(repo, filepath.FromSlash(skill))
+		edited := readFileString(t, file) + text
+		writeFile(t, file, edited)
+		return edited
 	}
 
-	refreshed, err := svc.Init(InitInput{WithSkills: true, ForceSkills: true, SkillVersion: "v9.9.9"})
-	if err != nil {
-		t.Fatalf("refresh current local skills: %v", err)
+	const (
+		skill      = ".agents/skills/autonomous-task/SKILL.md"
+		reference  = ".claude/skills/taskrail-sdd-handoff/references/openspec.md"
+		backupRoot = ".taskrail/local/plans/artifacts/skill-backups/"
+		stamp      = ".bak.20260825T120000Z"
+	)
+	want := map[string]string{
+		backupRoot + skill + stamp:     edit(skill, "first edit\n"),
+		backupRoot + reference + stamp: edit(reference, "reference edit\n"),
 	}
-	for _, skill := range refreshed.Skills {
-		if skill.Action != writeActionPreserve {
-			t.Fatalf("current skill = %+v, want preserve", skill)
+
+	restamped := filepath.Join(repo, ".agents", "skills", "autonomous-backlog", "SKILL.md")
+	writeFile(t, restamped, strings.Replace(readFileString(t, restamped), "v9.9.9", "v9.9.8", 1))
+
+	// A hard link is something the transaction refuses in its own members, so
+	// this fails if creating the backup directory inspects unrelated evidence.
+	evidence := filepath.Join(localRoot, "plans", "artifacts", "evidence.txt")
+	writeFile(t, evidence, "evidence\n")
+	if err := os.Link(evidence, evidence+".link"); err != nil {
+		t.Fatalf("link evidence: %v", err)
+	}
+
+	t.Run("unwritable backup", func(t *testing.T) {
+		backups := filepath.Join(repo, filepath.FromSlash(backupRoot))
+		if err := os.MkdirAll(backups, 0o755); err != nil {
+			t.Fatalf("make backup directory: %v", err)
+		}
+		requireReadOnlyDirBlocksWrites(t, backups)
+		edited := filepath.Join(repo, filepath.FromSlash(skill))
+		before, err := os.Stat(edited)
+		if err != nil {
+			t.Fatalf("stat edited skill: %v", err)
+		}
+		if _, err := refresh(); !errors.Is(err, fs.ErrPermission) {
+			t.Fatalf("refresh without a writable backup = %v, want a permission error", err)
+		}
+		// Rollback would restore the bytes too; the unchanged time shows that
+		// the skill was never replaced.
+		after, err := os.Stat(edited)
+		if err != nil || !after.ModTime().Equal(before.ModTime()) || readFileString(t, edited) != want[backupRoot+skill+stamp] {
+			t.Fatalf("refresh replaced a skill it could not back up: %v", err)
+		}
+	})
+
+	first, err := refresh()
+	if err != nil {
+		t.Fatalf("refresh edited skills: %v", err)
+	}
+	if got := first.SkillInstall.BackedUp; !slices.Equal(got, slices.Sorted(maps.Keys(want))) {
+		t.Fatalf("backed up %v, want exactly the edited skills", got)
+	}
+
+	// A second edit within the same second must not replace the first backup.
+	want[backupRoot+skill+stamp+"-1"] = edit(skill, "second edit\n")
+	second, err := refresh()
+	if err != nil {
+		t.Fatalf("refresh beside existing backups: %v", err)
+	}
+	for _, item := range second.Skills {
+		if refreshed := item.Action == writeActionRefresh; refreshed != (item.Path == skill) {
+			t.Fatalf("second refresh reported %+v, want only %s refreshed", item, skill)
+		}
+	}
+	if output := gitOutput(t, repo, "status", "--porcelain"); output != "" {
+		t.Fatalf("refresh exposed local files to Git: %q", output)
+	}
+
+	// Promotion itself refuses hard-linked evidence.
+	if err := os.Remove(evidence + ".link"); err != nil {
+		t.Fatalf("remove evidence link: %v", err)
+	}
+	if _, err := svc.LocalPromote(LocalPromoteInput{Apply: true, WithSkills: true}); err != nil {
+		t.Fatalf("promote beside backups: %v", err)
+	}
+	if output := gitOutput(t, repo, "status", "--porcelain", "--untracked-files=all"); strings.Contains(output, ".bak.") || !strings.Contains(output, skill) {
+		t.Fatalf("promotion must publish the skills without their backups: %q", output)
+	}
+	for backup, content := range want {
+		if got := readFileString(t, filepath.Join(repo, filepath.FromSlash(backup))); got != content {
+			t.Fatalf("backup %s = %q, want the edited bytes", backup, got)
 		}
 	}
 }

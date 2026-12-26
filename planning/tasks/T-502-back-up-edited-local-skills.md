@@ -1,11 +1,16 @@
 ---
 id: T-502-back-up-edited-local-skills
 title: Back up edited skills on a forced refresh in local mode
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-26T03:25:22Z"
+updated_at: "2026-12-26T04:47:22Z"
+completion_id: "428592c303ada8875fdd252de621c5bc"
+last_verification_id: "fe161b6be35bb8147960c1c5c3af0b04"
+last_verification_result: pass
+last_verified_at: "2026-12-26T04:47:22Z"
+last_verified_completion_id: "428592c303ada8875fdd252de621c5bc"
 ---
 
 # T-502-back-up-edited-local-skills Back up edited skills on a forced refresh in local mode
@@ -39,3 +44,18 @@ Outcome: a forced refresh never destroys an edited skill in either storage mode.
 - Real CLI in both storage modes: edited, unedited, and two forced refreshes in a row.
 
 ## Implementation Notes
+
+- The missing backup was a side effect of a deliberate rule: in local storage any extra
+  file in a skill directory counts as adopter-owned and blocks refresh and promotion.
+  Backups therefore live in `skill-backups/` in the local artifacts directory, which stays
+  ignored after promotion.
+- Backups are part of the refresh transaction and publish before any skill. Recovery
+  accepts them.
+- Creating the directory showed that durable transactions read every file below each
+  parent directory they need. They now check only the directories themselves, so linked
+  files in unrelated artifacts no longer make a refresh fail.
+- A copy from an older package counts as edited, because the binary cannot tell its text
+  from a local change.
+- An edit made at the exact moment the file is replaced can still be lost, as before.
+- 2026-12-26T04:47:22Z: Forced local refreshes back up edited skills in the ignored local artifacts directory before replacing them.
+- 2026-12-26T04:47:22Z: verification pass id fe161b6be35bb8147960c1c5c3af0b04 previous none completion 428592c303ada8875fdd252de621c5bc

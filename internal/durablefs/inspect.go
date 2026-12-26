@@ -69,6 +69,27 @@ func ObserveTree(base, path string) (TreeSnapshot, error) {
 	return first, nil
 }
 
+// DirectoryPresent reports whether path is a plain directory beneath base. It
+// binds each component without following links, as ObserveTree does, but reads
+// nothing inside the directory: a caller that only creates missing parents must
+// not refuse, or slow down, because of unrelated files beside them (T-502).
+func DirectoryPresent(base, path string) (bool, error) {
+	abs, err := filepath.Abs(base)
+	if err != nil || filepath.Clean(abs) != abs {
+		return false, fmt.Errorf("%w: non-canonical root %q", ErrInvalidPath, base)
+	}
+	root, identity, err := openInspectionRoot(abs)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	directory, _, err := openInspectionPath(root, identity, path)
+	if err != nil || directory == nil {
+		return false, err
+	}
+	return true, directory.Close()
+}
+
 // ObserveRoot returns the same stable tree evidence for base itself. It exists
 // for root-level transaction members such as Git's index, whose parent cannot be
 // expressed as a non-empty relative path to ObserveTree.
@@ -197,37 +218,53 @@ func openInspectionRoot(path string) (*os.Root, Identity, error) {
 	return root, identity, nil
 }
 
-func observeTree(root *os.Root, rootIdentity Identity, path string) (TreeSnapshot, error) {
+// openInspectionPath binds path beneath root component by component and returns
+// it with the identities of root and every bound component. The directory is nil
+// when a component is absent.
+func openInspectionPath(root *os.Root, rootIdentity Identity, path string) (*os.Root, []Identity, error) {
 	parts, err := splitPath(path)
 	if err != nil {
-		return TreeSnapshot{}, err
+		return nil, nil, err
 	}
 	current, err := root.OpenRoot(".")
 	if err != nil {
-		return TreeSnapshot{}, err
+		return nil, nil, err
 	}
-	defer func() { current.Close() }()
 	ancestors := []Identity{rootIdentity}
 
 	for _, part := range parts {
 		if err := exactName(current, part, true); err != nil {
+			current.Close()
 			if errors.Is(err, fs.ErrNotExist) {
-				return TreeSnapshot{Ancestors: ancestors, Entries: []TreeEntry{}}, nil
+				return nil, ancestors, nil
 			}
-			return TreeSnapshot{}, err
+			return nil, nil, err
 		}
 		info, err := current.Lstat(part)
 		if err != nil || !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
-			return TreeSnapshot{}, fmt.Errorf("%w: %q is not a plain directory", ErrNotRegular, part)
+			current.Close()
+			return nil, nil, fmt.Errorf("%w: %q is not a plain directory", ErrNotRegular, part)
 		}
 		next, identity, err := openInspectionDirectory(current, part)
-		if err != nil {
-			return TreeSnapshot{}, err
-		}
 		current.Close()
+		if err != nil {
+			return nil, nil, err
+		}
 		current = next
 		ancestors = append(ancestors, identity)
 	}
+	return current, ancestors, nil
+}
+
+func observeTree(root *os.Root, rootIdentity Identity, path string) (TreeSnapshot, error) {
+	current, ancestors, err := openInspectionPath(root, rootIdentity, path)
+	if err != nil {
+		return TreeSnapshot{}, err
+	}
+	if current == nil {
+		return TreeSnapshot{Ancestors: ancestors, Entries: []TreeEntry{}}, nil
+	}
+	defer current.Close()
 
 	info, err := current.Open(".")
 	if err != nil {

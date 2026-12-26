@@ -382,7 +382,7 @@ func (s *Service) validateInitRecovery(transactionID string, snapshots []durable
 		}
 		return nil
 	}
-	if hasLocalSkillRefreshMembers(snapshots) {
+	if s.hasLocalSkillRefreshMembers(snapshots) {
 		return s.validateRecoveredLocalSkillRefresh(snapshots)
 	}
 	var found bool
@@ -412,14 +412,14 @@ func (s *Service) validateInitRecovery(transactionID string, snapshots []durable
 	return nil
 }
 
-func hasLocalSkillRefreshMembers(snapshots []durabletx.Evidence) bool {
+func (s *Service) hasLocalSkillRefreshMembers(snapshots []durabletx.Evidence) bool {
 	foundSkill := false
 	for _, snapshot := range snapshots {
 		switch snapshot.Kind {
 		case durabletx.Git:
 			continue
 		case durabletx.Worktree:
-			if !isSkillDestination(snapshot.Reported) {
+			if !s.isLocalSkillRefreshPath(snapshot.Reported) {
 				return false
 			}
 			foundSkill = true
@@ -430,9 +430,15 @@ func hasLocalSkillRefreshMembers(snapshots []durabletx.Evidence) bool {
 	return foundSkill
 }
 
+// isLocalSkillRefreshPath reports whether a forced local refresh may publish the
+// path: an installed skill file or the backup of an edited one.
+func (s *Service) isLocalSkillRefreshPath(reported string) bool {
+	return isSkillDestination(reported) || strings.HasPrefix(reported, relPath(s.paths.RepoRoot, s.localSkillBackupDir())+"/")
+}
+
 func (s *Service) validateRecoveredLocalSkillRefresh(snapshots []durabletx.Evidence) error {
 	for _, snapshot := range snapshots {
-		if snapshot.Kind == durabletx.Worktree && !isSkillDestination(snapshot.Reported) {
+		if snapshot.Kind == durabletx.Worktree && !s.isLocalSkillRefreshPath(snapshot.Reported) {
 			return fmt.Errorf("local skill refresh transaction publishes non-skill path %s", snapshot.Reported)
 		}
 	}

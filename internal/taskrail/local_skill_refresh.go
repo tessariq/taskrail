@@ -12,6 +12,14 @@ import (
 	"github.com/tessariq/taskrail/internal/repolock"
 )
 
+// localSkillBackupDir holds the edited skills a forced refresh replaced. A
+// backup beside its skill, as committed storage writes it, would count as
+// adopter-owned content and block every later refresh and promotion. Local
+// artifacts are free of that rule and stay excluded after promotion (T-502).
+func (s *Service) localSkillBackupDir() string {
+	return filepath.Join(s.paths.ArtifactsDir, "skill-backups")
+}
+
 // refreshLocalSkills updates only already-owned installed copies. Unlike fresh
 // local initialization, no destination or exclusion may be created here.
 func (s *Service) refreshLocalSkills(in InitInput) (result InitResult, err error) {
@@ -137,8 +145,9 @@ func (s *Service) localSkillRefreshResult(installed SkillInstallResult) (InitRes
 }
 
 // localSkillRefreshMembers splits the planned destinations into members that
-// rewrite a drifted copy and consumed paths that must stay byte-identical:
-// preserved destinations and copies already matching the stamped package.
+// rewrite a drifted copy, after backing up an edited one, and consumed paths
+// that must stay byte-identical: preserved destinations and copies already
+// matching the stamped package.
 func (s *Service) localSkillRefreshMembers(plan localSkillPlan, version string) ([]durabletx.Member, []durabletx.Path, SkillInstallResult, error) {
 	var members []durabletx.Member
 	consumed := make([]durabletx.Path, 0, len(plan.Destinations))
@@ -157,9 +166,31 @@ func (s *Service) localSkillRefreshMembers(plan localSkillPlan, version string) 
 		if readErr != nil {
 			return nil, nil, SkillInstallResult{}, fmt.Errorf("read skill destination %s: %w", destination.Path, readErr)
 		}
+		// The transaction compares its own read with the plan, not with this one,
+		// which may have caught an editor halfway through a save.
+		if digestBytes(existing) != destination.Digest {
+			return nil, nil, SkillInstallResult{}, fmt.Errorf("local skill destination %s changed after refresh preflight", destination.Path)
+		}
 		if bytes.Equal(existing, stamped) {
 			consumed = append(consumed, unchanged)
 			continue
+		}
+		edited, err := localSkillEdited(destination.PackagePath, existing)
+		if err != nil {
+			return nil, nil, SkillInstallResult{}, err
+		}
+		if edited {
+			backup, err := s.backupPath(filepath.Join(s.localSkillBackupDir(), filepath.FromSlash(destination.Path)))
+			if err != nil {
+				return nil, nil, SkillInstallResult{}, err
+			}
+			reported := relPath(s.paths.RepoRoot, backup)
+			// Members otherwise publish in path order, which would replace the
+			// edited skill before its backup exists.
+			members = append(members, durabletx.Member{
+				Kind: durabletx.Worktree, Reported: reported, Path: reported, Content: existing, PreSemantic: true,
+			})
+			installed.BackedUp = append(installed.BackedUp, reported)
 		}
 		members = append(members, durabletx.Member{
 			Kind: durabletx.Worktree, Reported: destination.Path, Path: destination.Path, Content: stamped,
@@ -167,6 +198,22 @@ func (s *Service) localSkillRefreshMembers(plan localSkillPlan, version string) 
 		installed.Overwritten = append(installed.Overwritten, destination.Path)
 	}
 	return members, consumed, installed, nil
+}
+
+// localSkillEdited reports whether an installed copy differs from this binary's
+// package stamped with the copy's own version. A copy of an older package or
+// with a legacy marker therefore counts as edited: this binary cannot tell its
+// text from a local change.
+func localSkillEdited(packagePath string, existing []byte) (bool, error) {
+	version, err := skillVersionOf(existing)
+	if err != nil {
+		return false, fmt.Errorf("read installed skill version of %s: %w", packagePath, err)
+	}
+	unedited, err := localSkillStampPackaged(packagePath, version)
+	if err != nil {
+		return false, err
+	}
+	return !bytes.Equal(existing, unedited), nil
 }
 
 // localSkillStampPackaged reads one embedded skill file, refuses it unless it

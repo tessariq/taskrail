@@ -36,6 +36,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `init --with-skills --force` no longer destroys edited skills in local storage. It
+  now saves and names a copy under `.taskrail/local/planning/artifacts/skill-backups/`,
+  which Git ignores, also after `local promote`.
 - `task dependency add` and `remove` now work on a list whose entries are not indented.
   Before, they reported `valid` and wrote a file that no longer parsed, which stopped
   every command that reads tasks. The command and its dry run now refuse if the edited

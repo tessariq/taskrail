@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-26T03:25:33Z"
+updated_at: "2026-12-26T04:47:22Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-499-keep-unindented-dependency-lists-when-editing-them at 2026-12-26T02:59:00Z id 58eba2af1cc74e9b799aadbf75d3e21c
-last_verification_id: 58eba2af1cc74e9b799aadbf75d3e21c
-last_verified_completion_id: 6ae402089bbba60a3ef6e7104716cf56
+last_verification_result: pass for T-502-back-up-edited-local-skills at 2026-12-26T04:47:22Z id fe161b6be35bb8147960c1c5c3af0b04
+last_verification_id: fe161b6be35bb8147960c1c5c3af0b04
+last_verified_completion_id: 428592c303ada8875fdd252de621c5bc
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-499-keep-unindented-dependency-lists-when-editing-them at 2026-12-26T02:59:00Z id 58eba2af1cc74e9b799aadbf75d3e21c
+- pass for T-502-back-up-edited-local-skills at 2026-12-26T04:47:22Z id fe161b6be35bb8147960c1c5c3af0b04
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 92
+- todo: 97
 - in_progress: 0
-- completed: 418
+- completed: 419
 - blocked: 0
 - cancelled: 0

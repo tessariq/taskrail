@@ -1,0 +1,42 @@
+---
+id: T-513-recover-half-published-files
+title: Recover a transaction killed while publishing a new file
+status: todo
+priority: medium
+spec_ref: specs/v0.5.0.md#repository-discovery-locking-and-recovery
+dependencies: []
+updated_at: "2026-12-26T04:39:48Z"
+---
+
+# T-513-recover-half-published-files Recover a transaction killed while publishing a new file
+
+## Description
+
+Bug, reproduced at 5841f22 while working on T-502. A kill at some publication steps
+leaves a repository that no command can repair. The transaction publishes each new
+file through a staged `.taskrail-durable-<id>` file, and recovery does not know it:
+
+- Killed between the hard link and the removal of the staged name, both names share
+  one file. `lock status` or `recover --apply` refuses with "has 2 links". A forced
+  local skill refresh has one such moment per edited skill.
+- Killed while staging a file in `.git/taskrail/transactions/`, every command reports
+  "repository recovery is pending", but there is no transaction to recover.
+- Killed while staging a skill, `recover` succeeds, but every later local skill refresh
+  refuses the staged file as "adopter-owned content".
+
+The moments are short and no data was lost, but the user must find and delete the
+staged file by hand. T-510 covers staged files that stay behind without blocking.
+
+Outcome: `taskrail recover` can finish after a kill at any publication step.
+
+## Acceptance
+
+- After a kill at every publication step of a local init and of a local skill refresh, `recover --apply` succeeds and the next command runs.
+- Recovery removes only staged files that provably belong to the transaction.
+- No edited byte is lost at any step.
+
+## Verification Notes
+
+- Stop an instrumented build after each filesystem step, recover, and run `status` and the interrupted command again.
+
+## Implementation Notes

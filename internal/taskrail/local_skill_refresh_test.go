@@ -113,7 +113,7 @@ func TestLocalSkillRefreshRecoveryShapeExcludesMigrationMembers(t *testing.T) {
 		{Kind: durabletx.Worktree, Reported: ".agents/skills/taskrail-repair/SKILL.md"},
 		{Kind: durabletx.Managed, Reported: ".taskrail/config.yml"},
 	}
-	if hasLocalSkillRefreshMembers(snapshots) {
+	if (&Service{}).hasLocalSkillRefreshMembers(snapshots) {
 		t.Fatal("combined migration members were misclassified as a local skill refresh")
 	}
 }
@@ -157,6 +157,9 @@ func TestValidateInitRecoveryAcceptsLocalSkillRefreshCandidate(t *testing.T) {
 			CandidateSHA256: digestBytes(candidate), CurrentSHA256: digestBytes(candidate),
 		})
 	}
+	evidence = append(evidence, durabletx.Evidence{
+		Kind: durabletx.Worktree, Reported: ".taskrail/local/planning/artifacts/skill-backups/" + plan.Destinations[0].Path + ".bak.20260825T120000Z",
+	})
 	if err := svc.validateInitRecovery(recoverFixtureID, evidence); err != nil {
 		t.Fatalf("validate complete local skill refresh candidate: %v", err)
 	}

@@ -584,11 +584,11 @@ func (s *store) ensureDirectory(root *durablefs.Root, absolute, relative string)
 	components := splitSlash(relative)
 	for i := range components {
 		current := path.Join(components[:i+1]...)
-		snapshot, err := durablefs.ObserveTree(absolute, current)
+		present, err := durablefs.DirectoryPresent(absolute, current)
 		if err != nil {
 			return err
 		}
-		if snapshot.Present {
+		if present {
 			continue
 		}
 		if _, err := root.Mkdir(current, directoryMode); err != nil {
