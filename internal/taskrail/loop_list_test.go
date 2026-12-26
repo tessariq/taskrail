@@ -1,6 +1,7 @@
 package taskrail
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -219,6 +220,29 @@ func TestTaskLoopListReportsDecodableInvalidTaskAndUndecodableViolation(t *testi
 	}
 	if got := report.Tasks[0].EffectivePolicy; got != "hold" || report.Tasks[0].Source != "default" {
 		t.Fatalf("invalid policy leaked into row: %+v", report.Tasks[0])
+	}
+}
+
+func TestTaskLoopListTellsAMissingTasksDirectoryFromADamagedOne(t *testing.T) {
+	for name, tc := range map[string]struct {
+		damage func(*testing.T, string)
+		code   string
+	}{
+		"missing": {func(t *testing.T, dir string) {
+			if err := os.RemoveAll(dir); err != nil {
+				t.Fatal(err)
+			}
+		}, MachineCodeNotInitialized},
+		"file":          {replaceWithFile, MachineCodeRepositoryInvalid},
+		"dangling link": {replaceWithDanglingLink, MachineCodeRepositoryInvalid},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := newTestService(t, seedFixtureRepo(t), time.Now())
+			tc.damage(t, svc.paths.TasksDir)
+			if _, err := svc.TaskLoopList(); err == nil || MachineFailureFor(err).Code != tc.code {
+				t.Fatalf("list = %v, want %s", err, tc.code)
+			}
+		})
 	}
 }
 

@@ -144,7 +144,11 @@ func (s *Service) loadLoopListTasks() ([]*Task, []MachineViolation, map[*Task]bo
 	}
 	entries, err := os.ReadDir(s.paths.TasksDir)
 	if err != nil {
-		return nil, nil, nil, WithMachineErrorCode(missingOrInvalidCode(err, MachineCodeNotInitialized),
+		code := MachineCodeRepositoryInvalid
+		if pathAbsent(s.paths.TasksDir) {
+			code = MachineCodeNotInitialized
+		}
+		return nil, nil, nil, WithMachineErrorCode(code,
 			fmt.Errorf("read tasks dir %s: %w", s.paths.logicalManagedPath(s.paths.TasksDir), fsCause(err)))
 	}
 	tasks := make([]*Task, 0, len(entries))

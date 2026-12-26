@@ -243,18 +243,51 @@ updated_at: "2026-03-31T00:00:00Z"
 	}
 }
 
+// replaceWithFile and replaceWithDanglingLink damage a directory in ways that a
+// failed read can report as absence: the first on Windows, the second everywhere.
+func replaceWithFile(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "")
+}
+
+func replaceWithDanglingLink(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("absent", dir); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+}
+
 func TestValidateLocatesFindingsOutsideOneTaskRule(t *testing.T) {
 	t.Parallel()
+	verifiedReportDir := func(t *testing.T, svc *Service) string {
+		t.Helper()
+		if _, err := svc.Verify(VerifyInput{TaskID: "T-001-one", Result: "fail", Summary: "checked"}); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(svc.paths.VerifyDir, "T-001-one")
+	}
 	for name, tc := range map[string]struct {
 		damage     func(t *testing.T, svc *Service)
 		code, path string
 	}{
 		"unreadable tasks directory": {func(t *testing.T, svc *Service) {
-			if err := os.RemoveAll(svc.paths.TasksDir); err != nil {
-				t.Fatal(err)
-			}
-			writeFile(t, svc.paths.TasksDir, "")
+			replaceWithFile(t, svc.paths.TasksDir)
 		}, "task_unreadable", "planning/tasks"},
+		"dangling tasks directory": {func(t *testing.T, svc *Service) {
+			replaceWithDanglingLink(t, svc.paths.TasksDir)
+		}, "task_unreadable", "planning/tasks"},
+		"unreadable report directory": {func(t *testing.T, svc *Service) {
+			replaceWithFile(t, verifiedReportDir(t, svc))
+		}, "verification_evidence_invalid", "planning/tasks/T-001-one.md"},
+		"dangling report directory": {func(t *testing.T, svc *Service) {
+			replaceWithDanglingLink(t, verifiedReportDir(t, svc))
+		}, "verification_evidence_invalid", "planning/tasks/T-001-one.md"},
 		"duplicate id": {func(t *testing.T, svc *Service) {
 			first := filepath.Join(svc.paths.TasksDir, "T-001-one.md")
 			writeFile(t, filepath.Join(svc.paths.TasksDir, "T-001-two.md"), readFileString(t, first))

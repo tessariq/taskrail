@@ -43,7 +43,7 @@ func (s *Service) loadTasks() ([]*Task, error) {
 		return nil, err
 	}
 	entries, err := os.ReadDir(s.paths.TasksDir)
-	if errors.Is(err, os.ErrNotExist) {
+	if err != nil && pathAbsent(s.paths.TasksDir) {
 		// A promoted empty local ledger has no task bytes to create the directory.
 		// Treat that durable absence as an empty ledger; the first task writer
 		// creates its parent through the transactional publication path.
@@ -172,6 +172,14 @@ func writeFileIfMissing(root, path string, data []byte) error {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir()
+}
+
+// pathAbsent asks Lstat, because a failed directory read can report damage as
+// absence: Windows does so for a file in place of the directory, and every host
+// for a dangling link (T-505).
+func pathAbsent(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist)
 }
 
 func dirExists(path string) bool {

@@ -119,7 +119,7 @@ func (s *Service) verificationReports(taskID string) (map[string]VerificationArt
 	dir := filepath.Join(s.paths.VerifyDir, taskID)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if pathAbsent(dir) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("read verification report directory: %w", fsCause(err))

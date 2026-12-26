@@ -71,6 +71,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - Most `--json` errors about an unreadable task file now name it in `details.paths`,
   and most refusals because validation failed list the reasons in
   `details.violations`.
+- `validate` now refuses a file or dangling link in place of a verified task's report
+  directory.
 - `import` previews and applies a published decomposition in committed and local
   storage, with the documented JSON result. Name it by its logical path; absolute
   and `./` draft paths are now refused.
