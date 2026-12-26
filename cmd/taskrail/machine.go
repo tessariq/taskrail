@@ -108,12 +108,18 @@ func finishCommand(cmd *cobra.Command, svc *taskrail.Service, produce func(*task
 	return result.gate
 }
 
+// bootstrapLocalForCommand initializes local storage for the commands that may do
+// so implicitly, and refuses a new repository for those that need an initialized one.
 func bootstrapLocalForCommand(cmd *cobra.Command, svc *taskrail.Service) ([]taskrail.Warning, *taskrail.Service, error) {
+	// A delegated child must reach the refusal of its command, and cannot run init.
 	if taskrail.DelegatedInvocation() {
 		return nil, svc, nil
 	}
 	if !implicitLocalBootstrapCommand(cmd) {
-		return nil, svc, nil
+		if worksUninitialized(cmd) {
+			return nil, svc, nil
+		}
+		return nil, svc, svc.RequireInitialized()
 	}
 	if machineCommandPath(cmd) == "loop" {
 		if err := refuseRedirectedLoop(cmd, svc); err != nil {
@@ -151,6 +157,18 @@ func implicitLocalBootstrapCommand(cmd *cobra.Command) bool {
 		return cmd.Flags().Lookup("apply") != nil && strings.TrimSpace(cmd.Flags().Lookup("apply").Value.String()) != ""
 	case "loop":
 		return cmd.Flags().Lookup("dry-run") != nil && cmd.Flags().Lookup("dry-run").Value.String() == "false"
+	default:
+		return false
+	}
+}
+
+// worksUninitialized lists the commands that have an outcome of their own without
+// an initialized repository. A reviewed import refuses one itself, and lock status
+// and recover never get here.
+func worksUninitialized(cmd *cobra.Command) bool {
+	switch machineCommandPath(cmd) {
+	case "init", "retrofit", "validate", "import", "lock clear", "prompt list", "prompt show":
+		return true
 	default:
 		return false
 	}

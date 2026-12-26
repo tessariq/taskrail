@@ -36,6 +36,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- In a repository without Taskrail, commands that need a plan and do not create one now
+  fail with `not_initialized` and name `taskrail init` and `taskrail init --local`.
 - `taskrail lock status` prints the command that works. For the lock of a killed loop
   it printed a `recover` command that always failed; it now prints `lock clear`. It
   prints `recover` alone only when `recover` accepts the retained transaction, also

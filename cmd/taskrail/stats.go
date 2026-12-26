@@ -59,6 +59,9 @@ func runStatsGraph(cmd *cobra.Command, format string, activeSpec bool) error {
 	if err != nil {
 		return err
 	}
+	if _, svc, err = bootstrapLocalForCommand(cmd, svc); err != nil {
+		return err
+	}
 	var graph string
 	if activeSpec {
 		graph, err = svc.ActiveSpecDependencyGraph(format)

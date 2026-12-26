@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-26T16:13:32Z"
+updated_at: "2026-12-26T17:38:57Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-507-warn-about-local-head-drift at 2026-12-26T16:07:00Z id 672f1a62d1d73cc200fd488c74858b89
-last_verification_id: 672f1a62d1d73cc200fd488c74858b89
-last_verified_completion_id: 6095e77ecc88d903ce01be8a25508c7e
+last_verification_result: pass for T-508-name-init-in-uninitialized-repositories at 2026-12-26T17:38:57Z id 337ae7cb2832aa3c8f85ebf5777e7cff
+last_verification_id: 337ae7cb2832aa3c8f85ebf5777e7cff
+last_verified_completion_id: 12eb285dbf1ce2a906a1c9d4fc354e40
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-507-warn-about-local-head-drift at 2026-12-26T16:07:00Z id 672f1a62d1d73cc200fd488c74858b89
+- pass for T-508-name-init-in-uninitialized-repositories at 2026-12-26T17:38:57Z id 337ae7cb2832aa3c8f85ebf5777e7cff
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 105
+- todo: 108
 - in_progress: 0
-- completed: 426
+- completed: 427
 - blocked: 0
 - cancelled: 0

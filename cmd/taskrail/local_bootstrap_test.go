@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tessariq/taskrail/internal/taskrail"
 )
 
 func TestImplicitLocalBootstrapForNext(t *testing.T) {
@@ -104,6 +106,7 @@ func TestImplicitLocalBootstrapExclusions(t *testing.T) {
 		{"retrofit", []string{"retrofit", "--json"}},
 		{"local status", []string{"local", "status", "--json"}},
 		{"local path", []string{"local", "path", "--json"}},
+		{"local promote", []string{"local", "promote", "--json"}},
 		{"lock status", []string{"lock", "status", "--json"}},
 		{"lock clear", []string{"lock", "clear", "missing", "--expect-sha256", strings.Repeat("0", 64), "--json"}},
 		{"recover preview", []string{"recover", strings.Repeat("0", 32), "--json"}},
@@ -122,12 +125,47 @@ func TestImplicitLocalBootstrapExclusions(t *testing.T) {
 		{"review publish", []string{"review", "publish", "--type", "task", "--destination", missing, "--dry-run", "--json"}},
 		{"review publish apply", []string{"review", "publish", "--type", "task", "--destination", missing, "--json"}},
 	}
+	// These forms need no initialized repository.
+	ownOutcome := map[string]bool{
+		"validate": true, "prompt list": true, "prompt show": true, "retrofit": true,
+		"lock status": true, "lock clear": true, "recover preview": true, "recover apply": true,
+		"import preview": true,
+	}
 	for _, invocation := range readersAndPreviews {
 		t.Run(invocation.name, func(t *testing.T) {
 			repo := setupUninitializedGitRepo(t)
-			_, _, _ = runRootSplit(t, invocation.args...)
+			stdout, _, _ := runRootSplit(t, invocation.args...)
+			if ownOutcome[invocation.name] {
+				if failure := decodeEnvelope(t, stdout).Error; failure != nil && failure.Code == taskrail.MachineCodeNotInitialized {
+					t.Errorf("refused a new repository: %s", failure.Message)
+				}
+			} else {
+				failure := decodeMachineError(t, stdout)
+				if failure.Code != taskrail.MachineCodeNotInitialized {
+					t.Errorf("code = %q, want not_initialized", failure.Code)
+				}
+				requireInitAdvice(t, failure.Message)
+			}
 			assertNoLocalBootstrap(t, repo)
 		})
+	}
+}
+
+func TestTextOutputNamesInitInNewRepository(t *testing.T) {
+	setupUninitializedGitRepo(t)
+	for _, args := range [][]string{{"validate"}, {"stats", "--format", "dot"}} {
+		stdout, _, err := runRootSplit(t, args...)
+		if err == nil {
+			t.Fatalf("%v accepted an uninitialized repository: %s", args, stdout)
+		}
+		requireInitAdvice(t, stdout+err.Error())
+	}
+}
+
+func requireInitAdvice(t *testing.T, message string) {
+	t.Helper()
+	if !strings.Contains(message, "run taskrail init, or taskrail init --local") {
+		t.Errorf("message names no init command: %s", message)
 	}
 }
 

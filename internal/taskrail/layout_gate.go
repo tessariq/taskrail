@@ -13,11 +13,17 @@ import "fmt"
 // The check runs before the writer reads or publishes any byte. It asks the
 // discovered layout rather than re-reading the marker, so a writer can never
 // be admitted against a version other than the one that resolved the paths it
-// is about to write. An unmarked repository resolves to the legacy default and
-// is refused for the same reason a legacy marker is.
+// is about to write. An unmarked repository with a state file resolves to the
+// legacy default and is refused for the same reason a legacy marker is.
 func (s *Service) requireCurrentLayout(command string) error {
 	if s.paths.LayoutVersion == currentLayoutVersion {
 		return nil
+	}
+	if s.unmarkedWithoutState() {
+		// Without a marker or a state file there is no older layout to upgrade.
+		if _, err := s.loadState(); err != nil {
+			return err
+		}
 	}
 	return WithMachineErrorCode(MachineCodeIncompatibleLayout,
 		fmt.Errorf("%s requires layout_version %d; upgrade this repository with taskrail init --apply --confirm-quiescent",

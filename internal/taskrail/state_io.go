@@ -28,6 +28,9 @@ func (s *Service) loadState() (*State, error) {
 	}
 	data, err := os.ReadFile(s.paths.StateFile)
 	if err != nil {
+		if initErr := s.RequireInitialized(); initErr != nil {
+			return nil, initErr
+		}
 		return nil, WithMachineErrorCode(missingOrInvalidCode(err, MachineCodeNotInitialized),
 			fmt.Errorf("read state file %s: %w", s.paths.logicalManagedPath(s.paths.StateFile), fsCause(err)))
 	}

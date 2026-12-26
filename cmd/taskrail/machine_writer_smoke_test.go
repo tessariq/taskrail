@@ -429,20 +429,27 @@ func TestDelegatedAuthorAndReviewPublishRefuseInTextAndJSONModes(t *testing.T) {
 	}
 }
 
-func TestDelegatedTaskAuthorDoesNotBootstrapLocalStorage(t *testing.T) {
-	root := setupUninitializedGitRepo(t)
-	before := readAllFiles(t, root)
-	t.Setenv("TASKRAIL_DELEGATION_TOKEN", "child-token")
+func TestDelegatedWriterIsRefusedBeforeStorage(t *testing.T) {
+	for name, args := range map[string][]string{
+		"task author":    {"task", "author", "T-100", "--body", "proposal.md", "--expect-sha256", strings.Repeat("a", 64), "--json"},
+		"review publish": {"review", "publish", "--type", "task", "--destination", "planning/reviews/x", "--json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := setupUninitializedGitRepo(t)
+			before := readAllFiles(t, root)
+			t.Setenv("TASKRAIL_DELEGATION_TOKEN", "child-token")
 
-	stdout, _, err := runRootSplit(t, "task", "author", "T-100", "--body", "proposal.md", "--expect-sha256", strings.Repeat("a", 64), "--json")
-	if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeDelegatedRefused {
-		t.Fatalf("delegated uninitialized task author = %v, want delegated_write_refused", err)
-	}
-	if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeDelegatedRefused || failure.Details.Applied {
-		t.Fatalf("delegated uninitialized machine failure = %+v", failure)
-	}
-	if after := readAllFiles(t, root); !maps.Equal(after, before) {
-		t.Fatal("delegated task author bootstrapped local storage")
+			stdout, _, err := runRootSplit(t, args...)
+			if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeDelegatedRefused {
+				t.Fatalf("delegated uninitialized %s = %v, want delegated_write_refused", name, err)
+			}
+			if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeDelegatedRefused || failure.Details.Applied {
+				t.Fatalf("delegated uninitialized machine failure = %+v", failure)
+			}
+			if after := readAllFiles(t, root); !maps.Equal(after, before) {
+				t.Fatal("delegated writer changed the repository")
+			}
+		})
 	}
 }
 

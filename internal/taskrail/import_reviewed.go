@@ -98,14 +98,6 @@ type reviewedImportCandidate struct {
 // transaction, so preview and apply cannot differ in one.
 func (s *Service) reviewedImportCandidate(input ReviewedImportInput) (reviewedImportCandidate, error) {
 	var none reviewedImportCandidate
-	// An unmarked repository reads as layout 1, whose upgrade advice would fail
-	// when there is nothing to upgrade.
-	if _, marked, err := readMarker(s.paths.RepoRoot); err != nil {
-		return none, err
-	} else if !marked && !exists(s.paths.StateFile) {
-		return none, WithMachineErrorCode(MachineCodeNotInitialized,
-			errors.New("reviewed import requires an initialized repository; run taskrail init, or taskrail init --local for ignored local storage"))
-	}
 	if err := s.requireCurrentLayout("reviewed import"); err != nil {
 		return none, err
 	}

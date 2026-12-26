@@ -80,6 +80,27 @@ that task must agree with its note. An unrelated report, such as one left by
 another branch, has no further effect. Even an earlier pass leaves the new
 completion unverified.
 
+## New repositories
+
+Read-only commands and previews that need a plan, `task dependency add/remove`,
+`local promote`, and `review publish` never initialize a repository. In one without
+Taskrail they fail with `not_initialized`, write nothing, and name `taskrail init` and
+`taskrail init --local`; `validate` names both in its report. These need no initialized
+repository: `init`, `retrofit`, `import` previews of an unreviewed source,
+`prompt list/show`, `lock status/clear`, and `recover`.
+
+If the project already has a `specs/` or `planning/` directory, the message says so.
+`taskrail init` then only previews what it would add, as it does for a `notes/`
+directory, and `--apply` writes it. `taskrail init --local` works only while `specs/` and
+`planning/` hold no files.
+
+A repository that lost files is not new. It counts as damaged if `.taskrail/`,
+`planning/STATE.md`, `planning/tasks/`, or `planning/reviews/` is on disk, in the Git
+index, or in the current commit, or if Git's exclude file has the entry of a local plan,
+which can also belong to another linked worktree. If both the marker and `STATE.md` are
+gone, these commands do not advise `init`, and most report the missing file. Restore the
+files; running `init` there could hide your work.
+
 ## Machine output envelope
 
 Every `--json` command — including the `start`, `complete`, and `block`
@@ -133,7 +154,7 @@ operator; an agent stops and asks.
 
 | Code | Finding | What to do |
 |---|---|---|
-| `not_initialized` | A required directory or file is missing | Restore it, or run `taskrail init` |
+| `not_initialized` | A required directory or file is missing | Restore it from Git or a copy. Without one, `taskrail init` creates the missing files if `.taskrail/config.yml` exists. In a [new repository](#new-repositories), start with `taskrail init` or `taskrail init --local` |
 | `incompatible_layout` | `STATE.md` does not fit the layout version | Restore `STATE.md` from Git or a copy. Without one, save any notes in it elsewhere, because `taskrail repair --apply` deletes them, then run that command and `taskrail validate` |
 | `unsupported` | A legacy `AUTONOMY.tsv` exists | Note its decisions, remove the file, then record them with `task loop` |
 | `state_drift` | `STATE.md` disagrees with the task files about the current task | `taskrail repair --apply` |
