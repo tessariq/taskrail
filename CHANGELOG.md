@@ -38,6 +38,14 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 - In a repository without Taskrail, commands that need a plan and do not create one now
   fail with `not_initialized` and name `taskrail init` and `taskrail init --local`.
+- `init --local` and implicit starts such as `next` now work in a worktree without a plan
+  when `.git/info/exclude` still has Taskrail's unchanged block, because another worktree
+  has a local plan or an earlier one was deleted. Before, they refused. Read-only commands
+  there now say that there was a plan and name `init --local`, and the `local_initialized`
+  warning says when a new, empty plan starts beside the entry of another one. A changed
+  block, or an entry that Taskrail did not write, is still refused, and the message names
+  the file. After a promotion, or with `--with-skills`, a start is refused while its new
+  rules would make Git ignore uncommitted files of another worktree.
 - `taskrail lock status` prints the command that works. For the lock of a killed loop
   it printed a `recover` command that always failed; it now prints `lock clear`. It
   prints `recover` alone only when `recover` accepts the retained transaction, also

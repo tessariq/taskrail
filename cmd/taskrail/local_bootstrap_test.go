@@ -26,8 +26,20 @@ func TestImplicitLocalBootstrapForNext(t *testing.T) {
 	if len(envelope.Warnings) != 1 || envelope.Warnings[0].Code != "local_initialized" {
 		t.Fatalf("warnings = %+v, want one local_initialized warning", envelope.Warnings)
 	}
+	if message := envelope.Warnings[0].Message; strings.Contains(message, "deleted") {
+		t.Errorf("first plan mentions an earlier one: %s", message)
+	}
 	if _, err := os.Stat(filepath.Join(repo, ".taskrail", "config.yml")); err != nil {
 		t.Fatalf("implicit bootstrap did not create local marker: %v", err)
+	}
+
+	// The empty plan that replaces a deleted one must not look like a first start (T-533).
+	if err := os.RemoveAll(filepath.Join(repo, ".taskrail")); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, err := runRootSplit(t, "next")
+	if err != nil || !strings.Contains(stderr, "new, empty plan") || !strings.Contains(stderr, "deleted") {
+		t.Fatalf("next after the plan was deleted: %v, stderr %q", err, stderr)
 	}
 }
 

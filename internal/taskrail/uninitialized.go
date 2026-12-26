@@ -9,15 +9,44 @@ import (
 	"strings"
 )
 
-// RequireInitialized refuses a repository that Taskrail never touched and names
-// the init commands. A repository with traces of Taskrail is damaged instead, and
-// passes: running init there could replace or hide work, and commands that read
-// what is left must keep working (T-508).
+// RequireInitialized refuses a worktree without a plan and names the init commands
+// that work there. One with traces of a lost plan is damaged instead, and passes:
+// running init there could replace or hide work, and commands that read what is left
+// must keep working (T-508).
 func (s *Service) RequireInitialized() error {
-	if s.unmarkedWithoutState() && !s.hasTaskrailTraces() {
-		return WithMachineErrorCode(MachineCodeNotInitialized, errors.New(s.initAdvice()))
+	if !s.unmarkedWithoutState() || s.hasTaskrailTraces() {
+		return nil
 	}
-	return nil
+	exclude, err := s.planLocalExclude()
+	if err != nil {
+		// Like a trace: init --local refuses here.
+		return nil
+	}
+	advice := s.initAdvice()
+	if exclude.leftover() {
+		advice = s.leftoverAdvice(exclude)
+	}
+	return WithMachineErrorCode(MachineCodeNotInitialized, errors.New(advice))
+}
+
+// leftoverPlan explains a block without a plan. Nothing records whose plan it was, so
+// the text must hold for a deleted plan and for one that still exists elsewhere.
+func leftoverPlan(excludePath string) string {
+	return excludePath + " still has the entry of a local plan: one in another worktree, or one that was promoted or deleted, for example by git clean -fdx"
+}
+
+// leftoverAdvice names only local init, because a full block makes Git ignore the
+// marker of a committed one (T-534).
+func (s *Service) leftoverAdvice(exclude localExcludePlan) string {
+	advice := "this worktree has no Taskrail plan, but " + leftoverPlan(exclude.path) + "; if a plan is missing here, restore .taskrail first; otherwise "
+	if err := s.refuseHiddenFiles(exclude); err != nil {
+		return advice + "taskrail init --local starts a new, empty plan, but not yet: " + err.Error()
+	}
+	advice += "run taskrail init --local to start a new, empty plan"
+	if exists(s.paths.PlanningDir) || exists(s.paths.SpecsDir) {
+		advice += fmt.Sprintf(", which works only while %s and %s hold no files", s.paths.LogicalSpecsDir, s.paths.LogicalPlanningDir)
+	}
+	return advice
 }
 
 // unmarkedWithoutState tells a new or damaged repository from an older layout,
@@ -39,9 +68,8 @@ func (s *Service) initAdvice() string {
 	return "repository is not initialized; run taskrail init, or taskrail init --local for ignored local storage"
 }
 
-// hasTaskrailTraces looks for Taskrail paths on disk, in the Git index, and in HEAD,
-// and for the exclusion that local init adds and linked worktrees share. An index or
-// exclusion that cannot be read counts as a trace, because wrong advice to run init
+// hasTaskrailTraces looks for Taskrail paths on disk, in the Git index, and in HEAD.
+// An index that cannot be read counts as a trace, because wrong advice to run init
 // costs more than none.
 func (s *Service) hasTaskrailTraces() bool {
 	planning := s.paths.LogicalPlanningDir
@@ -58,17 +86,5 @@ func (s *Service) hasTaskrailTraces() bool {
 		list = append(list, "--with-tree=HEAD")
 	}
 	tracked, err := gitCommand(s.paths.RepoRoot, append(append(list, "--"), owned...)...)
-	if err != nil || strings.TrimSpace(tracked) != "" {
-		return true
-	}
-	excludePath, err := localExcludePath(s.paths)
-	if err != nil {
-		return true
-	}
-	exclude, err := readInitFile(excludePath)
-	if err != nil {
-		return true
-	}
-	_, err = localExcludeCandidate(exclude)
-	return err != nil
+	return err != nil || strings.TrimSpace(tracked) != ""
 }

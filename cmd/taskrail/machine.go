@@ -126,20 +126,15 @@ func bootstrapLocalForCommand(cmd *cobra.Command, svc *taskrail.Service) ([]task
 			return nil, svc, err
 		}
 	}
-	initialized, err := svc.BootstrapLocalIfUninitialized()
-	if err != nil || !initialized {
+	warnings, err := svc.BootstrapLocalIfUninitialized()
+	if err != nil || len(warnings) == 0 {
 		return nil, svc, err
 	}
 	refreshed, err := serviceFromCmd(cmd)
 	if err != nil {
 		return nil, nil, err
 	}
-	return []taskrail.Warning{{
-		Code:        "local_initialized",
-		Message:     "local storage was initialized",
-		StorageMode: "local",
-		StorageRoot: ".taskrail/local",
-	}}, refreshed, nil
+	return warnings, refreshed, nil
 }
 
 func implicitLocalBootstrapCommand(cmd *cobra.Command) bool {

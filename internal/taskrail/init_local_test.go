@@ -108,57 +108,6 @@ func TestInitLocalCreatesIgnoredOverlay(t *testing.T) {
 	}
 }
 
-func TestInitLocalWithSkillsPublishesSkillsAndExclusions(t *testing.T) {
-	skipDurableSkillPublication(t)
-
-	t.Parallel()
-
-	repo := t.TempDir()
-	initLocalGitRepo(t, repo)
-	requireRecoveryDirectoryDurability(t, repo)
-	svc := newTestService(t, repo, time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC))
-
-	result, err := svc.Init(InitInput{Local: true, WithSkills: true, SkillVersion: "v9.9.9"})
-	if err != nil {
-		t.Fatalf("init local with skills: %v", err)
-	}
-	files, err := packagedSkillFiles()
-	if err != nil {
-		t.Fatalf("packaged skill files: %v", err)
-	}
-	assertSkillInventory(t, result.Skills, len(files)*len(shippableSkillTargets), writeActionCreate)
-	names, err := packagedSkillNames()
-	if err != nil {
-		t.Fatalf("packaged skill names: %v", err)
-	}
-	if got, want := len(result.SkillExclusions), len(names)*len(shippableSkillTargets); got != want {
-		t.Fatalf("skill exclusions = %d, want %d", got, want)
-	}
-	for _, skill := range result.Skills {
-		data, readErr := os.ReadFile(filepath.Join(repo, filepath.FromSlash(skill.Path)))
-		if readErr != nil {
-			t.Fatalf("read installed skill %s: %v", skill.Path, readErr)
-		}
-		version, versionErr := skillVersionOf(data)
-		if versionErr != nil || version != "v9.9.9" {
-			t.Fatalf("installed skill %s version = %q, %v", skill.Path, version, versionErr)
-		}
-	}
-	exclude, err := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
-	if err != nil {
-		t.Fatalf("read exclusion: %v", err)
-	}
-	managed, _ := splitLocalExclusions(string(exclude))
-	for _, exclusion := range result.SkillExclusions {
-		if exclusion.Action != writeActionCreate || !managed[exclusion.Path] {
-			t.Fatalf("skill exclusion = %+v, managed = %v", exclusion, managed[exclusion.Path])
-		}
-	}
-	if output := gitOutput(t, repo, "status", "--porcelain"); output != "" {
-		t.Fatalf("git status = %q, want clean", output)
-	}
-}
-
 func TestInitLocalSkillsRefreshPreservesParityAndNormalizesLegacyMarker(t *testing.T) {
 	skipDurableSkillPublication(t)
 

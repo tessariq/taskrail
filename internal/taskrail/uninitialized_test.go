@@ -13,7 +13,18 @@ func TestInitAdviceFollowsTaskrailTraces(t *testing.T) {
 		fresh       = "repository is not initialized; run taskrail init, or taskrail init --local"
 		conditional = "if Taskrail created it, restore the missing files; otherwise run taskrail init"
 		damaged     = "read state file planning/STATE.md"
+		leftover    = "deleted, for example by git clean -fdx; if a plan is missing here, restore .taskrail first; otherwise run taskrail init --local"
 	)
+	leaveExclusion := func(extra string) func(*testing.T, string) {
+		return func(t *testing.T, root string) {
+			t.Helper()
+			exclude, err := localExcludeCandidate(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(root, ".git", "info", "exclude"), string(exclude)+extra)
+		}
+	}
 	write := func(name string) func(*testing.T, string) {
 		return func(t *testing.T, root string) {
 			t.Helper()
@@ -63,14 +74,13 @@ func TestInitAdviceFollowsTaskrailTraces(t *testing.T) {
 			t.Setenv("GIT_DIR", filepath.Join(root, ".git", "worktrees", "other"))
 		}, damaged},
 		{"unreadable index", write(".git/index"), damaged},
-		{"local exclusion left", func(t *testing.T, root string) {
+		{"local exclusion left", leaveExclusion(""), leftover},
+		{"local exclusion left beside own specs", func(t *testing.T, root string) {
 			t.Helper()
-			exclude, err := localExcludeCandidate(nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			writeFile(t, filepath.Join(root, ".git", "info", "exclude"), string(exclude))
-		}, damaged},
+			leaveExclusion("")(t, root)
+			write("specs/api.md")(t, root)
+		}, "works only while specs and planning hold no files"},
+		{"local exclusion left and changed", leaveExclusion(".taskrail/local/\n"), damaged},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()

@@ -1,11 +1,16 @@
 ---
 id: T-533-start-a-local-plan-beside-a-leftover-exclusion
 title: Start a local plan beside a leftover exclusion
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-26T16:30:52Z"
+updated_at: "2026-12-26T23:36:51Z"
+completion_id: "b3e236a46ffd83fc8b92c1d04db0a9eb"
+last_verification_id: "5e2438992dff79008b266db02876f0a6"
+last_verification_result: pass
+last_verified_at: "2026-12-26T23:36:51Z"
+last_verified_completion_id: "b3e236a46ffd83fc8b92c1d04db0a9eb"
 ---
 
 # T-533-start-a-local-plan-beside-a-leftover-exclusion Start a local plan beside a leftover exclusion
@@ -41,3 +46,6 @@ Outcome: a worktree without a plan can start one although the exclusion is alrea
 - Real CLI: two linked worktrees with one local plan each, and one worktree after `git clean -fdx`; check `validate`, `git status`, and the exclude file in each.
 
 ## Implementation Notes
+
+- 2026-12-26T23:36:50Z: init --local and implicit starts reuse Taskrail's own block in the Git exclude file, only read it when it already covers a plan, and extend one that promotion narrowed. Foreign or changed entries, and new rules that would hide uncommitted files of another worktree, are refused. Read-only commands and the local_initialized warning say that there was another plan.
+- 2026-12-26T23:36:51Z: verification pass id 5e2438992dff79008b266db02876f0a6 previous none completion b3e236a46ffd83fc8b92c1d04db0a9eb

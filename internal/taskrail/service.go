@@ -48,17 +48,20 @@ func (s *Service) CheckRecovery() error {
 }
 
 // BootstrapLocalIfUninitialized creates the ignored local layout only when the
-// caller has already selected a writer eligible for implicit bootstrap.
-func (s *Service) BootstrapLocalIfUninitialized() (bool, error) {
+// caller has already selected a writer eligible for implicit bootstrap. It returns
+// the warning that reports the new layout, or none when a layout was there.
+func (s *Service) BootstrapLocalIfUninitialized() ([]Warning, error) {
 	_, found, err := readMarker(s.paths.RepoRoot)
-	if err != nil {
-		return false, err
+	if err != nil || found {
+		return nil, err
 	}
-	if found {
-		return false, nil
+	message := "local storage was initialized"
+	// The user did not ask for a new plan here, so a deleted one must not go unnoticed.
+	if exclude, err := s.planLocalExclude(); err == nil && exclude.leftover() {
+		message += " with a new, empty plan; " + leftoverPlan(exclude.path)
 	}
 	if _, err := s.Init(InitInput{Local: true}); err != nil {
-		return false, err
+		return nil, err
 	}
-	return true, nil
+	return []Warning{{Code: "local_initialized", Message: message, StorageMode: string(StorageLocal), StorageRoot: localStorageRoot}}, nil
 }

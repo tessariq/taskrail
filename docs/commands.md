@@ -96,10 +96,32 @@ directory, and `--apply` writes it. `taskrail init --local` works only while `sp
 
 A repository that lost files is not new. It counts as damaged if `.taskrail/`,
 `planning/STATE.md`, `planning/tasks/`, or `planning/reviews/` is on disk, in the Git
-index, or in the current commit, or if Git's exclude file has the entry of a local plan,
-which can also belong to another linked worktree. If both the marker and `STATE.md` are
-gone, these commands do not advise `init`, and most report the missing file. Restore the
-files; running `init` there could hide your work.
+index, or in the current commit. If both the marker and `STATE.md` are gone, these
+commands do not advise `init`, and most report the missing file. Restore the files;
+running `init` there could hide your work.
+
+### An entry of an earlier local plan
+
+A local plan adds a marked block to Git's exclude file, usually `.git/info/exclude`. All
+linked worktrees share that file, and the block stays when a plan is promoted, or deleted,
+for example by `git clean -fdx`. In a worktree with an unchanged block but no plan and no
+`.taskrail/`, the commands above also fail with `not_initialized`. Taskrail cannot tell
+whose plan it was, so the message names both possibilities: a plan in another worktree, or
+one that was promoted or deleted. If a plan is missing, restore `.taskrail/` first.
+Otherwise `taskrail init --local` starts a new, empty plan.
+
+Commands that initialize local storage implicitly, such as `next`, start that plan too.
+Their `local_initialized` warning then says that the plan is new and empty, and that the
+entry of another one was there.
+
+A new plan uses the block that is there and never adds a second one. Two cases extend it:
+promotion had reduced it to artifacts and runtime, or `--with-skills` needs more rules.
+Both are refused while the new rules would hide files that another worktree has neither
+staged nor committed, such as a promoted `.taskrail/config.yml`, or while Git lists a
+worktree that Taskrail cannot find, because it was moved or deleted, or because it is the
+main worktree of a submodule or of a repository with a separate Git directory.
+If Taskrail did not write the entry, or the block was changed, the start is refused, and
+the message names the file.
 
 ## Machine output envelope
 
