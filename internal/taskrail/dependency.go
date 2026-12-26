@@ -370,7 +370,7 @@ func writerLockError(err error) error {
 		return err
 	}
 	if errors.Is(err, repolock.ErrHeld) || errors.Is(err, repolock.ErrSameProcess) {
-		return WithMachineErrorCode(MachineCodeLockHeld, err)
+		return WithMachineErrorCode(MachineCodeLockHeld, fmt.Errorf("%w; %s", err, lockStatusHint))
 	}
 	if errors.Is(err, repolock.ErrRefused) {
 		return WithMachineErrorCode(MachineCodeDelegatedRefused, err)
@@ -401,10 +401,10 @@ func writerTransactionError(err error) error {
 // refuses, while the refreshed ancestor identity prevents the command boundary
 // from mistaking its own lock directory for recovery activity.
 func (s *Service) refreshRecoveryAfterLock() error {
-	current, err := observeRecovery(s.paths)
-	if err != nil || recoveryRetained(current) {
-		return recoveryPending(s.paths, current)
+	current, err := inspectRecovery(s.paths)
+	if err != nil {
+		return err
 	}
-	s.recovery.snapshot = current
+	s.recovery = current
 	return nil
 }

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-26T12:27:55Z"
+updated_at: "2026-12-26T14:09:22Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-505-match-json-results-to-the-contract at 2026-12-26T12:27:55Z id c3dd2b26f11a96c97931a5f02d611200
-last_verification_id: c3dd2b26f11a96c97931a5f02d611200
-last_verified_completion_id: 5b109de5bf1c08904b6f6d547b21f027
+last_verification_result: pass for T-506-print-a-lock-recovery-that-works at 2026-12-26T14:09:22Z id 6f6990407bd2792c3d09bb145b601179
+last_verification_id: 6f6990407bd2792c3d09bb145b601179
+last_verified_completion_id: 683164902eeaa21b00e5eb848a642ee0
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-505-match-json-results-to-the-contract at 2026-12-26T12:27:55Z id c3dd2b26f11a96c97931a5f02d611200
+- pass for T-506-print-a-lock-recovery-that-works at 2026-12-26T14:09:22Z id 6f6990407bd2792c3d09bb145b601179
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 102
+- todo: 104
 - in_progress: 0
-- completed: 423
+- completed: 424
 - blocked: 0
 - cancelled: 0

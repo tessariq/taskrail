@@ -261,6 +261,9 @@ func TestLoopPreflightRefusesDirtyActiveAndLockedRepositories(t *testing.T) {
 			if err == nil || MachineFailureFor(err).Code != test.code {
 				t.Fatalf("LoopPreflight error = %v, want code %q", err, test.code)
 			}
+			if test.code == MachineCodeLockHeld && !strings.Contains(err.Error(), lockStatusHint) {
+				t.Fatalf("LoopPreflight error = %v, want %q", err, lockStatusHint)
+			}
 		})
 	}
 }

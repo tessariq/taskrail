@@ -177,7 +177,8 @@ over it.
 owner metadata (lock ID, command, PID, host, start time, repository identity,
 transaction, and — for delegated owners — executable and delegation-token
 *digests*, never the token itself) plus the raw lock-file digest. It writes
-nothing, so it is always safe to run against a lock a live writer holds. It is
+nothing, so it is always safe to run against a lock a live writer holds. Its text
+output ends with [the next step](#the-next-step-that-lock-status-prints). It is
 also admitted through every retained recovery fence, parseable or not, because
 its operands are the documented way out of an interrupted transaction and it
 publishes no byte of the fence itself. Only a transactions tree that cannot be
@@ -217,10 +218,36 @@ when the bytes moved on (`source_changed`), when no lock matches the expected
 digest (`invalid_digest`), and when the recorded owner is provably alive on
 this host (`lock_held`) — signal-level liveness, not an age heuristic.
 Neither command accepts a lock record that it cannot read. Make sure that no
-Taskrail process is running in any linked worktree, then remove the file that the
-error names by hand.
+Taskrail process is running in any linked worktree, then move the file that the
+error names away by hand.
 Clearing ownership never removes retained transaction data sharing the lock
 root. A pending recovery fence still refuses `lock clear` (`recovery_pending`).
+
+### The next step that `lock status` prints
+
+The recorded transaction ID does not say whether a transaction exists: a loop
+always records one and never retains it. The text output therefore looks at what is
+retained and prints only a step that works. The errors `recovery_pending` and
+`lock_held` point to it, unless they name the cause and the way out themselves.
+`--json` reports the lock alone.
+
+| State | Printed step |
+|---|---|
+| The recorded PID is running on this host | No command. Wait until it has finished. |
+| Nothing is retained | `lock clear`, on the condition that the owner is gone |
+| Nothing is retained, but `lock clear` refuses the repository | `unknown` with the reason. Fix that, then `lock clear` |
+| `recover` accepts the lock's transaction | `recover`, on the same condition |
+| `recover` refuses the lock's transaction | `unknown` with the reason. `recover` first, and `lock clear` only when nothing is retained any more |
+| It refuses because the transaction changed another linked worktree | Run `lock status` in that worktree |
+| `recover` refuses, and the worktree that the lock recorded is not found | `unknown` with one step each for a worktree that was moved here, moved elsewhere, or removed. Without the worktree, no command can finish the transaction |
+| Only unfinished `.taskrail-durable-*` files are retained | `unknown`. Move them away and keep them, then `lock clear` |
+| Something else is retained | `unknown`. Move only the lock file away, then run `lock status` again |
+| No lock, and `recover` accepts the retained transaction | `recover` without the takeover flags |
+| No lock, and `recover` refuses it or something else is retained | `unknown` with the reason, and the same advice without the lock |
+
+Never delete the transactions directory that an `unknown` step names: it can hold
+the only copy of your files. For an owner on another host, the output says that
+Taskrail cannot check it; make sure there that the process has exited.
 
 ## Recovering retained transactions
 
@@ -233,9 +260,9 @@ complete, command-validated candidate), or `clear_fence` (nothing semantic was
 published) — and never Git reset, checkout, or semantic inference. Preview is
 read-only and reports the typed whole-set evidence; `--apply` performs exactly
 the previewed action and is itself interruption-safe, so an interrupted apply
-can simply be retried. When the interrupted writer left its mutation lock, first
-use `lock status`, then supply its exact observation to `recover
-<transaction-id> --take-over-lock <lock-id> --expect-sha256 <digest>`. Both
+can simply be retried. When the interrupted writer left its mutation lock, run
+`lock status` and then the `recover <transaction-id> --take-over-lock <lock-id>
+--expect-sha256 <digest>` command that it prints. Both
 operands are required in preview and apply; the recorded lock transaction must
 match the requested transaction. Preview leaves the lock and fenced bytes
 unchanged. Apply compare-and-deletes that unchanged lock, acquires recovery
@@ -544,5 +571,6 @@ lock or can write its files. Both report the same tasks and resulting coverage;
 a partial set, or one combined with `--emit-prompt` or a `--to` target other
 than `tasks`, is `invalid_arguments`.
 
-If an apply is killed after it began to write, run `lock status` to find the
-retained transaction and `recover` to finish or undo the whole import.
+If an apply is killed after it began to write, run `lock status` and then the
+`recover` command that it prints. That previews the recovery and prints the command
+with `--apply` that finishes or undoes the whole import.

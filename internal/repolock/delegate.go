@@ -77,10 +77,9 @@ func Join(req JoinRequest) (*Joined, error) {
 
 // ownerProvablyDead requires proof: another host's owner, or one whose liveness
 // this process cannot establish, is never inferred dead. It is not the negation
-// of ownerProvablyLive, which leaves the same unknowns to the operator.
+// of ProvablyLive, which leaves the same unknowns to the operator.
 func ownerProvablyDead(path string, owner Owner) bool {
-	host, err := os.Hostname()
-	return err == nil && owner.Host == host && ownerDead(path, owner.PID)
+	return owner.OnThisHost() && ownerDead(path, owner.PID)
 }
 
 // matchesOwner checks the joining identity against the lock record. Repository

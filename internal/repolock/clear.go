@@ -52,7 +52,7 @@ func ObserveClear(req ClearRequest) (Owner, error) {
 	if digest != req.ExpectSHA256 {
 		return Owner{}, fmt.Errorf("%w: %s now has digest %s, not the observed %s", ErrChanged, path, digest, req.ExpectSHA256)
 	}
-	if live, err := ownerProvablyLive(owner); err != nil {
+	if live, err := owner.ProvablyLive(); err != nil {
 		return Owner{}, err
 	} else if live {
 		return Owner{}, fmt.Errorf("%w: pid %d is running %s since %s", ErrLiveOwner, owner.PID, owner.Command, owner.StartedAt)
@@ -86,17 +86,24 @@ func Clear(req ClearRequest) (string, error) {
 	return req.ExpectSHA256, nil
 }
 
-// ownerProvablyLive reports whether the recorded owner is provably running on
+// ProvablyLive reports whether the recorded owner is provably running on
 // this host. A different host can never be proven live from here, which is the
 // point: the common directory is not a distributed lease, so cross-host
 // staleness stays the operator's call.
-func ownerProvablyLive(owner Owner) (bool, error) {
-	if owner.PID <= 0 {
-		return false, fmt.Errorf("owner pid %d is not a process id", owner.PID)
+func (o Owner) ProvablyLive() (bool, error) {
+	if o.PID <= 0 {
+		return false, fmt.Errorf("owner pid %d is not a process id", o.PID)
 	}
 	host, err := os.Hostname()
 	if err != nil {
 		return false, fmt.Errorf("resolve host: %w", err)
 	}
-	return owner.Host == host && processAlive(owner.PID), nil
+	return o.Host == host && processAlive(o.PID), nil
+}
+
+// OnThisHost reports whether this host recorded the owner. When it did not, or
+// this host has no name, nothing here can tell whether the owner still runs.
+func (o Owner) OnThisHost() bool {
+	host, err := os.Hostname()
+	return err == nil && o.Host == host
 }

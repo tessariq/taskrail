@@ -3,6 +3,7 @@ package taskrail
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -92,14 +93,18 @@ func TestRecoveryAdmissionRefusesLinkedAndSpecialTransactionState(t *testing.T) 
 			}
 			_, got := NewService(repo)
 			assertRecoveryPending(t, got, false)
+			// lock status cannot inspect this state either.
+			if strings.Contains(got.Error(), lockStatusHint) || !strings.Contains(got.Error(), "cannot be inspected") {
+				t.Fatalf("error = %v", got)
+			}
 		})
 	}
 }
 
 func assertRecoveryPending(t *testing.T, err error, evidence bool) {
 	t.Helper()
-	if err == nil || err.Error() != "repository recovery is pending" {
-		t.Fatalf("error = %v, want exact recovery refusal", err)
+	if err == nil {
+		t.Fatal("retained recovery state was admitted")
 	}
 	failure := MachineFailureFor(err)
 	if failure.Code != MachineCodeRecoveryPending || (failure.Recovery != nil) != evidence {

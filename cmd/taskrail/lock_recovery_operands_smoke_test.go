@@ -28,8 +28,12 @@ const fencedTxID = "0123456789abcdef0123456789abcdef"
 // lock always does, and returns its raw bytes.
 func seedFencedLock(t *testing.T, root string, pid int, host string) []byte {
 	t.Helper()
+	return writeFencedLock(t, root, fencedOwner(root, pid, host))
+}
+
+func fencedOwner(root string, pid int, host string) repolock.Owner {
 	transaction := fencedTxID
-	owner := repolock.Owner{
+	return repolock.Owner{
 		LockID:         fencedLockID,
 		Command:        "init",
 		PID:            pid,
@@ -40,6 +44,10 @@ func seedFencedLock(t *testing.T, root string, pid int, host string) []byte {
 		StorageRoot:    root,
 		TransactionID:  &transaction,
 	}
+}
+
+func writeFencedLock(t *testing.T, root string, owner repolock.Owner) []byte {
+	t.Helper()
 	raw, err := json.Marshal(owner)
 	if err != nil {
 		t.Fatalf("marshal fenced lock: %v", err)
@@ -78,38 +86,40 @@ func clearingMarker() string {
 		`","command":"init","members":[]}}`
 }
 
-// retainedShapes are the transaction-store states an interrupted durable writer
-// can leave. The preparing marker is the one T-393 met in practice: preparation
-// records every original before it writes the journal, so a large migration
-// spends most of its life in exactly this shape. Only "journal" was already
-// reported before T-393 — it is the control the other four are read against.
-func retainedShapes() map[string]func(t *testing.T, root string) {
-	return map[string]func(t *testing.T, root string){
-		"journal": func(t *testing.T, root string) {
-			writeRetained(t, root, fencedTxID+"/journal.json", preparingMarker())
-		},
-		"preparing marker": func(t *testing.T, root string) {
-			writeRetained(t, root, fencedTxID+".preparing.json", preparingMarker())
-		},
-		"preparing marker over a partial transaction": func(t *testing.T, root string) {
-			writeRetained(t, root, fencedTxID+".preparing.json", preparingMarker())
-			writeRetained(t, root, fencedTxID+"/originals/00000000", "before")
-		},
-		"clearing marker": func(t *testing.T, root string) {
-			writeRetained(t, root, fencedTxID+".clearing.json", clearingMarker())
-		},
-		"unparseable journal": func(t *testing.T, root string) {
-			writeRetained(t, root, fencedTxID+"/journal.json", "{")
-		},
+// retainedShape is one state of the transactions directory. The damaged ones are
+// shapes that recover refuses, which status has to say (T-506).
+type retainedShape struct {
+	files   map[string]string
+	damaged bool
+}
+
+// retainedShapes are transaction-store states. The undamaged ones are what an
+// interrupted durable writer leaves. The preparing marker is the one T-393 met
+// in practice: preparation records every original before it writes the journal,
+// so a large migration spends most of its life in exactly this shape. Only the
+// journal was already reported before T-393 — it is the control the other four
+// are read against.
+func retainedShapes() map[string]retainedShape {
+	return map[string]retainedShape{
+		"journal without its manifest": {map[string]string{fencedTxID + "/journal.json": preparingMarker()}, true},
+		"preparing marker":             {map[string]string{fencedTxID + ".preparing.json": preparingMarker()}, false},
+		"preparing marker over a partial transaction": {map[string]string{
+			fencedTxID + ".preparing.json":     preparingMarker(),
+			fencedTxID + "/originals/00000000": "before",
+		}, false},
+		"clearing marker without members": {map[string]string{fencedTxID + ".clearing.json": clearingMarker()}, true},
+		"unparseable journal":             {map[string]string{fencedTxID + "/journal.json": "{"}, true},
 	}
 }
 
 func TestLockStatusReportsTakeoverOperandsForEveryRetainedShape(t *testing.T) {
-	for name, seed := range retainedShapes() {
+	for name, shape := range retainedShapes() {
 		t.Run(name, func(t *testing.T) {
 			root := setupRepo(t)
 			raw := seedFencedLock(t, root, deadCLIPID(t), "a-host-that-is-not-this-one")
-			seed(t, root)
+			for relative, body := range shape.files {
+				writeRetained(t, root, relative, body)
+			}
 			before := treeDigests(t, root)
 
 			out, err := runRoot(t, "lock", "status", "--json")
@@ -129,8 +139,13 @@ func TestLockStatusReportsTakeoverOperandsForEveryRetainedShape(t *testing.T) {
 			if err != nil {
 				t.Fatalf("fenced lock status text: %v (%s)", err, text)
 			}
-			if !strings.Contains(text, expectedRecoverGuidance(raw)) {
+			recoverAt := strings.Index(text, expectedRecoverGuidance(raw))
+			clearAt := strings.Index(text, "taskrail lock clear "+fencedLockID)
+			if recoverAt < 0 || strings.Contains(text, "unknown:") != shape.damaged {
 				t.Fatalf("fenced lock status guidance = %q, want %q", text, expectedRecoverGuidance(raw))
+			}
+			if shape.damaged && clearAt < recoverAt || !shape.damaged && clearAt >= 0 {
+				t.Fatalf("lock clear is offered out of order: %q", text)
 			}
 			assertSameTree(t, before, treeDigests(t, root))
 		})
@@ -212,7 +227,7 @@ func TestLockTakeoverStaysStrictUnderAPreparingFence(t *testing.T) {
 }
 
 func expectedRecoverGuidance(raw []byte) string {
-	return "recover: taskrail recover " + fencedTxID + " --take-over-lock " + fencedLockID +
+	return "recover (only when the owner is gone): taskrail recover " + fencedTxID + " --take-over-lock " + fencedLockID +
 		" --expect-sha256 " + sha256Digest(raw)
 }
 
@@ -221,7 +236,7 @@ func expectedRecoverGuidance(raw []byte) string {
 func reportedRecoverArgs(t *testing.T, text string) []string {
 	t.Helper()
 	for _, line := range strings.Split(text, "\n") {
-		rest, found := strings.CutPrefix(strings.TrimSpace(line), "recover: taskrail ")
+		rest, found := strings.CutPrefix(strings.TrimSpace(line), "recover (only when the owner is gone): taskrail ")
 		if !found {
 			continue
 		}

@@ -60,8 +60,7 @@ func (s *Service) LockStatus() (LockStatusResult, error) {
 	status, err := repolock.Inspect(s.lockRepository())
 	if err != nil {
 		if errors.Is(err, repolock.ErrMalformed) {
-			return LockStatusResult{}, WithMachineErrorCode(MachineCodeRepositoryInvalid,
-				fmt.Errorf("repository mutation lock metadata is unreadable: %w", err))
+			return LockStatusResult{}, unreadableLockError(err)
 		}
 		return LockStatusResult{}, err
 	}
@@ -83,15 +82,16 @@ func (s *Service) LockStatus() (LockStatusResult, error) {
 }
 
 // observeLockRecovery keeps status admitted for every retained transaction
-// state, parseable or not. `recover` refuses an abandoned lock and names these
-// operands as the way out, so a fence this binary cannot classify must not be
-// able to withhold them — and withholding protects nothing, since the bytes
-// status publishes are the lock file's alone. Only an unreadable or moving
-// transactions tree refuses, because a tree in motion means a writer still is.
+// state, parseable or not. `recover` refuses an abandoned lock and sends the
+// operator here for the operands that get past it, so a fence this binary
+// cannot classify must not be able to withhold them — and withholding protects
+// nothing, since the bytes status publishes are the lock file's alone. Only an
+// unreadable or moving transactions tree refuses, because a tree in motion means
+// a writer still is.
 func (s *Service) observeLockRecovery() (durablefs.TreeSnapshot, error) {
 	current, err := observeRecovery(s.paths)
 	if err != nil {
-		return durablefs.TreeSnapshot{}, recoveryPending(s.paths, current)
+		return durablefs.TreeSnapshot{}, recoveryUnreadable(s.paths, err)
 	}
 	return current, nil
 }
@@ -121,6 +121,13 @@ func (s *Service) LockClear(lockID, expectSHA256 string) (LockClearResult, error
 	return LockClearResult{LockID: lockID, Cleared: true, PriorSHA256: prior}, nil
 }
 
+// unreadableLockError names the manual step, because no command acts on a lock
+// record that it cannot read. The cause names the file.
+func unreadableLockError(err error) error {
+	return WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf(
+		"repository mutation lock metadata is unreadable: %w; make sure that no Taskrail process is running in any linked worktree, then move this file to another place", err))
+}
+
 func mapLockClearError(err error) error {
 	switch {
 	case errors.Is(err, repolock.ErrNotHeld):
@@ -131,8 +138,7 @@ func mapLockClearError(err error) error {
 	case errors.Is(err, repolock.ErrLiveOwner):
 		return WithMachineErrorCode(MachineCodeLockHeld, err)
 	case errors.Is(err, repolock.ErrMalformed):
-		return WithMachineErrorCode(MachineCodeRepositoryInvalid,
-			fmt.Errorf("repository mutation lock metadata is unreadable: %w", err))
+		return unreadableLockError(err)
 	default:
 		return err
 	}

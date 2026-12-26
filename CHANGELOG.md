@@ -36,6 +36,14 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `taskrail lock status` prints the command that works. For the lock of a killed loop
+  it printed a `recover` command that always failed; it now prints `lock clear`. It
+  prints `recover` alone only when `recover` accepts the retained transaction, also
+  when no lock is left, and otherwise says what is unknown and gives a safe order. It
+  prints no command while the owner's process is running on this host, and says when it
+  cannot check an owner on another host. Most `recovery_pending` and `lock_held`
+  errors point to `lock status`, and `recover` names `lock clear` when no transaction is
+  retained. The JSON result and the error codes are unchanged.
 - `--json` results now match the machine contract. Consumers that decoded v0.4.0
   results must adapt to these changes under `result`; text output is unchanged:
   - `validate` returns each of `violations`, and `repair`, `task rename`,

@@ -39,7 +39,16 @@ func newLockStatusCmd() *cobra.Command {
 				if err != nil {
 					return commandResult{}, err
 				}
-				return commandResult{shape: "LockStatusResult", value: result, text: renderLockStatusText(result)}, nil
+				document := commandResult{shape: "LockStatusResult", value: result}
+				if machineJSONRequested(cmd) {
+					return document, nil
+				}
+				nextStep, err := svc.LockNextStep(cmd.Context(), result)
+				if err != nil {
+					return commandResult{}, err
+				}
+				document.text = renderLockStatusText(result, nextStep)
+				return document, nil
 			})
 		},
 	}
@@ -47,13 +56,13 @@ func newLockStatusCmd() *cobra.Command {
 	return cmd
 }
 
-// renderLockStatusText prints the operator worklist: who holds the lock, the
-// digest to clear it with, and — the next step when the owner is gone — the
-// guarded clear command naming both. Metadata exposes only a delegation-token
-// digest, so printing it leaks no authority.
-func renderLockStatusText(r taskrail.LockStatusResult) string {
-	if !r.Held || r.Owner == nil || r.SHA256 == nil {
-		return "no repository mutation lock is held"
+// renderLockStatusText prints the operator worklist: who holds the lock, its
+// digest, and the next step, which the service derives from what is retained.
+// Metadata exposes only a delegation-token digest, so printing it leaks no
+// authority.
+func renderLockStatusText(r taskrail.LockStatusResult, nextStep string) string {
+	if !r.Held {
+		return nextStep
 	}
 	owner := *r.Owner
 	var b strings.Builder
@@ -71,11 +80,7 @@ func renderLockStatusText(r taskrail.LockStatusResult) string {
 		fmt.Fprintf(&b, "  delegation_digest: %s\n", *owner.DelegationDigest)
 	}
 	fmt.Fprintf(&b, "  sha256: %s\n", *r.SHA256)
-	if owner.TransactionID != nil {
-		fmt.Fprintf(&b, "recover: taskrail recover %s --take-over-lock %s --expect-sha256 %s", *owner.TransactionID, owner.LockID, *r.SHA256)
-		return b.String()
-	}
-	b.WriteString("clear (only when the owner is gone): taskrail lock clear " + owner.LockID + " --expect-sha256 " + *r.SHA256)
+	b.WriteString(nextStep)
 	return b.String()
 }
 

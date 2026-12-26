@@ -39,7 +39,7 @@ func TestRecoveryFenceRefusesReaderAndWriterWithStrictMachineError(t *testing.T)
 		if env.Result != nil || env.Error == nil || env.Error.Code != taskrail.MachineCodeRecoveryPending {
 			t.Fatalf("%v envelope = %+v", args, env)
 		}
-		if env.Error.Message != "repository recovery is pending" || env.Error.Details.Applied || env.Error.Details.Recovery == nil {
+		if env.Error.Message != "repository recovery is pending; run `taskrail lock status` for the next step" || env.Error.Details.Applied || env.Error.Details.Recovery == nil {
 			t.Fatalf("%v error = %+v", args, env.Error)
 		}
 	}
@@ -124,7 +124,7 @@ func TestGraphExportUsesRecoveryAdmission(t *testing.T) {
 	root := setupRepo(t)
 	installRecoveryFence(t, root, "stats")
 	out, err := runRoot(t, "stats", "--format", "dot")
-	if err == nil || out != "" || err.Error() != "repository recovery is pending" {
+	if err == nil || out != "" || err.Error() != "repository recovery is pending; run `taskrail lock status` for the next step" {
 		t.Fatalf("graph fence: out=%q err=%v", out, err)
 	}
 }

@@ -120,7 +120,7 @@ func TestLoopTerminalOutputExplainsRun(t *testing.T) {
 		{name: "sequential occupied result file", reject: first + ".txt", resultFile: occupied, code: "result_file_publish_failed",
 			want: []string{"outcome:check_failed", ", exit 9", "next: Inspect " + first}},
 		{name: "sequential branch and recovery", reject: "none", stray: true, code: taskrail.MachineCodeRecoveryPending,
-			want: []string{"outcome:invalid_postflight", "git: HEAD moved from ", "(started on refs/heads/", "delivery_ref_changed", "mutation violation: recovery_pending: repository recovery is pending; the loop itself ended with invalid_postflight: Inspect " + first, "next: Inspect recovery state"}},
+			want: []string{"outcome:invalid_postflight", "git: HEAD moved from ", "(started on refs/heads/", "delivery_ref_changed", "mutation violation: recovery_pending: repository recovery is pending; run `taskrail lock status` for the next step; the loop itself ended with invalid_postflight: Inspect " + first, "next: Inspect recovery state"}},
 		{name: "parallel pass", parallel: true, reject: "none", resultFile: published,
 			want:   []string{"task " + first + ": published as ", "task " + second + ": published as ", "violations: none", "remaining work: " + dependent},
 			absent: []string{"warning:", "retained", "not published"}},

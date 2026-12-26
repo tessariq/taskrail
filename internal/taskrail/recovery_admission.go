@@ -21,7 +21,10 @@ type recoveryAdmission struct {
 
 func inspectRecovery(paths Paths) (recoveryAdmission, error) {
 	snapshot, err := observeRecovery(paths)
-	if err != nil || recoveryRetained(snapshot) {
+	if err != nil {
+		return recoveryAdmission{}, recoveryUnreadable(paths, err)
+	}
+	if recoveryRetained(snapshot) {
 		return recoveryAdmission{}, recoveryPending(paths, snapshot)
 	}
 	return recoveryAdmission{snapshot: snapshot}, nil
@@ -52,7 +55,18 @@ func recoveryPending(paths Paths, snapshot durablefs.TreeSnapshot) error {
 	if recovery := canonicalRecovery(paths, snapshot); recovery != nil {
 		failure.Recovery = recovery
 	}
-	return WithMachineFailure(failure, fmt.Errorf("repository recovery is pending"))
+	return WithMachineFailure(failure, fmt.Errorf("repository recovery is pending; %s", lockStatusHint))
+}
+
+// recoveryUnreadable refuses a transactions directory that cannot be inspected.
+// `lock status` refuses it too, so the message has to name the way out itself.
+func recoveryUnreadable(paths Paths, err error) error {
+	return WithMachineErrorCode(MachineCodeRecoveryPending, uninspectableRecovery(paths, err))
+}
+
+func uninspectableRecovery(paths Paths, err error) error {
+	return fmt.Errorf("repository recovery is pending, but the retained transactions cannot be inspected; if a Taskrail command is running, wait for it and try again, otherwise fix the cause and keep %s, which can hold the only copy of your files: %w",
+		transactionsPath(paths), err)
 }
 
 func canonicalRecovery(paths Paths, snapshot durablefs.TreeSnapshot) *MachineRecoveryRef {

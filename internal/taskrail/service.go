@@ -43,11 +43,8 @@ func NewService(start string) (*Service, error) {
 // clears one durable transaction legitimately changes the tree (including
 // leaving an empty transactions directory, which is not retained state).
 func (s *Service) CheckRecovery() error {
-	current, err := observeRecovery(s.paths)
-	if err != nil || recoveryRetained(current) {
-		return recoveryPending(s.paths, current)
-	}
-	return nil
+	_, err := inspectRecovery(s.paths)
+	return err
 }
 
 // BootstrapLocalIfUninitialized creates the ignored local layout only when the

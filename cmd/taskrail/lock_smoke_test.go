@@ -277,7 +277,7 @@ func TestLockStatusIsAdmittedButClearIsFencedByRetainedTransactionState(t *testi
 	if err != nil {
 		t.Fatalf("fenced lock status text: %v (%s)", err, text)
 	}
-	if !strings.Contains(text, "recover: taskrail recover 0123456789abcdef0123456789abcdef --take-over-lock "+strings.Repeat("7", 32)+" --expect-sha256 "+sha256Digest(raw)) {
+	if !strings.Contains(text, expectedRecoverGuidance(raw)) {
 		t.Fatalf("fenced lock status guidance = %q", text)
 	}
 

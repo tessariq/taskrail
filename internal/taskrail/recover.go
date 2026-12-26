@@ -56,7 +56,7 @@ func NewRecoveryService(start string) (*Service, error) {
 	}
 	snapshot, err := observeRecovery(paths)
 	if err != nil {
-		return nil, err
+		return nil, uninspectableRecovery(paths, err)
 	}
 	return &Service{paths: paths, now: time.Now, recovery: recoveryAdmission{snapshot: snapshot}}, nil
 }
@@ -103,7 +103,7 @@ func (s *Service) RecoverTransaction(ctx context.Context, transactionID string, 
 		Validate:      s.recoveryValidator(transactionID),
 	})
 	if err != nil {
-		return RecoverResult{}, s.mapRecoveryError(transactionID, err)
+		return RecoverResult{}, s.mapRecoveryError(transactionID, nil, err)
 	}
 
 	validation, err := s.recoveredValidation(recovered)
@@ -172,7 +172,7 @@ func (s *Service) recoverWithTakeover(ctx context.Context, transactionID string,
 	}
 	preview, err := s.runRecovery(ctx, recoveryPreviewOwnership{repository: s.paths.LockRepository(), transactionID: transactionID}, transactionID, false)
 	if err != nil {
-		return RecoverResult{}, s.mapRecoveryError(transactionID, err)
+		return RecoverResult{}, s.mapRecoveryError(transactionID, &request, err)
 	}
 	if !apply {
 		return s.recoveryResult(preview, "preview", &request)
@@ -191,7 +191,7 @@ func (s *Service) recoverWithTakeover(ctx context.Context, transactionID string,
 	}()
 	confirmed, err := s.runRecovery(ctx, lock, transactionID, false)
 	if err != nil {
-		return RecoverResult{}, s.mapRecoveryError(transactionID, err)
+		return RecoverResult{}, s.mapRecoveryError(transactionID, nil, err)
 	}
 	if confirmed.Action != preview.Action || confirmed.Command != preview.Command || !slices.Equal(confirmed.Snapshots, preview.Snapshots) {
 		return RecoverResult{}, WithMachineFailure(MachineFailure{Code: MachineCodeWriteConflict, Recovery: s.recoveryRef(transactionID)},
@@ -199,7 +199,7 @@ func (s *Service) recoverWithTakeover(ctx context.Context, transactionID string,
 	}
 	recovered, err := s.runRecoveryExpected(ctx, lock, transactionID, true, &preview.Action)
 	if err != nil {
-		return RecoverResult{}, s.mapRecoveryError(transactionID, err)
+		return RecoverResult{}, s.mapRecoveryError(transactionID, nil, err)
 	}
 	return s.recoveryResult(recovered, "applied", &request)
 }
@@ -349,7 +349,7 @@ func recoveryTakeoverError(err error) error {
 	case errors.Is(err, repolock.ErrNotHeld):
 		return WithMachineErrorCode(MachineCodeInvalidDigest, err)
 	case errors.Is(err, repolock.ErrMalformed):
-		return WithMachineErrorCode(MachineCodeRepositoryInvalid, err)
+		return unreadableLockError(err)
 	default:
 		return err
 	}
@@ -409,7 +409,7 @@ func optionalDigest(value string) *string {
 // bytes through a new identity is reported as a violation rather than folded
 // into the action; the whole-set ancestor checks already refuse real
 // substitutions.
-func (s *Service) mapRecoveryError(transactionID string, err error) error {
+func (s *Service) mapRecoveryError(transactionID string, takeover *RecoverRequest, err error) error {
 	var txErr *durabletx.Error
 	if errors.As(err, &txErr) {
 		code, ok := txErr.MachineCode()
@@ -436,10 +436,26 @@ func (s *Service) mapRecoveryError(transactionID string, err error) error {
 	}
 	retained, retainedErr := transactionRetained(s.paths, transactionID)
 	if retainedErr == nil && !retained {
-		return invalidArgumentsf("no retained transaction %s is present", transactionID)
+		return s.missingTransaction(transactionID, takeover)
 	}
 	return WithMachineErrorCode(MachineCodeRepositoryInvalid,
 		fmt.Errorf("retained transaction %s evidence is unreadable: %w", transactionID, err))
+}
+
+// missingTransaction names the step that works instead. `lock clear` is that step
+// only while nothing else is retained; otherwise `lock status` has to decide.
+func (s *Service) missingTransaction(transactionID string, takeover *RecoverRequest) error {
+	tree, err := observeRecovery(s.paths)
+	switch {
+	case err != nil:
+		return recoveryUnreadable(s.paths, err)
+	case recoveryRetained(tree):
+		return invalidArgumentsf("no retained transaction %s is present, but something else is retained; %s", transactionID, lockStatusHint)
+	case takeover != nil:
+		return invalidArgumentsf("no retained transaction %s is present, so there is nothing to recover; when the owner of the lock is gone, run `%s`",
+			transactionID, lockClearCommand(takeover.TakeOverLockID, takeover.ExpectSHA256))
+	}
+	return invalidArgumentsf("no retained transaction %s is present, so there is nothing to recover; if `taskrail lock status` shows an abandoned lock, `taskrail lock clear` removes it", transactionID)
 }
 
 // recoveryRef names the retained transaction a refusal leaves behind, using the
@@ -475,17 +491,15 @@ func transactionRetained(paths Paths, transactionID string) (bool, error) {
 }
 
 // recoveryLockError maps lock acquisition refusals onto the command's
-// registered codes. Any holder — live or abandoned — refuses, because the lock
-// a transaction named is part of its identity; the operator path for an
-// abandoned holder is the guarded lock surface, never this command.
+// registered codes. Without the takeover operands any holder — live or abandoned —
+// refuses, because the lock a transaction named is part of its identity; `lock
+// status` prints the step that works.
 func recoveryLockError(err error) error {
 	switch {
 	case errors.Is(err, repolock.ErrHeld), errors.Is(err, repolock.ErrSameProcess), errors.Is(err, repolock.ErrLiveOwner):
-		return WithMachineErrorCode(MachineCodeLockHeld, fmt.Errorf(
-			"the repository mutation lock is held: inspect it with taskrail lock status and use its exact --take-over-lock and --expect-sha256 operands before recovering: %w", err))
+		return WithMachineErrorCode(MachineCodeLockHeld, fmt.Errorf("%w; %s", err, lockStatusHint))
 	case errors.Is(err, repolock.ErrMalformed):
-		return WithMachineErrorCode(MachineCodeRepositoryInvalid,
-			fmt.Errorf("repository mutation lock metadata is unreadable: %w", err))
+		return unreadableLockError(err)
 	default:
 		return err
 	}

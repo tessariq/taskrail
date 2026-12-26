@@ -329,10 +329,10 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 	}
 	lock, err := repolock.Inspect(s.paths.LockRepository())
 	if err != nil {
-		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeLockHeld, err)
+		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeLockHeld, fmt.Errorf("%w; %s", err, lockStatusHint))
 	}
 	if lock.Held {
-		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeLockHeld, errors.New("loop requires an available repository mutation lock"))
+		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeLockHeld, fmt.Errorf("loop requires an available repository mutation lock, but %s holds it; %s", lock.Owner.LockID, lockStatusHint))
 	}
 	inputs, err := loopInputBytes(s.paths)
 	if err != nil {

@@ -507,9 +507,9 @@ paths and do not reuse, overwrite, or automatically delete these leftovers.
    variables, because it unset them or descends from a `--check` executable, can
    then run any Taskrail writer.
    Inspect and reconcile any task or Git changes before rerunning the loop.
-2. Use `taskrail lock status --json` to inspect the recorded PID, host, lock ID,
-   raw-file digest, and delegated executable digest when present. Clear only
-   the abandoned lock with `taskrail lock clear <lock-id> --expect-sha256 <digest>`.
+2. Run `taskrail lock status` to inspect the recorded PID, host, and delegated
+   executable digest when present. For the lock of a killed loop it ends with the
+   `taskrail lock clear <lock-id> --expect-sha256 <digest>` command; run exactly that.
    A live same-host owner or changed lock refuses; do not bypass that refusal.
    [Transaction recovery](commands.md#recovering-retained-transactions) takes
    precedence if a recovery fence exists.

@@ -531,11 +531,9 @@ func (s *Service) mapMigrationFailure(transactionID string, err error) error {
 func migrationLockError(err error) error {
 	switch {
 	case errors.Is(err, repolock.ErrHeld), errors.Is(err, repolock.ErrSameProcess):
-		return WithMachineErrorCode(MachineCodeLockHeld, fmt.Errorf(
-			"the repository mutation lock is held: inspect it with taskrail lock status and clear an abandoned owner with taskrail lock clear before migrating: %w", err))
+		return WithMachineErrorCode(MachineCodeLockHeld, fmt.Errorf("%w; %s", err, lockStatusHint))
 	case errors.Is(err, repolock.ErrMalformed):
-		return WithMachineErrorCode(MachineCodeRepositoryInvalid,
-			fmt.Errorf("repository mutation lock metadata is unreadable: %w", err))
+		return unreadableLockError(err)
 	default:
 		return err
 	}

@@ -1,11 +1,16 @@
 ---
 id: T-506-print-a-lock-recovery-that-works
 title: Print a lock recovery command that works
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#repository-discovery-locking-and-recovery
 dependencies: []
-updated_at: "2026-12-26T03:25:27Z"
+updated_at: "2026-12-26T14:09:22Z"
+completion_id: "683164902eeaa21b00e5eb848a642ee0"
+last_verification_id: "6f6990407bd2792c3d09bb145b601179"
+last_verification_result: pass
+last_verified_at: "2026-12-26T14:09:22Z"
+last_verified_completion_id: "683164902eeaa21b00e5eb848a642ee0"
 ---
 
 # T-506-print-a-lock-recovery-that-works Print a lock recovery command that works
@@ -33,3 +38,6 @@ Outcome: the command that `lock status` prints is the one that works.
 - Real CLI: kill a sequential and a parallel coordinator, run exactly the printed command, then start a new loop; the same for an interrupted writer with a retained transaction.
 
 ## Implementation Notes
+
+- 2026-12-26T14:09:22Z: lock status checks what is retained, previews the recovery, and prints a command only when it works; lock and recovery errors lead to it.
+- 2026-12-26T14:09:22Z: verification pass id 6f6990407bd2792c3d09bb145b601179 previous none completion 683164902eeaa21b00e5eb848a642ee0
