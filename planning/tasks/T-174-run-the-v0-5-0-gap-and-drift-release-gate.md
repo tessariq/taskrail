@@ -95,6 +95,7 @@ dependencies:
     - T-508-name-init-in-uninitialized-repositories
     - T-509-ignore-artifacts-after-promotion
     - T-512-back-up-edited-skills-in-upgrade
+    - T-522-keep-published-reviews-exact-in-crlf-checkouts
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail

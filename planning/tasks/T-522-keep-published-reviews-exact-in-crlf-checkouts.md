@@ -27,19 +27,23 @@ avoids it. After the failure, commit that rule alone, then delete the review fil
 check them out again. Local storage is not affected. Other published reviews are also bound by
 exact bytes; whether their readers fail the same way was not tested.
 
-Outcome: a published review stays usable when a checkout converts line endings.
+Decision for v0.5.0: Taskrail does not change `.gitattributes` and does not accept
+converted bytes, because both would need a design for reviews that were published with
+CRLF. It explains the problem instead. Writing the rule automatically stays open for a
+later version.
 
-This needs a decision first: Taskrail can write a `.gitattributes` rule at `init`, or
-read committed reviews from the `HEAD` tree, or accept converted line endings.
+Outcome: a user whose checkout converted a published review learns the cause and the
+exact fix from the refusal, and can avoid the problem by following the documentation.
 
 ## Acceptance
 
-- With `core.autocrlf=true`, a second workflow review publishes after the first one was committed and checked out again.
-- A published spec review and a published decomposition remain usable after the same checkout, or refuse with a message that names the line endings.
-- Published files that were changed in any other way are still refused.
+- When a published workflow memory, spec review, or decomposition is refused only because its line endings were converted, the message names the file, the converted line endings, and the `.gitattributes` rule for the configured planning directory.
+- Following the printed or documented steps makes the refused command work, with no other change to the review.
+- Files that were changed in any other way get no such advice and are still refused.
+- `docs/commands.md` and the packaged skills that publish reviews name the rule before the first publication.
 
 ## Verification Notes
 
-- Real CLI on Linux with `core.autocrlf=true`: publish and commit a review, delete and check out the files, then publish or import again.
+- Real CLI on Linux with `core.autocrlf=true`: publish and commit each review type, delete and check out the files, run the command that reads them, then follow the printed steps.
 
 ## Implementation Notes

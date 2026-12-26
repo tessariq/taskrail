@@ -23,6 +23,10 @@ A related case, found by review of T-512: an editor saves a skill during an upgr
 the rollback cannot finish. The rollback may already have removed the visible backup, so
 the replaced edit is only in `.git/taskrail/transactions/<id>/originals/`.
 
+Review of T-504 found a third case: if a member changes between the first observation of
+the transaction and its journal, the result is `rollback_failed`, and the repository
+stays blocked until the exact original state is restored. The foreign bytes are kept.
+
 Outcome: the user can always leave a pending recovery without losing the newer file.
 
 ## Acceptance
