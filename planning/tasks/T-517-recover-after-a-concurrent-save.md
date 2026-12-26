@@ -19,12 +19,17 @@ Restoring the exact original bytes by rename does not help, because recovery als
 compares the file identity. Every command stays blocked, although no file was changed by
 Taskrail and nothing was lost. It needs a kill and a save at the same moment, so it is rare.
 
+A related case, found by review of T-512: an editor saves a skill during an upgrade and
+the rollback cannot finish. The rollback may already have removed the visible backup, so
+the replaced edit is only in `.git/taskrail/transactions/<id>/originals/`.
+
 Outcome: the user can always leave a pending recovery without losing the newer file.
 
 ## Acceptance
 
 - When no transaction byte reached the worktree, recovery can clear the fence and keeps the newer file.
 - When some did, the refusal names each file and the steps that let recovery finish, and those steps work.
+- Rollback and recovery look for conflicts before they remove a skill backup.
 - Recovery never overwrites bytes it did not record.
 
 ## Verification Notes

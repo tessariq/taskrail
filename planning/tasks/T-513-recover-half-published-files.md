@@ -19,6 +19,7 @@ file through a staged `.taskrail-durable-<id>` file, and recovery does not know 
 - Killed between the hard link and the removal of the staged name, both names share
   one file. `lock status` or `recover --apply` refuses with "has 2 links". A forced
   local skill refresh has one such moment per edited skill.
+- The layout 2 upgrade has the same moments, also one per edited skill (T-512).
 - Killed while staging a file in `.git/taskrail/transactions/`, every command reports
   "repository recovery is pending", but there is no transaction to recover.
 - Killed while staging a skill, `recover` succeeds, but every later local skill refresh
@@ -31,7 +32,7 @@ Outcome: `taskrail recover` can finish after a kill at any publication step.
 
 ## Acceptance
 
-- After a kill at every publication step of a local init and of a local skill refresh, `recover --apply` succeeds and the next command runs.
+- After a kill at every publication step of a local init, a local skill refresh, and a layout 2 upgrade, `recover --apply` succeeds and the next command runs.
 - Recovery removes only staged files that provably belong to the transaction.
 - No edited byte is lost at any step.
 

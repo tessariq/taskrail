@@ -20,6 +20,7 @@ present, `null` or `[]` when empty, and exact nested objects. Examples:
 - `import --apply` lacks `schema_version`, `applied`, `coverage`, `validation` and the v2 digests; the import preview lacks `state_seed` and empty lists.
 - `spec show` lacks `content` or `anchors`; `status` and `next` lack `task_id`, `title` and `priority` when no task is eligible.
 - `repair`, `verify`, `stats`, `coverage --gaps` and `retrofit` omit empty members.
+- `init --with-skills --force` does not name the backups of edited skills, in any mode. `writes` can: kind `skill`, action `create`.
 - `loop --dry-run` in local storage reports `taskrail_metadata_commit_required: true`, although a local child must not commit metadata.
 
 The existing checks cover the envelope and the loop report, not the other results.
@@ -36,6 +37,7 @@ Outcome: a consumer that decodes strictly by the companion can read every result
 - One contract check derives the expected shapes from the companion, covers every registered command, and fails when a member is missing, unknown, or `null` against the contract.
 - Violation objects carry correct codes and paths; the text output of the commands does not change.
 - Packaged skills, repository tools, and documentation that read the changed fields still work.
+- `init` lists each skill backup it created in `writes`, for a forced refresh in both storage modes and for the layout 2 upgrade.
 - The dry run reports the metadata commit rule of the active storage mode.
 
 ## Verification Notes
