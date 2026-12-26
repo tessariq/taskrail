@@ -219,6 +219,7 @@ func TestLockClearRefusalCodesForAbsentAndLiveOwners(t *testing.T) {
 		t.Fatalf("hostname: %v", err)
 	}
 	owner := lockOwnerFixture(live, os.Getpid(), host)
+	owner.StartedAt = time.Now().UTC().Format(time.RFC3339)
 	raw := seedLockFile(t, live, owner)
 	if _, err := newTestService(t, live, time.Now()).LockClear(owner.LockID, sha256Of(raw)); MachineFailureFor(err).Code != MachineCodeLockHeld {
 		t.Fatalf("live owner code = %q, want lock_held (%v)", MachineFailureFor(err).Code, err)

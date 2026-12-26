@@ -12,7 +12,12 @@ import (
 // holdRecord holds nothing on Windows, where an open handle would block
 // replacing and removing the record. Kill-on-close jobs already end a dead
 // loop's children there, so the pid probe only backs that up.
-func holdRecord(string) (*os.File, error) { return nil, nil }
+func holdRecord(*os.File) (bool, error) { return false, nil }
+
+// kernelLockFree has nothing to add to pidReused here. Windows records a process
+// start once, and ownerStartedAt never dates a lock before it, so no clock change
+// makes a live owner look newer than its lock.
+func kernelLockFree(string) bool { return true }
 
 // ownerDead accepts two proofs: no process has the pid, or the one that does has
 // exited and only lingers because something still holds a handle to it. Any other

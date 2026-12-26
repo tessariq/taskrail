@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTakeOverAtomicallyReplacesTheExactObservedLock(t *testing.T) {
@@ -84,6 +85,17 @@ func staleOwner(repo Repository, pid int) Owner {
 	}
 }
 
+func thisHostOwner(t *testing.T, repo Repository, pid int) Owner {
+	t.Helper()
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatalf("hostname: %v", err)
+	}
+	owner := staleOwner(repo, pid)
+	owner.Host, owner.StartedAt = host, time.Now().UTC().Format(time.RFC3339)
+	return owner
+}
+
 func clearRequest(repo Repository, lockID string, digest string) ClearRequest {
 	return ClearRequest{Repository: repo, LockID: lockID, ExpectSHA256: digest}
 }
@@ -132,13 +144,8 @@ func TestClearNeverRemovesRetainedTransactionData(t *testing.T) {
 
 func TestClearRefusesAProvablyLiveSameHostOwner(t *testing.T) {
 	repo := committedRepo(t)
-	// A live same-host owner: this process holds the PID and the host matches.
-	live := staleOwner(repo, os.Getpid())
-	host, err := os.Hostname()
-	if err != nil {
-		t.Fatalf("hostname: %v", err)
-	}
-	live.Host = host
+	// Nothing holds this record, but this process may have written it.
+	live := thisHostOwner(t, repo, os.Getpid())
 	raw := writeRawLock(t, repo, live)
 
 	if _, err := Clear(clearRequest(repo, live.LockID, sha256Hex(raw))); !errors.Is(err, ErrLiveOwner) {
@@ -151,12 +158,7 @@ func TestClearRefusesAProvablyLiveSameHostOwner(t *testing.T) {
 
 func TestClearAllowsADeadSameHostOwner(t *testing.T) {
 	repo := committedRepo(t)
-	host, err := os.Hostname()
-	if err != nil {
-		t.Fatalf("hostname: %v", err)
-	}
-	dead := staleOwner(repo, deadPID(t))
-	dead.Host = host
+	dead := thisHostOwner(t, repo, deadPID(t))
 	raw := writeRawLock(t, repo, dead)
 
 	if _, err := Clear(clearRequest(repo, dead.LockID, sha256Hex(raw))); err != nil {

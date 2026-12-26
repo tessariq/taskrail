@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tessariq/taskrail/internal/repolock"
 )
@@ -33,6 +34,7 @@ func TestLockStatusPrintsOnlyCommandsThatWork(t *testing.T) {
 		clearCommand   = "taskrail lock clear " + fencedLockID
 		recoverCommand = "taskrail recover " + fencedTxID
 	)
+	now := time.Now().UTC().Format(time.RFC3339)
 	otherWorktree, unrelated := t.TempDir(), t.TempDir()
 	if err := os.Mkdir(filepath.Join(unrelated, ".git"), 0o755); err != nil {
 		t.Fatal(err)
@@ -50,9 +52,11 @@ func TestLockStatusPrintsOnlyCommandsThatWork(t *testing.T) {
 			want: []string{"can outlive it", "clear (only when the owner is gone): " + clearCommand}},
 		"owner elsewhere": {owner: repolock.Owner{Host: otherHost}, command: clearCommand,
 			want: []string{"cannot check", otherHost, "only when the owner is gone"}},
-		"live owner": {owner: repolock.Owner{PID: os.Getpid()}, want: []string{"is running on this host", "Wait"}},
-		"live owner with a transaction": {owner: repolock.Owner{PID: os.Getpid()}, retained: preparing,
-			want: []string{"is running on this host"}},
+		"live owner":                    {owner: repolock.Owner{PID: os.Getpid(), StartedAt: now}, want: []string{"is in use on this host", "Wait", "Move only the lock file"}},
+		"reused pid":                    {owner: repolock.Owner{PID: os.Getpid()}, command: clearCommand},
+		"reused pid with a transaction": {owner: repolock.Owner{PID: os.Getpid()}, retained: preparing, command: recoverCommand},
+		"live owner with a transaction": {owner: repolock.Owner{PID: os.Getpid(), StartedAt: now}, retained: preparing,
+			want: []string{"is in use on this host"}},
 		"another transaction": {retained: map[string]string{otherTx + "/journal.json": "{"},
 			want: []string{"unknown:", otherTx, "Keep ", "mutation.lock"}},
 		"an unknown file": {retained: map[string]string{"notes.txt": ""},
@@ -70,6 +74,7 @@ func TestLockStatusPrintsOnlyCommandsThatWork(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			root := setupRepo(t)
 			owner := fencedOwner(root, cmp.Or(test.owner.PID, deadPID), cmp.Or(test.owner.Host, host))
+			owner.StartedAt = cmp.Or(test.owner.StartedAt, owner.StartedAt)
 			owner.Command = cmp.Or(test.owner.Command, owner.Command)
 			owner.RepositoryRoot = cmp.Or(test.owner.RepositoryRoot, owner.RepositoryRoot)
 			writeFencedLock(t, root, owner)

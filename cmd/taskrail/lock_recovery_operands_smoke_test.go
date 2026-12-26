@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tessariq/taskrail/internal/repolock"
 )
@@ -210,7 +211,9 @@ func TestLockTakeoverStaysStrictUnderAPreparingFence(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			root := setupRepo(t)
-			raw := seedFencedLock(t, root, test.pid, test.host)
+			owner := fencedOwner(root, test.pid, test.host)
+			owner.StartedAt = time.Now().UTC().Format(time.RFC3339)
+			raw := writeFencedLock(t, root, owner)
 			writeRetained(t, root, fencedTxID+".preparing.json", preparingMarker())
 			before := treeDigests(t, root)
 

@@ -6,11 +6,10 @@ import (
 	"os"
 )
 
-// ErrLiveOwner reports that the lock's recorded owner is provably alive on
-// this host, so `lock clear` refuses: PID and host prove liveness when they
-// can, but they never prove absence, and clearing a live owner's lock is not
-// an operator decision Taskrail makes for them.
-var ErrLiveOwner = errors.New("repository mutation lock owner is provably live on this host")
+// ErrLiveOwner reports that the recorded PID is in use on this host and nothing
+// proves that the owner is gone, so `lock clear` refuses: clearing a live
+// owner's lock is not an operator decision Taskrail makes for them.
+var ErrLiveOwner = errors.New("repository mutation lock owner may still be running on this host")
 
 // ErrChanged reports that the bytes at the lock path are not the exact ones
 // the operator observed, so the compare-and-delete declines to act on them.
@@ -18,8 +17,8 @@ var ErrChanged = errors.New("repository mutation lock changed since it was obser
 
 // ClearRequest names the exact abandoned lock an operator observed through
 // Inspect and authorizes removing. Neither field is a lease: together they say
-// "these were the bytes I saw", and Clear still refuses a provably live
-// same-host owner before deleting.
+// "these were the bytes I saw", and Clear still refuses an owner that
+// may be running on this host before deleting.
 type ClearRequest struct {
 	Repository Repository
 	LockID     string
@@ -52,10 +51,10 @@ func ObserveClear(req ClearRequest) (Owner, error) {
 	if digest != req.ExpectSHA256 {
 		return Owner{}, fmt.Errorf("%w: %s now has digest %s, not the observed %s", ErrChanged, path, digest, req.ExpectSHA256)
 	}
-	if live, err := owner.ProvablyLive(); err != nil {
+	if live, err := MayBeRunning(req.Repository, owner); err != nil {
 		return Owner{}, err
 	} else if live {
-		return Owner{}, fmt.Errorf("%w: pid %d is running %s since %s", ErrLiveOwner, owner.PID, owner.Command, owner.StartedAt)
+		return Owner{}, fmt.Errorf("%w: pid %d is in use, and %s took the lock with it at %s", ErrLiveOwner, owner.PID, owner.Command, owner.StartedAt)
 	}
 	return owner, nil
 }
@@ -63,9 +62,9 @@ func ObserveClear(req ClearRequest) (Owner, error) {
 // Clear removes exactly the named, unchanged lock record and reports its prior
 // raw-file digest. It never touches anything else under the lock root, so
 // retained transaction data survives clearing ownership. The protocol treats
-// PID, host, and age as evidence, never as a lease: a provably live same-host
-// owner refuses, an absent or provably dead one clears, and nothing is ever
-// removed automatically.
+// PID, host, and age as evidence, never as a lease: an owner that may be
+// running on this host refuses, any other one clears, and nothing is ever removed
+// automatically.
 func Clear(req ClearRequest) (string, error) {
 	path := LockPath(req.Repository)
 	if _, err := ObserveClear(req); err != nil {
@@ -86,11 +85,17 @@ func Clear(req ClearRequest) (string, error) {
 	return req.ExpectSHA256, nil
 }
 
-// ProvablyLive reports whether the recorded owner is provably running on
-// this host. A different host can never be proven live from here, which is the
-// point: the common directory is not a distributed lease, so cross-host
-// staleness stays the operator's call.
-func (o Owner) ProvablyLive() (bool, error) {
+// MayBeRunning reports whether the owner of repo's lock counts as alive: its pid
+// is in use on this host, and nothing proves that the owner is gone. A different
+// host is never checked from here, which is the point: the common directory is
+// not a distributed lease, so cross-host staleness stays the operator's call.
+//
+// Two proofs together outweigh a pid that is in use: nobody holds the kernel
+// lock on the record, and the process with that pid is not the owner (T-527).
+// On Unix the first needs a record that a live owner surely holds. A delegated
+// one, which Delegate publishes by rename, is unheld only where flock is
+// unsupported and the probe fails too. holdsAreVisible answers for any other.
+func MayBeRunning(repo Repository, o Owner) (bool, error) {
 	if o.PID <= 0 {
 		return false, fmt.Errorf("owner pid %d is not a process id", o.PID)
 	}
@@ -98,7 +103,13 @@ func (o Owner) ProvablyLive() (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("resolve host: %w", err)
 	}
-	return o.Host == host && processAlive(o.PID), nil
+	if o.Host != host || !processAlive(o.PID) {
+		return false, nil
+	}
+	path := LockPath(repo)
+	heldWhileAlive := o.DelegationDigest != nil || holdsAreVisible(path)
+	ownerGone := heldWhileAlive && kernelLockFree(path) && o.pidReused()
+	return !ownerGone, nil
 }
 
 // OnThisHost reports whether this host recorded the owner. When it did not, or

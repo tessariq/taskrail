@@ -1,11 +1,16 @@
 ---
 id: T-527-get-past-a-reused-lock-pid
 title: Get past a lock whose PID was reused
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#repository-discovery-locking-and-recovery
 dependencies: []
-updated_at: "2026-12-26T13:55:39Z"
+updated_at: "2026-12-26T15:10:30Z"
+completion_id: "3bfc6858ef8baa02b80c2d2695fd9e75"
+last_verification_id: "a2516808c8706991af2bf596569141ba"
+last_verification_result: pass
+last_verified_at: "2026-12-26T15:10:30Z"
+last_verified_completion_id: "3bfc6858ef8baa02b80c2d2695fd9e75"
 ---
 
 # T-527-get-past-a-reused-lock-pid Get past a lock whose PID was reused
@@ -38,3 +43,6 @@ Outcome: a lock whose owner is provably gone can be cleared although its PID is 
 - Real CLI: kill a loop coordinator without reaping it, then run exactly what `lock status` prints.
 
 ## Implementation Notes
+
+- 2026-12-26T15:10:30Z: lock clear, recover --take-over-lock, and lock status get past a PID in use when nobody holds the kernel lock on the record and the process is a zombie or started after the lock. Every writer now takes that lock before its record is visible. Owners that cannot be proven gone, including ordinary writers on network and FUSE mounts on Linux, still refuse, and lock status names a manual step. T-530 holds the rest.
+- 2026-12-26T15:10:30Z: verification pass id a2516808c8706991af2bf596569141ba previous none completion 3bfc6858ef8baa02b80c2d2695fd9e75

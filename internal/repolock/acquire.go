@@ -14,9 +14,9 @@ import (
 // held tracks the lock paths this process owns. The filesystem already makes a
 // second acquisition impossible, but it cannot tell contention from misuse:
 // without this, a writer that forgot it holds the lock would read "another owner
-// holds it" about itself and wait for a release only it can perform. A delegated
-// lock's entry also carries the file from holdRecord; keeping it here rather
-// than on Lock means garbage collection of a handle cannot drop it.
+// holds it" about itself and wait for a release only it can perform. The entry
+// also carries the held file from fillRecord; keeping it here rather than on
+// Lock means garbage collection of a handle cannot drop it.
 var held = struct {
 	sync.Mutex
 	paths map[string]*os.File
@@ -32,9 +32,9 @@ func claimInProcess(path string) error {
 	return nil
 }
 
-// replaceHold swaps in the hold on the current record. The previous hold drops
-// only here, after that record is published, so rotating a grant never leaves a
-// live owner's record looking abandoned.
+// replaceHold swaps in the hold on this owner's record and drops the previous
+// one. Rotating a grant calls it only after the new record is published, so a
+// live owner's record never looks abandoned.
 func replaceHold(path string, hold *os.File) {
 	held.Lock()
 	defer held.Unlock()
@@ -97,11 +97,13 @@ func TakeOver(ctx context.Context, clear ClearRequest, claim Request) (*Lock, er
 	if err := claimInProcess(path); err != nil {
 		return nil, err
 	}
-	staged, err := stageLock(path, data)
+	staged, hold, err := stageLock(path, data, delegation != nil)
 	if err != nil {
 		releaseInProcess(path)
 		return nil, err
 	}
+	// From here on, releaseInProcess also drops the hold.
+	replaceHold(path, hold)
 	if testHookBeforeTakeOverReplace != nil {
 		testHookBeforeTakeOverReplace()
 	}
@@ -170,18 +172,9 @@ func Acquire(ctx context.Context, req Request) (*Lock, error) {
 	if err := claimInProcess(path); err != nil {
 		return nil, err
 	}
-	if err := writeLock(ctx, path, data); err != nil {
+	if err := writeLock(ctx, path, data, delegation != nil); err != nil {
 		releaseInProcess(path)
 		return nil, err
-	}
-	if delegation != nil {
-		// No child has the token yet, so none can observe the record unheld.
-		hold, err := holdRecord(path)
-		if err != nil {
-			releaseInProcess(path)
-			return nil, errors.Join(err, removeLock(path))
-		}
-		replaceHold(path, hold)
 	}
 	return &Lock{
 		path:       path,
@@ -202,15 +195,19 @@ func Acquire(ctx context.Context, req Request) (*Lock, error) {
 // the path directly and filling it in. That reintroduces a brief window where a
 // reader can see an empty file, which is a refusal either way, and is preferable
 // to refusing to lock at all there.
-func writeLock(ctx context.Context, path string, data []byte) error {
+//
+// The caller has claimed path in this process, and its releaseInProcess drops the
+// hold when this fails.
+func writeLock(ctx context.Context, path string, data []byte, delegated bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create lock directory %s: %w", filepath.Dir(path), err)
 	}
-	staged, err := stageLock(path, data)
+	staged, hold, err := stageLock(path, data, delegated)
 	if err != nil {
 		return err
 	}
-	if err := publishLock(ctx, staged, path, data); err != nil {
+	replaceHold(path, hold)
+	if err := publishLock(ctx, staged, path, data, delegated); err != nil {
 		return errors.Join(err, removeLock(staged))
 	}
 	// Publication succeeded, so the lock is real and only the handle this call is
@@ -226,15 +223,18 @@ func writeLock(ctx context.Context, path string, data []byte) error {
 // path is claimed directly instead; that fallback is exclusive in its own right,
 // so misreading a transient link error can never publish over another owner. The
 // original link failure is carried into any fallback failure, because "the
-// fallback also failed" without it hides why the fallback ran at all.
-func publishLock(ctx context.Context, staged, path string, data []byte) error {
+// fallback also failed" without it hides why the fallback ran at all. The
+// fallback creates another file, so its hold replaces the one on the staged file.
+func publishLock(ctx context.Context, staged, path string, data []byte, delegated bool) error {
 	if err := os.Link(staged, path); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return heldError(path)
 		}
-		if fallback := claimAndFill(path, data); fallback != nil {
+		hold, fallback := claimAndFill(path, data, delegated)
+		if fallback != nil {
 			return errors.Join(fmt.Errorf("publish lock %s by link: %w", path, err), fallback)
 		}
+		replaceHold(path, hold)
 	}
 	if err := ctx.Err(); err != nil {
 		return errors.Join(err, removeLock(path))
@@ -246,56 +246,80 @@ func publishLock(ctx context.Context, staged, path string, data []byte) error {
 // publication has complete, already-flushed bytes to link into place. The staged
 // file carries the mode the published lock must end up with: publication is a
 // hard link, so both names share one inode and one permission set, and an
-// owner-only lock would be unreadable to another user's `lock status`.
-func stageLock(path string, data []byte) (string, error) {
+// owner-only lock would be unreadable to another user's `lock status`. Sharing
+// the inode also carries the kernel lock of the returned file over.
+func stageLock(path string, data []byte, delegated bool) (string, *os.File, error) {
 	file, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".staging-*")
 	if err != nil {
-		return "", fmt.Errorf("stage lock %s: %w", path, err)
+		return "", nil, fmt.Errorf("stage lock %s: %w", path, err)
 	}
-	if err := stageContent(file, data); err != nil {
-		return "", errors.Join(err, removeLock(file.Name()))
+	hold, err := fillRecord(file, data, delegated)
+	if err != nil {
+		return "", nil, errors.Join(err, removeLock(file.Name()))
 	}
-	return file.Name(), nil
+	return file.Name(), hold, nil
 }
 
-func stageContent(file *os.File, data []byte) error {
+// fillRecord completes a new, still private or empty record file. It returns the
+// file while that carries the owner's kernel lock, and closes it otherwise. The
+// lock comes before the content, so a live owner's complete record is never
+// observable without it (T-527).
+//
+// Delegates take a free lock for a dead owner, so a delegated record that cannot
+// be held is an error, unless flock is unsupported and no probe works either. Any
+// other record is then published without a hold.
+func fillRecord(file *os.File, data []byte, delegated bool) (*os.File, error) {
+	hold, err := fillHeldRecord(file, data, delegated)
+	if hold {
+		return file, nil
+	}
+	if closeErr := file.Close(); err == nil && closeErr != nil {
+		err = fmt.Errorf("close lock %s: %w", file.Name(), closeErr)
+	}
+	return nil, err
+}
+
+func fillHeldRecord(file *os.File, data []byte, delegated bool) (bool, error) {
+	locked, err := holdRecord(file)
+	if err != nil && delegated {
+		return false, err
+	}
 	if err := writeAndSync(file, data); err != nil {
-		file.Close()
-		return err
+		return false, err
 	}
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("close staged lock %s: %w", file.Name(), err)
-	}
+	// The mode is set explicitly because creating a file masks it with the umask.
 	if err := os.Chmod(file.Name(), lockFileMode); err != nil {
-		return fmt.Errorf("set staged lock mode %s: %w", file.Name(), err)
+		return false, fmt.Errorf("set lock mode %s: %w", file.Name(), err)
 	}
-	return nil
+	if !locked {
+		return false, nil
+	}
+	// Linux SMB mounts enforce flock against every other descriptor, which would
+	// leave the record unreadable to delegates and to its owner's release.
+	if _, err := os.ReadFile(file.Name()); err != nil {
+		if delegated {
+			return false, fmt.Errorf("lock %s is unreadable while held; this filesystem cannot host a delegated lock: %w", file.Name(), err)
+		}
+		return false, nil
+	}
+	return true, nil
 }
 
 // claimAndFill is the link-free fallback: create the lock path exclusively, then
 // write into it, removing the record this call created if anything fails.
-func claimAndFill(path string, data []byte) error {
+func claimAndFill(path string, data []byte, delegated bool) (*os.File, error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, lockFileMode)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return heldError(path)
+			return nil, heldError(path)
 		}
-		return fmt.Errorf("create lock %s: %w", path, err)
+		return nil, fmt.Errorf("create lock %s: %w", path, err)
 	}
-	if err := writeAndSync(file, data); err != nil {
-		file.Close()
-		return errors.Join(err, removeLock(path))
+	hold, err := fillRecord(file, data, delegated)
+	if err != nil {
+		return nil, errors.Join(err, removeLock(path))
 	}
-	if err := file.Close(); err != nil {
-		return errors.Join(fmt.Errorf("close lock %s: %w", path, err), removeLock(path))
-	}
-	// O_CREATE masks its mode argument through the process umask, so a restrictive
-	// umask would publish an owner-only lock here while the linking path publishes
-	// 0644. Set the mode explicitly so both paths agree whatever the umask is.
-	if err := os.Chmod(path, lockFileMode); err != nil {
-		return errors.Join(fmt.Errorf("set lock mode %s: %w", path, err), removeLock(path))
-	}
-	return nil
+	return hold, nil
 }
 
 // removeLock reports a cleanup failure instead of discarding it: a record this
@@ -351,7 +375,7 @@ func newOwner(req Request) (Owner, *Delegation, error) {
 		Command:        req.Command,
 		PID:            os.Getpid(),
 		Host:           host,
-		StartedAt:      time.Now().UTC().Format(time.RFC3339),
+		StartedAt:      ownerStartedAt(os.Getpid()).UTC().Format(time.RFC3339),
 		RepositoryRoot: req.Repository.Root,
 		StorageMode:    req.Repository.Mode,
 		StorageRoot:    req.Repository.StorageRoot(),
@@ -464,13 +488,9 @@ func (l *Lock) replaceOwner(owner Owner) error {
 	if err != nil {
 		return fmt.Errorf("encode delegated lock metadata: %w", err)
 	}
-	staged, err := stageLock(l.path, data)
+	staged, hold, err := stageLock(l.path, data, true)
 	if err != nil {
 		return err
-	}
-	hold, err := holdRecord(staged)
-	if err != nil {
-		return errors.Join(err, removeLock(staged))
 	}
 	if err := os.Rename(staged, l.path); err != nil {
 		closeHold(hold)

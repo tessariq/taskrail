@@ -27,12 +27,12 @@ func (s *Service) LockNextStep(ctx context.Context, status LockStatusResult) (st
 	// A live owner may still change the tree, so it is only read once that is
 	// excluded.
 	if status.Held {
-		live, err := status.Owner.ProvablyLive()
+		live, err := repolock.MayBeRunning(s.lockRepository(), *status.Owner)
 		if err != nil {
 			return "", err
 		}
 		if live {
-			return fmt.Sprintf("in use: pid %d is running on this host, so `lock clear` and `recover` refuse. Wait until it has finished, then run `taskrail lock status` again.", status.Owner.PID), nil
+			return s.inUseStep(*status.Owner), nil
 		}
 	}
 	tree, err := s.observeLockRecovery()
@@ -45,8 +45,20 @@ func (s *Service) LockNextStep(ctx context.Context, status LockStatusResult) (st
 	return ownerCaveat(*status.Owner) + s.abandonedNextStep(ctx, tree, *status.Owner, *status.SHA256), nil
 }
 
-// ownerCaveat names what Taskrail cannot establish about a lock owner that is
-// not provably live.
+// inUseStep covers a pid that is in use while nothing proves that the owner is
+// gone. No command acts then, so a user who knows better needs a manual step
+// (T-527).
+func (s *Service) inUseStep(owner repolock.Owner) string {
+	return fmt.Sprintf("in use: pid %d is in use on this host, and nothing proves that the owner is gone, so `lock clear` and `recover` refuse. Wait until it has finished, then run `taskrail lock status` again.\n"+
+		"Only if you know that the owner is gone, because its pid was reused or it was killed and not collected yet:\n"+
+		"%s"+
+		"1. Make sure that no Taskrail process is running in any linked worktree, or in another container that uses this repository.\n"+
+		"2. Move only the lock file %s to another place.\n"+
+		"3. Run `taskrail lock status` again.",
+		owner.PID, ownerCaveat(owner), repolock.LockPath(s.lockRepository()))
+}
+
+// ownerCaveat names what Taskrail cannot establish about a lock owner.
 func ownerCaveat(owner repolock.Owner) string {
 	caveat := ""
 	if !owner.OnThisHost() {

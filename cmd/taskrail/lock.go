@@ -93,8 +93,8 @@ func nullableLockText(value *string) string {
 
 // newLockClearCmd removes exactly the unchanged named lock an operator
 // observed through `lock status`. The ID and digest are both required: they
-// are the compare in this compare-and-delete, and a provably live same-host
-// owner still refuses.
+// are the compare in this compare-and-delete, and an owner that may be
+// running on this host still refuses.
 func newLockClearCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clear <lock-id>",

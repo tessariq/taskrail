@@ -14,7 +14,7 @@ import (
 // inspection and a guarded compare-and-delete for abandoned locks. PID, host,
 // and age are evidence, never a lease, so nothing here clears a lock by
 // itself; `lock clear` acts only on the operator's exact observation and still
-// refuses an owner provably live on this host.
+// refuses an owner that may be running on this host.
 
 // LockStatusResult is the companion's LockStatusResult: absence, or the exact
 // owner metadata and the raw lock-file digest the operator compares against
@@ -100,8 +100,8 @@ func (s *Service) observeLockRecovery() (durablefs.TreeSnapshot, error) {
 // Refusals map onto the command's registered codes: malformed operands are
 // argument failures (the digest operand's own grammar is invalid_digest), an
 // absent lock means the expected digest names nothing present, bytes that
-// moved on since the observation are source_changed, and a provably live
-// same-host owner is lock_held.
+// moved on since the observation are source_changed, and an owner that
+// may be running on this host is lock_held.
 func (s *Service) LockClear(lockID, expectSHA256 string) (LockClearResult, error) {
 	if !transactionIDPattern.MatchString(lockID) {
 		return LockClearResult{}, invalidArgumentsf("lock id %q is not a lower-case 32-hex id", lockID)
@@ -136,7 +136,7 @@ func mapLockClearError(err error) error {
 	case errors.Is(err, repolock.ErrChanged):
 		return WithMachineErrorCode(MachineCodeSourceChanged, err)
 	case errors.Is(err, repolock.ErrLiveOwner):
-		return WithMachineErrorCode(MachineCodeLockHeld, err)
+		return WithMachineErrorCode(MachineCodeLockHeld, fmt.Errorf("%w; %s", err, lockStatusHint))
 	case errors.Is(err, repolock.ErrMalformed):
 		return unreadableLockError(err)
 	default:

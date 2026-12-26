@@ -27,7 +27,7 @@ func TestBothPublicationPathsIgnoreTheProcessUmask(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(fallback), 0o755); err != nil {
 		t.Fatalf("create lock root: %v", err)
 	}
-	if err := claimAndFill(fallback, []byte("{}")); err != nil {
+	if _, err := claimAndFill(fallback, []byte("{}"), false); err != nil {
 		t.Fatalf("claim without linking: %v", err)
 	}
 	assertLockMode(t, fallback)

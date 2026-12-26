@@ -10,45 +10,42 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// holdRecord takes a kernel lock on a delegated lock record, which the owner
-// keeps until it releases the record or dies (T-430). A pid cannot prove death:
-// it may be reused, and a child in its own PID namespace cannot see a live
-// owner's. The kernel drops this lock with the owner, however the owner ends.
-//
-// A filesystem without flock yields no hold. ownerDead then fails to probe it
-// too and reports the owner's liveness as unknown. Every other failure is an
-// error: running unheld where a later probe works would make a live owner look
-// dead.
-func holdRecord(path string) (*os.File, error) {
-	file, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		return nil, fmt.Errorf("open lock %s to hold it: %w", path, err)
-	}
+// holdRecord takes a kernel lock on a record file, which the owner keeps until it
+// releases the record or dies (T-430). A pid cannot prove death: it may be
+// reused, and another PID namespace cannot see a live owner's. The kernel drops
+// this lock with the owner, however the owner ends. A filesystem without flock
+// yields no hold, and then kernelLockFree cannot probe it either.
+func holdRecord(file *os.File) (bool, error) {
 	if err := flock(file, unix.LOCK_EX); err != nil {
-		_ = file.Close()
 		if flockUnsupported(err) {
-			return nil, nil
+			return false, nil
 		}
-		return nil, fmt.Errorf("hold lock %s: %w", path, err)
+		return false, fmt.Errorf("hold lock %s: %w", file.Name(), err)
 	}
-	// Linux SMB mounts enforce flock against every other descriptor, which would
-	// leave the record unreadable to delegates and to its owner's release.
-	if _, err := os.ReadFile(path); err != nil {
-		_ = file.Close()
-		return nil, fmt.Errorf("lock %s is unreadable while held; this filesystem cannot host a delegated lock: %w", path, err)
-	}
-	return file, nil
+	return true, nil
 }
 
-// ownerDead reports whether the owner's kernel lock on the record is provably
-// gone. Any other failure to probe leaves liveness unknown, which is not death.
-func ownerDead(path string, _ int) bool {
+// ownerDead reports whether the owner of a delegated record is provably dead.
+// Delegate publishes such a record by rename, and unheld only where flock is
+// unsupported and this probe fails too, so a free kernel lock is proof.
+func ownerDead(path string, _ int) bool { return kernelLockFree(path) }
+
+// kernelLockFree reports whether nobody holds the kernel lock on the record at
+// path. A failure to probe leaves that unknown.
+func kernelLockFree(path string) bool {
 	file, err := os.Open(path)
 	if err != nil {
 		return false
 	}
 	defer file.Close()
-	return flock(file, unix.LOCK_SH) == nil
+	if flock(file, unix.LOCK_SH) != nil {
+		return false
+	}
+	// A live owner that rotates its grant publishes a new record before it lets
+	// go of the old one, so only a record that is still in place counts.
+	probed, probedErr := file.Stat()
+	current, currentErr := os.Stat(path)
+	return probedErr == nil && currentErr == nil && os.SameFile(probed, current)
 }
 
 func flock(file *os.File, how int) error {

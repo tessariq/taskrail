@@ -558,6 +558,7 @@ func TestRecoverTransactionTakeoverRefusalsPreserveFence(t *testing.T) {
 				t.Fatalf("hostname: %v", err)
 			}
 			owner := lockOwnerFixture(repo.Root, os.Getpid(), host)
+			owner.StartedAt = time.Now().UTC().Format(time.RFC3339)
 			transaction := recoverFixtureID
 			owner.TransactionID = &transaction
 			raw := seedRecoveryLock(t, repo, owner)

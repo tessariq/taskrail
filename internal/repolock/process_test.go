@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The mutation lock coordinates separate processes, not goroutines, so the
@@ -193,24 +194,7 @@ func TestDelegatedChildProcessJoinsWithoutReleasingTheLock(t *testing.T) {
 // to join even though the lock record and token survive it.
 func TestJoinRefusesOnceTheOwnerProcessIsKilled(t *testing.T) {
 	repo := committedRepo(t)
-	owner := helperCommand(repo, "own")
-	stdin, err := owner.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stdin.Close()
-	stdout, err := owner.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := owner.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = owner.Process.Kill(); _ = owner.Wait() })
-	var token, digest string
-	if _, err := fmt.Fscanf(stdout, "owned: %s %s\n", &token, &digest); err != nil {
-		t.Fatalf("read owner delegation: %v", err)
-	}
+	owner, token, digest := startOwner(t, repo)
 	join := func() string {
 		return runHelper(t, repo, "join", helperTokenEnv+"="+token, helperExecDigestEnv+"="+digest)
 	}
@@ -266,6 +250,111 @@ func TestJoinRefusesOnceTheOwnerProcessIsKilled(t *testing.T) {
 	if verdict := join(); !strings.HasPrefix(verdict, "joined: ") {
 		t.Fatalf("verdict for an owner on another host = %q, want a join", verdict)
 	}
+}
+
+// T-527: a process that has the recorded pid blocks recovery only while it can be
+// the owner.
+func TestClearTellsAReusedPIDFromALiveOwner(t *testing.T) {
+	const longAgo = "2001-02-03T04:05:06Z"
+	clearObserved := func(t *testing.T, repo Repository) error {
+		t.Helper()
+		status, err := Inspect(repo)
+		if err != nil || !status.Held {
+			t.Fatalf("inspect: %+v, %v", status, err)
+		}
+		_, err = Clear(clearRequest(repo, status.Owner.LockID, status.SHA256))
+		return err
+	}
+	t.Run("a newer process has the pid", func(t *testing.T) {
+		repo := committedRepo(t)
+		owner := thisHostOwner(t, repo, os.Getpid())
+		owner.StartedAt = longAgo
+		writeRawLock(t, repo, owner)
+		if err := clearObserved(t, repo); err != nil {
+			t.Fatalf("clear a lock whose pid was reused: %v", err)
+		}
+	})
+	t.Run("the killed owner was not reaped", func(t *testing.T) {
+		repo := committedRepo(t)
+		owner, _, _ := startOwner(t, repo)
+		if err := clearObserved(t, repo); !errors.Is(err, ErrLiveOwner) {
+			t.Fatalf("clear a running owner error = %v, want ErrLiveOwner", err)
+		}
+		if err := owner.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		// The kill takes effect asynchronously, and waiting would reap the owner.
+		deadline := time.Now().Add(10 * time.Second)
+		err := clearObserved(t, repo)
+		for errors.Is(err, ErrLiveOwner) && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+			err = clearObserved(t, repo)
+		}
+		if err != nil {
+			t.Fatalf("clear the lock of an unreaped owner: %v", err)
+		}
+	})
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// A clock that was set forward while the owner runs makes it look newer than
+	// its own lock on Linux. The kernel lock has to outweigh that.
+	for name, take := range map[string]func(*testing.T, Repository){
+		"a live writer looks newer": func(t *testing.T, repo Repository) { acquire(t, repo) },
+		"a live recovery looks newer": func(t *testing.T, repo Repository) {
+			old := staleOwner(repo, deadPID(t))
+			raw := writeRawLock(t, repo, old)
+			testHookBeforeTakeOverReplace = func() {
+				staged, err := filepath.Glob(LockPath(repo) + ".staging-*")
+				if err != nil || len(staged) != 1 || kernelLockFree(staged[0]) {
+					t.Errorf("staged records %q, %v: want one that is held before it is published", staged, err)
+				}
+			}
+			t.Cleanup(func() { testHookBeforeTakeOverReplace = nil })
+			lock, err := TakeOver(context.Background(), clearRequest(repo, old.LockID, sha256Hex(raw)), writerRequest(repo))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = lock.Release() })
+		},
+		"a live loop looks newer": func(t *testing.T, repo Repository) { acquireDelegating(t, repo, os.Args[0]) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := committedRepo(t)
+			take(t, repo)
+			record, _, err := readOwner(LockPath(repo))
+			if err != nil {
+				t.Fatal(err)
+			}
+			record.StartedAt = longAgo
+			rewriteLockInPlace(t, repo, record)
+			if err := clearObserved(t, repo); !errors.Is(err, ErrLiveOwner) {
+				t.Fatalf("clear a live owner error = %v, want ErrLiveOwner", err)
+			}
+		})
+	}
+}
+
+// startOwner runs a process that holds a delegated lock until it is killed.
+func startOwner(t *testing.T, repo Repository) (owner *exec.Cmd, token, digest string) {
+	t.Helper()
+	owner = helperCommand(repo, "own")
+	stdin, err := owner.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := owner.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stdin.Close(); _ = owner.Process.Kill(); _ = owner.Wait() })
+	if _, err := fmt.Fscanf(stdout, "owned: %s %s\n", &token, &digest); err != nil {
+		t.Fatalf("read owner delegation: %v", err)
+	}
+	return owner, token, digest
 }
 
 // rewriteLockInPlace keeps the lock file's identity, unlike a republished record.

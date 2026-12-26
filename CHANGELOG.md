@@ -44,6 +44,13 @@ All notable user-visible changes to Taskrail will be documented in this file.
   cannot check an owner on another host. Most `recovery_pending` and `lock_held`
   errors point to `lock status`, and `recover` names `lock clear` when no transaction is
   retained. The JSON result and the error codes are unchanged.
+- `lock clear` and `recover --take-over-lock` get past the lock of a crashed command
+  when another process has its PID now, or when the killed process was not collected
+  yet. Before, every writer stayed blocked until that process ended. While a
+  process has the PID and nothing proves that the owner is gone, both still refuse with
+  `lock_held`, and `lock status` names a safe manual step. For this, every writer on
+  Linux and macOS now takes a kernel file lock on its lock record where the filesystem
+  supports it.
 - `--json` results now match the machine contract. Consumers that decoded v0.4.0
   results must adapt to these changes under `result`; text output is unchanged:
   - `validate` returns each of `violations`, and `repair`, `task rename`,

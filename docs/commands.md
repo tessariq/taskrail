@@ -17,8 +17,8 @@ Taskrail commands intentionally use different write conventions based on risk:
 | Local semantic promotion | `local promote` | Previews ignored local specs, planning, prompts, exclusions, and installed-skill preservation with zero writes. `--apply` atomically publishes semantic bytes into committed paths, removes only their exact local sources and local-mode exclusions, and never creates a Git commit. `--with-skills` separately makes only validated, unchanged managed skills visible by removing their exact exclusions. Skill backups made in local storage stay there, ignored. |
 | Apply with preview option | `task rename`, `task repoint`, `task release`, `task author`, `task dependency add/remove` | Write by default; `--dry-run` validates the candidate first. |
 | Lifecycle/state writers | `next`, `start`, `complete`, `block`, `unblock`, `task release`, `verify`, `spec activate`, `task new` | Rewrite `STATE.md` and sometimes task files; inspect `git status` afterward. |
-| Operator lock recovery | `lock clear <lock-id> --expect-sha256 <digest>` | Removes only the unchanged mutation lock observed via `lock status`; refuses a provably live same-host owner and never touches retained transaction data. Never rewrites tracked planning state. |
-| Operator transaction recovery | `recover <transaction-id> [--take-over-lock <lock-id> --expect-sha256 <digest>] [--apply]` | Previews the single safe action a retained durable transaction derives (restore-original, accept-candidate, clear-fence); `--apply` performs exactly that action. A held lock requires the paired, exact observed takeover operands; a live same-host owner still refuses. |
+| Operator lock recovery | `lock clear <lock-id> --expect-sha256 <digest>` | Removes only the unchanged mutation lock observed via `lock status`; refuses while the owner may still run on this host and never touches retained transaction data. Never rewrites tracked planning state. |
+| Operator transaction recovery | `recover <transaction-id> [--take-over-lock <lock-id> --expect-sha256 <digest>] [--apply]` | Previews the single safe action a retained durable transaction derives (restore-original, accept-candidate, clear-fence); `--apply` performs exactly that action. A held lock requires the paired, exact observed takeover operands; an owner that may still run on this host still refuses. |
 | Reviewed import writer | `import --apply <draft>` | Validates an external draft and writes its bounded task/spec/state set. Without `--apply`, every `import` form only previews and writes nothing. |
 | Review publisher | `review publish --type task\|spec\|decomposition\|workflow` | Validates an ignored proposal and exact reviewed subjects; `--dry-run` is read-only. Workflow apply durably publishes its report and `INDEX.json` as one recoverable pair; other types create one absent review session directory. Neither changes task lifecycle or planning state. |
 
@@ -215,8 +215,26 @@ let another writer run beside it.
 compare-and-delete for an abandoned lock: it removes only the unchanged lock
 record named by both the ID and the digest observed via `lock status`, refuses
 when the bytes moved on (`source_changed`), when no lock matches the expected
-digest (`invalid_digest`), and when the recorded owner is provably alive on
-this host (`lock_held`) — signal-level liveness, not an age heuristic.
+digest (`invalid_digest`), and when the recorded PID is in use on this host and
+nothing proves that the owner is gone (`lock_held`).
+
+After a crash, another process can have the recorded PID, for example after a
+reboot or a container restart. `lock status`, `lock clear`, and `recover
+--take-over-lock` get past a PID that is in use only when both of these hold:
+
+- Nobody holds the kernel file lock on the record. A writer takes it before its record
+  is complete, and the system drops it when the writer ends. Windows has no such lock,
+  so only the second point counts there.
+- The process with that PID has exited but was not collected yet (a zombie), or it
+  started more than two seconds after the lock.
+
+If either cannot be established, the owner counts as alive. This is always so on a
+filesystem without file locks. On Linux it is also so for the lock of any command but
+a loop with a started child, unless the repository is on ext4, XFS, Btrfs, F2FS, ZFS,
+tmpfs, or overlayfs: a network or FUSE mount may not show the file lock of a running
+owner. Run these commands through the same mount as the owner for the same reason.
+The age of a lock alone never clears it.
+
 Neither command accepts a lock record that it cannot read. Make sure that no
 Taskrail process is running in any linked worktree, then move the file that the
 error names away by hand.
@@ -233,7 +251,7 @@ retained and prints only a step that works. The errors `recovery_pending` and
 
 | State | Printed step |
 |---|---|
-| The recorded PID is running on this host | No command. Wait until it has finished. |
+| The recorded PID is in use on this host, and nothing proves that the owner is gone | No command. Wait until it has finished. If you know that the owner is gone, move only the lock file away by hand, then run `lock status` again |
 | Nothing is retained | `lock clear`, on the condition that the owner is gone |
 | Nothing is retained, but `lock clear` refuses the repository | `unknown` with the reason. Fix that, then `lock clear` |
 | `recover` accepts the lock's transaction | `recover`, on the same condition |
@@ -267,7 +285,7 @@ operands are required in preview and apply; the recorded lock transaction must
 match the requested transaction. Preview leaves the lock and fenced bytes
 unchanged. Apply compare-and-deletes that unchanged lock, acquires recovery
 ownership, rechecks the complete transaction snapshot, and performs only the
-previewed action. A local provably live owner refuses with `lock_held`; a
+previewed action. An owner whose PID is in use here refuses with `lock_held` unless it is proven gone; a
 different-host owner is never inferred dead, so its exact operands are the
 operator's explicit authorization.
 

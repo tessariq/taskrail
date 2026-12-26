@@ -510,7 +510,9 @@ paths and do not reuse, overwrite, or automatically delete these leftovers.
 2. Run `taskrail lock status` to inspect the recorded PID, host, and delegated
    executable digest when present. For the lock of a killed loop it ends with the
    `taskrail lock clear <lock-id> --expect-sha256 <digest>` command; run exactly that.
-   A live same-host owner or changed lock refuses; do not bypass that refusal.
+   A changed lock refuses, and so does a PID that is in use on this host while nothing
+   proves that the coordinator is gone; do not bypass that refusal. If you know that it
+   is gone, `lock status` names [a manual step](commands.md#the-next-step-that-lock-status-prints).
    [Transaction recovery](commands.md#recovering-retained-transactions) takes
    precedence if a recovery fence exists.
 3. A new run with the same binary can now stage and launch even if the abandoned
