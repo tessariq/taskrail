@@ -23,6 +23,9 @@ exported Git variables. Two wrong answers remain after T-507:
 - If only one of the two Git reads fails, or Ctrl-C ends it, both call `HEAD` detached or
   unborn. Reproduced with a `git` wrapper.
 
+Since T-537 the warning appears only when the `HEAD` that was read lacks the origin commit
+or looks unborn. `local status` still shows both wrong answers in every case.
+
 This is rare in normal use. It loses no work, blocks nothing, and changes no exit code;
 the user reads one wrong advisory line.
 
@@ -33,7 +36,7 @@ failed Git read is never reported as a detached or unborn `HEAD`.
 
 - With `GIT_DIR` of another worktree of the same repository, neither command reports that worktree's `HEAD` as the current one.
 - With `GIT_DIR` of the discovered worktree, as in its own hooks, drift is reported as without the variable.
-- A failed read of the branch or `HEAD` gives no warning, and `local status` refuses; a real detached or unborn `HEAD` is still reported.
+- A failed read of the branch or `HEAD` gives no warning, and `local status` refuses; `local status` still reports a real detached or unborn `HEAD`.
 
 ## Verification Notes
 

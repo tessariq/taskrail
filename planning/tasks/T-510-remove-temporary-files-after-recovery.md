@@ -21,11 +21,13 @@ T-506 showed that such a file does more harm: it can block the next workflow pub
 ("worktree is not clean") and the next `init --local` ("mixed committed/local state")
 until the user deletes it by hand.
 
+A killed `local promote --apply` can leave such a file too (reported with T-509).
+
 Outcome: a completed recovery leaves no temporary files of its transaction.
 
 ## Acceptance
 
-- After recovery from a kill at any point of an upgrade, no `.taskrail-durable-*` file of that transaction remains.
+- After recovery from a kill at any point of an upgrade or a local promotion, no `.taskrail-durable-*` file of that transaction remains.
 - Recovery deletes only files that provably belong to the recovered transaction.
 
 ## Verification Notes

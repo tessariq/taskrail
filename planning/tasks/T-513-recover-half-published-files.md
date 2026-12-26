@@ -28,6 +28,9 @@ file through a staged `.taskrail-durable-<id>` file, and recovery does not know 
 Since T-506, `lock status` prints working steps for the second case. The state with two
 links still makes every command refuse.
 
+`local promote --apply` publishes its files the same way and has the same moments
+(reported with T-509).
+
 The moments are short and no data was lost, but the user must find and delete the
 staged file by hand. T-510 covers staged files that stay behind without blocking.
 
@@ -35,7 +38,7 @@ Outcome: `taskrail recover` can finish after a kill at any publication step.
 
 ## Acceptance
 
-- After a kill at every publication step of a local init, a local skill refresh, and a layout 2 upgrade, `recover --apply` succeeds and the next command runs.
+- After a kill at every publication step of a local init, a local skill refresh, a local promotion, and a layout 2 upgrade, `recover --apply` succeeds and the next command runs.
 - Recovery removes only staged files that provably belong to the transaction.
 - No edited byte is lost at any step.
 
