@@ -80,6 +80,11 @@ type SkillEvalAdapterRequest struct {
 	Executable string
 	Env        []string
 	RawRoot    string
+	// ObserveAgent runs agent and records what changed in FixtureRoot meanwhile.
+	// The status function returns the output of this arm's taskrail status --json,
+	// or nil if that fails; it runs before and after the agent. The error is the
+	// agent's own. A repeated call extends the same observation.
+	ObserveAgent func(status func() []byte, agent func() error) error
 }
 
 type SkillEvalAdapterResult struct {
@@ -386,6 +391,9 @@ func adoptSkillEvalBaselineArm(input SkillEvalRunInput, evaluation SkillEvalCase
 	}
 	grade, err := skillEvalDeterministicGrade(evaluation, rawRoot, facts)
 	if err != nil {
+		return nil, fmt.Errorf("adopt baseline evidence: %w", err)
+	}
+	if err := checkSkillEvalAgentWrites(rawRoot); err != nil {
 		return nil, fmt.Errorf("adopt baseline evidence: %w", err)
 	}
 	digest, err := nonEmptySkillEvalRawDigest(rawRoot)

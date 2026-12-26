@@ -341,6 +341,13 @@ func runSkillEvalArm(ctx context.Context, input SkillEvalRunInput, evaluation Sk
 		return nil, fmt.Errorf("%s arm: prepare workspace: %w", arm, err)
 	}
 	request.RawRoot = rawRoot
+	observer := &skillEvalAgentObserver{repository: request.FixtureRoot}
+	request.ObserveAgent = observer.observe
+	// Kept until this run has a result, because a sealed stage may cover it.
+	previousWrites, err := readSkillEvalAgentWrites(rawRoot)
+	if err != nil {
+		return nil, fmt.Errorf("%s arm: %w", arm, err)
+	}
 	result, err := input.Adapter.Run(ctx, request)
 	// A stray process may keep the rest of the workspace from being deleted, but
 	// a binary that stays behind would be reachable from the next arm.
@@ -378,7 +385,11 @@ func runSkillEvalArm(ctx context.Context, input SkillEvalRunInput, evaluation Sk
 	}
 	// Before the outcome receipt, because adoption requires that receipt. One
 	// left by an earlier run of the session would make the refused arm adoptable.
-	if err := checkSkillEvalSeededPaths(evaluation, result.Facts); err != nil {
+	err = checkSkillEvalSeededPaths(evaluation, result.Facts)
+	if err == nil {
+		err = writeSkillEvalAgentWrites(rawRoot, previousWrites, observer.writes(evaluation, result.Facts))
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%s arm: %w", arm, errors.Join(err, os.RemoveAll(filepath.Join(rawRoot, "outcome.json"))))
 	}
 	if err := writeSkillEvalOutcomeReceipt(rawRoot, result.Outcome); err != nil {

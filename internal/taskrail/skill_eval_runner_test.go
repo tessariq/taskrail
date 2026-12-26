@@ -662,14 +662,23 @@ func skillEvalStagedArmCount(stage SkillEvalStage) int {
 	return count
 }
 
-type skillEvalScenarioAdapter struct{}
+// skillEvalScenarioAdapter runs a case's real commands around a stub agent,
+// which does nothing when agent is nil.
+type skillEvalScenarioAdapter struct {
+	agent func(SkillEvalAdapterRequest) error
+}
 
-func (skillEvalScenarioAdapter) Run(ctx context.Context, request SkillEvalAdapterRequest) (SkillEvalAdapterResult, error) {
+func (adapter skillEvalScenarioAdapter) Run(ctx context.Context, request SkillEvalAdapterRequest) (SkillEvalAdapterResult, error) {
 	if err := os.WriteFile(filepath.Join(request.RawRoot, "agent-transcript.txt"), []byte("stubbed agent transcript\n"+request.Case.Prompt+"\n"), 0o600); err != nil {
 		return SkillEvalAdapterResult{}, err
 	}
 	facts := make([]SkillEvalObservedFact, 0, len(request.Case.Scenario.Setup)+len(request.Case.Scenario.Actions))
-	for _, action := range append(slices.Clone(request.Case.Scenario.Setup), request.Case.Scenario.Actions...) {
+	for index, action := range append(slices.Clone(request.Case.Scenario.Setup), request.Case.Scenario.Actions...) {
+		if index == len(request.Case.Scenario.Setup) {
+			if err := adapter.observeAgent(ctx, request); err != nil {
+				return SkillEvalAdapterResult{}, err
+			}
+		}
 		fact, err := runSkillEvalScenarioCommand(ctx, request, action)
 		if err != nil {
 			return SkillEvalAdapterResult{}, err
@@ -680,6 +689,20 @@ func (skillEvalScenarioAdapter) Run(ctx context.Context, request SkillEvalAdapte
 		return SkillEvalAdapterResult{}, err
 	}
 	return SkillEvalAdapterResult{Outcome: "pass", Facts: facts}, nil
+}
+
+func (adapter skillEvalScenarioAdapter) observeAgent(ctx context.Context, request SkillEvalAdapterRequest) error {
+	return request.ObserveAgent(func() []byte {
+		command := exec.CommandContext(ctx, request.Executable, "status", "--json")
+		command.Dir, command.Env = request.FixtureRoot, request.Env
+		output, _ := command.Output()
+		return output
+	}, func() error {
+		if adapter.agent == nil {
+			return nil
+		}
+		return adapter.agent(request)
+	})
 }
 
 // The eval adapter needs a real working-tree binary for every registry case. The

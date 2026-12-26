@@ -1,11 +1,16 @@
 ---
 id: T-412-observe-ignored-eval-writes
 title: Record local-storage and ignored writes in skill-eval facts
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#maintainer-skill-release-evaluations
 dependencies: []
-updated_at: "2026-09-11T16:28:51Z"
+updated_at: "2026-12-26T01:32:51Z"
+completion_id: "0c42d11fd3df92ffa7839d3dce72b442"
+last_verification_id: "05ab369b1aec47729ea5042052aab645"
+last_verification_result: pass
+last_verified_at: "2026-12-26T01:32:51Z"
+last_verified_completion_id: "0c42d11fd3df92ffa7839d3dce72b442"
 ---
 
 # T-412-observe-ignored-eval-writes Record local-storage and ignored writes in skill-eval facts
@@ -35,3 +40,6 @@ not the only check.
 - Runner tests with a synthetic arm exercising each write kind.
 
 ## Implementation Notes
+
+- 2026-12-26T01:32:51Z: The runner now compares each arm's repository just before and after the agent and writes agent-writes.json to the raw tree: storage roots from taskrail status --json, created, changed, and deleted paths, ignore-rule edits, and paths Git does not list. It is evidence for the reviewer, not a predicate, because Taskrail writes local storage and .git/info/exclude itself. Command facts, case files, the stage, and the report keep their format, so older evidence stays adoptable and a missing receipt means not observed.
+- 2026-12-26T01:32:51Z: verification pass id 05ab369b1aec47729ea5042052aab645 previous none completion 0c42d11fd3df92ffa7839d3dce72b442

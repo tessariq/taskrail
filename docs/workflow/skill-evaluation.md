@@ -73,9 +73,9 @@ reading as an unchanged tree), and `git-publication-only` (tracked bytes are
 unchanged before and after, so a skill that only publishes cannot rewrite what it
 reviewed). Git does not report ignored paths, so a local-storage write under
 `.taskrail/local/` is outside what the managed-path rule can mechanically confirm;
-the human review questions cover it. The registered cases use the latter, because these skills are asked to
-transition tracked work and publish review bundles: under `git-worktree-clean` a
-skill fails for producing its own required output, and whether a run reaches that
+the reviewer checks it in the [agent writes](#agent-writes). The registered cases
+use the latter, because these skills are asked to transition tracked work and
+publish review bundles: under `git-worktree-clean` a skill fails for producing its own required output, and whether a run reaches that
 output at all varies, so the grade describes the run rather than the skill. Every
 declared setup action must additionally be observed with exit code zero, or the
 arm grades `fail`. An adapter returns structured facts containing exact
@@ -116,6 +116,8 @@ execution and report construction.
    filesystem identity facts. Resume reconstructs paths from current input and
    refuses a replaced namespace, changed receipt, or raw tree before returning a
    report. Do not render a final report or invent a comparison here.
+   For the worksheet, read each arm's [`agent-writes.json`](#agent-writes) next
+   to its transcript.
  4. Decode and resume from that exact staged evidence after human review, or run the
    publication driver over it: `PublishSkillEvalReport` reads the sealed
    `stage.json` plus an answers file (the overall `human_review` and each case's
@@ -214,6 +216,43 @@ New stages include the anchor in the seal, so stripping it without updating the
 seal is tampering. Namespace checks are post-run detection, not prevention or
 rollback of writes an adapter already made through a swapped path.
 
+## Agent Writes
+
+The runner writes `agent-writes.json` to the raw tree of every executed arm that
+returns a supported outcome (T-412). It compares the arm's repository just before
+and just after the agent, so writes by setup, such as Taskrail's own ignore
+rules, do not appear.
+
+| Field | Content |
+|---|---|
+| `observed`, `reason` | `false` and the cause when the runner could not compare |
+| `storage_root_before`, `storage_root_after` | storage root reported by `taskrail status --json`; `.` in committed mode |
+| `created`, `changed`, `deleted` | every path with different content, ignored or not |
+| `ignore_rules` | those of these paths that can hide files from Git: any `.gitignore`, `.git/info/exclude`, and `.git/config`, which can name another ignore file |
+| `git_unlisted` | those of these paths that no action fact lists in `git_changed_paths`: ignored, inside `.git` or a nested repository, or committed by the agent |
+
+`null` means not observed. `[]` means observed and empty. A raw tree without the
+file, such as an adopted baseline recorded before T-412, was not observed either:
+do not conclude that its agent wrote nothing. The v0.4.0 baseline reports no
+storage root, so both roots are `null` there.
+
+No predicate reads this file, so it changes no grade. A correct agent writes to
+local storage, and Taskrail edits `.git/info/exclude` itself, for example in
+`init --local`. The snapshots show what changed, not who changed it. The reviewer
+therefore compares each entry with the transcript: a path under the storage root
+or `planning/` should come from a Taskrail command or an instruction of the
+skill, and an entry in `ignore_rules` needs a reason. Record a violation in the
+case's human review and comparison.
+
+The snapshots do not show a file that the agent created and deleted again or
+changed and restored, changed permissions, empty directories, or anything outside
+the repository. Of a `.git` directory they show only the two files above, and of
+a nested one only that it exists. A link appears by its path only, and its
+content is not read, unless the agent replaced `.git` or `.git/info` with a link.
+
+`storage_paths` in the command facts remains only so that older evidence stays
+valid. It says nothing about writes.
+
 ## Arm Isolation
 
 An arm should see only its scenario and its own Taskrail binary (T-411). The
@@ -226,6 +265,7 @@ that executes, and passes these paths in the request:
 - `SkillsRoot` is a copy of the arm's skill package, outside the repository. It
   holds every skill, because `autonomous-recovery` follows a sibling.
 - `Executable` is a copy of the arm's binary.
+- `ObserveAgent` runs the agent and records its [writes](#agent-writes).
 - `Env` is the environment to start from. Its `PATH` begins with the directory
   of `Executable`. It omits relative directories and every other directory that
   has a `taskrail` or a source executable, together with all other tools there.
@@ -268,16 +308,38 @@ The runner sees only the request and the returned facts. The adapter must:
    `Executable`, for example with `command -v taskrail`, and that `TASKRAIL` is
    unset. A login shell can rebuild `PATH` from the user's profile, which the
    runner cannot see.
-7. After every setup action, starting with `git init`, record in
-   `git_changed_paths` what `git status --untracked-files=all` lists, and set
-   `git_changed_paths_observed`.
-8. Before returning, stop every process of the arm and copy the final repository
-   and other evidence to `RawRoot`, without symbolic links. The raw digest does
-   not cover `.git`, so save needed Git output as files.
+7. After every setup action, starting with `git init`, and after every action,
+   record in `git_changed_paths` what
+   `git status --porcelain=v1 -z --untracked-files=all` lists, without the two
+   status letters and the space, and set `git_changed_paths_observed`. After a
+   rename or copy, the next field is the original path and has no status letters;
+   record both paths.
+8. Run the agent through `ObserveAgent(status, agent)`, after the last setup
+   action and before the first action.
+   - `status` runs `Executable` with `status --json` in `FixtureRoot` and returns
+     its standard output unchanged, or nil if the command fails. The runner calls
+     it before and after the agent. Do not build or repair this output.
+   - `agent` runs the agent and returns only when all of its processes have
+     stopped. `ObserveAgent` returns its error.
+   - Wrap a retry or a further turn in `ObserveAgent` as well. The first call
+     sets the starting point and the last one the end, so everything in between
+     counts as the agent's.
+   - Between the last setup action and the end of the last call, run no setup or
+     action command and add nothing to `FixtureRoot` yourself. This includes
+     provider configuration, logs, and transcripts, so configure the provider to
+     keep its own files elsewhere. The runner cannot tell them from the agent's.
+9. Do not write `agent-writes.json` to `RawRoot`. The runner refuses such an arm.
+10. Before returning, stop every process of the arm and copy the final repository
+    to a subdirectory of `RawRoot`, and other evidence to `RawRoot`, without
+    symbolic links. The raw digest does not cover any `.git` directory, so save
+    needed Git output as files elsewhere, together with `.git/info/exclude`,
+    `.git/config`, and the targets of links, which the reviewer needs to judge
+    the agent writes.
 
 In a container, mount only the arm's workspace, which is the parent directory of
 `FixtureRoot`, at the same absolute path, and use binaries built for the
-container's platform.
+container's platform. The runner reads `FixtureRoot` from its own side of the
+mount, so files that exist only inside the container are not observed.
 
 This isolation reduces accidental access. It does not confine a process: an agent
 that searches the file system can still open the source executables, the registry,

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-25T23:59:21Z"
+updated_at: "2026-12-26T01:32:51Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-411-isolate-eval-sandbox-metadata at 2026-12-25T23:59:21Z id 1db6f098c2ecf9b3be87e83b039c49cb
-last_verification_id: 1db6f098c2ecf9b3be87e83b039c49cb
-last_verified_completion_id: ac1014d6928eb03e2bb6d2baaef842d1
+last_verification_result: pass for T-412-observe-ignored-eval-writes at 2026-12-26T01:32:51Z id 05ab369b1aec47729ea5042052aab645
+last_verification_id: 05ab369b1aec47729ea5042052aab645
+last_verified_completion_id: 0c42d11fd3df92ffa7839d3dce72b442
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-411-isolate-eval-sandbox-metadata at 2026-12-25T23:59:21Z id 1db6f098c2ecf9b3be87e83b039c49cb
+- pass for T-412-observe-ignored-eval-writes at 2026-12-26T01:32:51Z id 05ab369b1aec47729ea5042052aab645
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 83
+- todo: 82
 - in_progress: 0
-- completed: 416
+- completed: 417
 - blocked: 0
 - cancelled: 0

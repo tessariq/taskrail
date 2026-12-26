@@ -213,6 +213,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   `seed.json` and with only its own `taskrail` on the supplied `PATH`. Callers
   supply both binaries and skill packages; a digest mismatch or a harness file
   in the setup facts stops the run.
+- Maintainer skill evaluations record what changed in an arm's repository while
+  the agent ran, including local storage, ignored files, and ignore rules. An
+  adapter that does not use the new observation is recorded as not observed.
 - Sequential `taskrail loop` children can each complete and verify a task in one
   invocation without colliding on the prior child's verification identity.
 - `taskrail loop` gives each staged executable a unique hash-prefixed path, so
