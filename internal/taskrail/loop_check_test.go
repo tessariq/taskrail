@@ -85,6 +85,11 @@ func TestLoopCheckExecution(t *testing.T) {
 			}
 			if mode == "timeout" || mode == "close-output" {
 				timeout := 3 * time.Second
+				if runtime.GOOS == "windows" {
+					// The limit also covers the task child, which can exceed
+					// 3 seconds on a slow Windows runner.
+					timeout = 10 * time.Second
+				}
 				input.Timeout = &timeout
 			}
 			report, err := svc.LoopExecute(context.Background(), input)
@@ -186,7 +191,7 @@ func main() {
  case "build": c := exec.Command("go", "test", "./..."); c.Stdout = os.Stdout; c.Stderr = os.Stderr; if c.Run() != nil { os.Exit(7) }
  case "final-fail": data, _ := os.ReadFile(os.Getenv("LOOP_CHECK_RECORD")); n := 0; for _, b := range data { if b == '\n' { n++ } }; if n == 4 { os.Exit(7) }
  case "timeout": time.Sleep(30*time.Second)
- case "close-output": os.Stdout.Close(); os.Stderr.Close(); time.Sleep(6*time.Second)
+ case "close-output": os.Stdout.Close(); os.Stderr.Close(); time.Sleep(30*time.Second)
  case "signal": p, _ := os.FindProcess(os.Getpid()); p.Signal(os.Interrupt); time.Sleep(time.Second); os.Exit(90)
  case "worktree": os.WriteFile("check-write.txt", []byte("changed"), 0600)
  case "ignored": os.WriteFile("ignored-check.txt", []byte("changed"), 0600)
