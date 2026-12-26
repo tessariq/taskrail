@@ -1,7 +1,6 @@
 package taskrail
 
 import (
-	"bytes"
 	"encoding/json"
 	"maps"
 	"os"
@@ -716,110 +715,4 @@ func TestApplyImportDraftV1IgnoresLegacyBodyAndUsesStandardScaffold(t *testing.T
 	if strings.Contains(data, "loop_policy:") || strings.Contains(data, "loop_reason:") {
 		t.Fatalf("imported task must remain implicitly held: %q", data)
 	}
-}
-
-func TestApplyImportDraftV2PublishesExactReviewedBodies(t *testing.T) {
-	svc := applyFixture(t)
-	writeFile(t, filepath.Join(svc.paths.RepoRoot, ".taskrail", "config.yml"), layout2Marker("committed", "specs", "planning"))
-	upgradeStateFixtureToSchema2(t, svc.paths.StateFile)
-	svc = newTestService(t, svc.paths.RepoRoot, time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC))
-	files, subjects := decompositionGolden()
-	exactBody := "  ## Description  \r\n\r\nDeliver exact bytes.  \r\n\r\n### Boundary\r\n\r\nKeep CRLF.\r\n\r\n## Acceptance\r\n\r\n- Works.\r\n\r\n## Verification Notes\r\n\r\n- Test it.\r\n\r\n## Implementation Notes\r\n"
-	rawBody, err := json.Marshal(exactBody)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files["draft.json"] = bytes.Replace(files["draft.json"], []byte(`"body":"## Description\n\nDeliver one outcome.\n\n## Acceptance\n\n- Works.\n\n## Verification Notes\n\n- Test it."`), []byte(`"body":`+string(rawBody)), 1)
-	refreshDecompositionFinalDigests(files)
-	writeTask(t, svc.paths.RepoRoot, "T-240-implement-the-normative-review-schema-decoders", "Existing dependency", "completed", "medium", "specs/v0.1.0.md#summary", nil)
-	writeFile(t, filepath.Join(svc.paths.RepoRoot, "specs", "v0.5.0.md"), string(subjects.Spec))
-	statePath := filepath.Join(svc.paths.RepoRoot, "planning", "STATE.md")
-	state := strings.Replace(readBytes(t, statePath), "active_spec_version: v0.1.0\nactive_spec_path: specs/v0.1.0.md", "active_spec_version: v0.5.0\nactive_spec_path: specs/v0.5.0.md", 1)
-	writeFile(t, statePath, state)
-
-	specReviewDir := filepath.Join(svc.paths.RepoRoot, filepath.FromSlash("planning/reviews/spec/v0.5.0/spec-review-1"))
-	for name, data := range subjects.SpecReviewFiles {
-		writeFile(t, filepath.Join(specReviewDir, name), string(data))
-	}
-	bundleDir := filepath.Join(svc.paths.RepoRoot, filepath.FromSlash("planning/reviews/decomposition/v0.5.0/decomposition-1"))
-	for name, data := range files {
-		writeFile(t, filepath.Join(bundleDir, name), string(data))
-	}
-
-	requireRecoveryDirectoryDurability(t, svc.paths.RepoRoot)
-	result, err := svc.ApplyImportDraft(ApplyDraftInput{
-		DraftPath:          "planning/reviews/decomposition/v0.5.0/decomposition-1/draft.json",
-		ExpectSHA256:       digestRaw(files["draft.json"]),
-		ReviewManifestPath: "planning/reviews/decomposition/v0.5.0/decomposition-1/manifest.json",
-		ExpectReviewSHA256: digestRaw(files["manifest.json"]),
-	})
-	if err != nil {
-		t.Fatalf("apply reviewed draft: %v", err)
-	}
-	if len(result.Tasks) != 2 {
-		t.Fatalf("created tasks = %+v", result.Tasks)
-	}
-	for i, created := range result.Tasks {
-		data := readBytes(t, filepath.Join(svc.paths.RepoRoot, created.Path))
-		if !strings.Contains(data, "\n---\n\n# "+created.TaskID+" ") {
-			t.Fatalf("%s is missing generated heading: %q", created.TaskID, data)
-		}
-		if !strings.HasSuffix(data, filesBody(t, files["draft.json"], i)) {
-			t.Fatalf("%s did not preserve reviewed body bytes", created.TaskID)
-		}
-		if strings.Contains(data, "loop_policy:") || strings.Contains(data, "loop_reason:") {
-			t.Fatalf("%s must remain implicitly held: %q", created.TaskID, data)
-		}
-	}
-	if body := filesBody(t, files["draft.json"], 0); body != exactBody {
-		t.Fatalf("decoded body = %q, want exact CRLF body %q", body, exactBody)
-	}
-}
-
-func TestApplyImportDraftV2RejectsLegacySpecReviewBundle(t *testing.T) {
-	svc := applyFixture(t)
-	writeFile(t, filepath.Join(svc.paths.RepoRoot, ".taskrail", "config.yml"), layout2Marker("committed", "specs", "planning"))
-	upgradeStateFixtureToSchema2(t, svc.paths.StateFile)
-	svc = newTestService(t, svc.paths.RepoRoot, time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC))
-	files, subjects := decompositionGolden()
-	previousDigest := digestRaw(subjects.SpecReviewFiles["manifest.json"])
-	legacy := legacySpecReviewForDecomposition(subjects.Spec)
-	files["manifest.json"] = []byte(strings.Replace(string(files["manifest.json"]), previousDigest, digestRaw(legacy["manifest.json"]), 1))
-	writeTask(t, svc.paths.RepoRoot, "T-240-implement-the-normative-review-schema-decoders", "Existing dependency", "completed", "medium", "specs/v0.1.0.md#summary", nil)
-	writeFile(t, filepath.Join(svc.paths.RepoRoot, "specs", "v0.5.0.md"), string(subjects.Spec))
-	statePath := filepath.Join(svc.paths.RepoRoot, "planning", "STATE.md")
-	state := strings.Replace(readBytes(t, statePath), "active_spec_version: v0.1.0\nactive_spec_path: specs/v0.1.0.md", "active_spec_version: v0.5.0\nactive_spec_path: specs/v0.5.0.md", 1)
-	writeFile(t, statePath, state)
-
-	specReviewDir := filepath.Join(svc.paths.RepoRoot, filepath.FromSlash("planning/reviews/spec/v0.5.0/spec-review-1"))
-	for name, data := range legacy {
-		writeFile(t, filepath.Join(specReviewDir, name), string(data))
-	}
-	bundleDir := filepath.Join(svc.paths.RepoRoot, filepath.FromSlash("planning/reviews/decomposition/v0.5.0/decomposition-1"))
-	for name, data := range files {
-		writeFile(t, filepath.Join(bundleDir, name), string(data))
-	}
-
-	before := snapshotTree(t, svc.paths.RepoRoot)
-	_, err := svc.ApplyImportDraft(ApplyDraftInput{
-		DraftPath:          "planning/reviews/decomposition/v0.5.0/decomposition-1/draft.json",
-		ExpectSHA256:       digestRaw(files["draft.json"]),
-		ReviewManifestPath: "planning/reviews/decomposition/v0.5.0/decomposition-1/manifest.json",
-		ExpectReviewSHA256: digestRaw(files["manifest.json"]),
-	})
-	if err == nil || MachineFailureFor(err).Code != MachineCodeInvalidProposal || !strings.Contains(err.Error(), "schema_version 2") {
-		t.Fatalf("apply reviewed draft error = %v, want schema_version 2 invalid_proposal refusal", err)
-	}
-	if after := snapshotTree(t, svc.paths.RepoRoot); !maps.Equal(before, after) {
-		t.Fatal("legacy post-spec review refusal changed the repository")
-	}
-}
-
-func filesBody(t *testing.T, draft []byte, index int) string {
-	t.Helper()
-	decoded, err := decodeReviewedDraft(draft)
-	if err != nil {
-		t.Fatalf("decode reviewed draft: %v", err)
-	}
-	return decoded.Tasks[index].Body
 }

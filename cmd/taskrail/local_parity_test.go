@@ -63,6 +63,8 @@ var inheritedLocalCommandForms = []struct {
 	{"import", "preview", "reader", false, "TestImplicitLocalBootstrapExclusions"},
 	{"import", "emit-prompt", "reader", false, "TestWriterCommandsPublishTheCommonEnvelope"},
 	{"import", "apply", "writer", true, "TestStructuralWritersUseLocalStorageAndLogicalPaths"},
+	{"import", "reviewed preview", "reader", false, "TestReviewedImportPreviewsAndAppliesInBothStorageModes"},
+	{"import", "reviewed apply", "writer", true, "TestReviewedImportPreviewsAndAppliesInBothStorageModes"},
 	{"prompt list", "default", "reader", false, "TestImplicitLocalBootstrapExclusions"},
 	{"prompt show", "default", "reader", false, "TestImplicitLocalBootstrapExclusions"},
 	{"prompt render", "default", "reader", false, "TestImplicitLocalBootstrapExclusions"},
@@ -91,7 +93,8 @@ var inheritedLocalFormKeys = []string{
 	"task dependency remove apply", "task loop list default", "task loop allow default",
 	"task loop hold default", "task loop clear default", "spec list default",
 	"spec show default", "spec add default", "spec diff default", "spec activate default",
-	"import preview", "import emit-prompt", "import apply", "prompt list default",
+	"import preview", "import emit-prompt", "import apply",
+	"import reviewed preview", "import reviewed apply", "prompt list default",
 	"prompt show default", "prompt render default", "review publish preview",
 	"review publish apply", "review show default", "lock status default", "lock clear default",
 	"recover preview", "recover apply", "loop dry-run", "loop execute",
@@ -144,6 +147,7 @@ func TestInheritedLocalCommandEvidenceOwnersExist(t *testing.T) {
 		"../../internal/taskrail/storage_neutral_test.go", "../../internal/taskrail/task_show_test.go",
 		"../../internal/taskrail/init_local_test.go", "../../internal/taskrail/review_publish_test.go",
 		"../../internal/taskrail/lock_test.go", "../../internal/taskrail/recover_test.go",
+		"../../internal/taskrail/import_reviewed_test.go",
 	}
 	var sources strings.Builder
 	for _, name := range files {
@@ -169,7 +173,7 @@ func TestInheritedLocalCommandBootstrapPolicy(t *testing.T) {
 		}
 	}
 	want := []string{
-		"complete default", "block default", "import apply", "loop execute", "next default",
+		"complete default", "block default", "import apply", "import reviewed apply", "loop execute", "next default",
 		"repair apply", "spec activate default", "spec add default", "start default", "task author apply",
 		"task loop allow default", "task loop clear default", "task loop hold default", "task new default",
 		"task rename apply", "task repoint apply", "task release apply", "unblock default", "verify default",

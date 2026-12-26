@@ -148,7 +148,7 @@ func implicitLocalBootstrapCommand(cmd *cobra.Command) bool {
 	case "repair":
 		return cmd.Flags().Lookup("apply") != nil && cmd.Flags().Lookup("apply").Value.String() == "true"
 	case "import":
-		return cmd.Flags().Lookup("apply") != nil && cmd.Flags().Lookup("apply").Value.String() != ""
+		return cmd.Flags().Lookup("apply") != nil && strings.TrimSpace(cmd.Flags().Lookup("apply").Value.String()) != ""
 	case "loop":
 		return cmd.Flags().Lookup("dry-run") != nil && cmd.Flags().Lookup("dry-run").Value.String() == "false"
 	default:

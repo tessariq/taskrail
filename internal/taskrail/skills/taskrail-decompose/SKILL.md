@@ -107,9 +107,16 @@ Installed adopter repositories skip this source-only guard.
 10. **Publish immutable evidence.** Re-run the source guard and the same command
     without `--dry-run`. Consume the returned destination. Publication preserves
     exact bytes in an absent durable directory and does not create tasks.
-11. **Apply by digest.** Read the published `draft.json` and `manifest.json`
-    through `review show`, record their returned exact digests, run the source
-    guard, then execute
+11. **Preview, then apply by digest.** Read the published `draft.json` and
+    `manifest.json` through `review show <path> --json` and record their
+    returned exact digests. `<published>` is the logical destination from step
+    10 in both storage modes; never prepend a storage root. Preview the import,
+    which writes nothing:
+    `${TASKRAIL:-taskrail} import <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json`.
+    It checks the same inputs and resulting tasks as the apply and reports
+    `applied:false` with the task IDs, paths, and resulting coverage. Stop on a
+    refusal or an unexpected task or coverage result. Then run the source guard
+    and execute the same operands with `--apply`:
     `${TASKRAIL:-taskrail} import --apply <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json`.
     Never apply proposal bytes or substitute freshly serialized content.
 12. **Validate.** Run `${TASKRAIL:-taskrail} validate --json` and

@@ -254,20 +254,32 @@ func TestImportApplyAndReviewPublishRefuseLayout1(t *testing.T) {
 		assertRefusalLeftTreeUnchanged(t, before, snapshotTree(t, repo))
 	})
 
-	t.Run("import --apply reviewed v2 bundle", func(t *testing.T) {
+	t.Run("import reviewed v2 bundle", func(t *testing.T) {
 		t.Parallel()
 
 		repo := seedLayout1Repo(t)
-		// Only the draft's schema version is needed to route to the reviewed
-		// path, which proves the gate refuses before the bundle is decoded.
-		writeFile(t, filepath.Join(repo, "planning", "imports", "draft.json"), `{"schema_version":2}`)
 		before := snapshotTree(t, repo)
 
-		_, err := layout1Service(t, repo).ApplyImportDraft(ApplyDraftInput{DraftPath: "planning/imports/draft.json"})
-		if failure := MachineFailureFor(err); failure.Code != MachineCodeIncompatibleLayout {
-			t.Fatalf("reviewed import at layout 1 = %v (%s), want incompatible_layout", err, failure.Code)
+		// The empty input names no bundle, which proves the gate refuses first.
+		svc := layout1Service(t, repo)
+		for form, run := range map[string]func(ReviewedImportInput) (ReviewedImportResult, error){
+			"preview": svc.PreviewReviewedImport, "apply": svc.ApplyReviewedImport,
+		} {
+			_, err := run(ReviewedImportInput{})
+			if failure := MachineFailureFor(err); failure.Code != MachineCodeIncompatibleLayout {
+				t.Fatalf("reviewed import %s at layout 1 = %v (%s), want incompatible_layout", form, err, failure.Code)
+			}
 		}
 		assertRefusalLeftTreeUnchanged(t, before, snapshotTree(t, repo))
+
+		// Without its marker the repository is still layout 1, not uninitialized.
+		if err := os.Remove(markerFile(repo)); err != nil {
+			t.Fatal(err)
+		}
+		_, err := layout1Service(t, repo).PreviewReviewedImport(ReviewedImportInput{})
+		if failure := MachineFailureFor(err); failure.Code != MachineCodeIncompatibleLayout {
+			t.Fatalf("reviewed import of an unmarked repository = %v (%s), want incompatible_layout", err, failure.Code)
+		}
 	})
 
 	t.Run("review publish workflow", func(t *testing.T) {

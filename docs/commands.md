@@ -19,7 +19,7 @@ Taskrail commands intentionally use different write conventions based on risk:
 | Lifecycle/state writers | `next`, `start`, `complete`, `block`, `unblock`, `task release`, `verify`, `spec activate`, `task new` | Rewrite `STATE.md` and sometimes task files; inspect `git status` afterward. |
 | Operator lock recovery | `lock clear <lock-id> --expect-sha256 <digest>` | Removes only the unchanged mutation lock observed via `lock status`; refuses a provably live same-host owner and never touches retained transaction data. Never rewrites tracked planning state. |
 | Operator transaction recovery | `recover <transaction-id> [--take-over-lock <lock-id> --expect-sha256 <digest>] [--apply]` | Previews the single safe action a retained durable transaction derives (restore-original, accept-candidate, clear-fence); `--apply` performs exactly that action. A held lock requires the paired, exact observed takeover operands; a live same-host owner still refuses. |
-| Reviewed import writer | `import --apply <draft>` | Validates an external draft and writes its bounded task/spec/state set. |
+| Reviewed import writer | `import --apply <draft>` | Validates an external draft and writes its bounded task/spec/state set. Without `--apply`, every `import` form only previews and writes nothing. |
 | Review publisher | `review publish --type task\|spec\|decomposition\|workflow` | Validates an ignored proposal and exact reviewed subjects; `--dry-run` is read-only. Workflow apply durably publishes its report and `INDEX.json` as one recoverable pair; other types create one absent review session directory. Neither changes task lifecycle or planning state. |
 
 `next` is not a read-only selection probe: it persists `next_action` and
@@ -456,3 +456,33 @@ publishes it as one transaction. A source or destination race refuses with
 `write_conflict`; handled publication failures roll back unchanged candidates
 and preserve any external edits with common transaction evidence. A successful
 result names only the spec and tasks that were committed.
+
+### Reviewed decompositions
+
+A decomposition published with `review publish --type decomposition` is imported
+by its logical paths and exact digests. Preview it, then apply it:
+
+```sh
+taskrail import <published>/draft.json \
+  --expect-sha256 <draft-sha256> \
+  --review-manifest <published>/manifest.json \
+  --expect-review-sha256 <manifest-sha256>
+taskrail import --apply <published>/draft.json \
+  --expect-sha256 <draft-sha256> \
+  --review-manifest <published>/manifest.json \
+  --expect-review-sha256 <manifest-sha256>
+```
+
+`<published>` is `planning/reviews/decomposition/<version>/<session>` in committed
+and in local storage; a physical `.taskrail/local/` path is refused. Run
+`review show <path> --json` on each file to read its digest.
+
+The preview checks the same inputs and the same resulting tasks as the apply,
+takes no lock, and writes nothing. It cannot tell whether the apply will get the
+lock or can write its files. Both report the same tasks and resulting coverage;
+`applied` in the JSON result tells them apart. The three flags belong together:
+a partial set, or one combined with `--emit-prompt` or a `--to` target other
+than `tasks`, is `invalid_arguments`.
+
+If an apply is killed after it began to write, run `lock status` to find the
+retained transaction and `recover` to finish or undo the whole import.

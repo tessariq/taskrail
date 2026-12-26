@@ -70,15 +70,9 @@ func Run(ctx context.Context, own Ownership, repo repolock.Repository, req Reque
 	if err != nil {
 		return Result{}, err
 	}
-	entries, err := prepareEntries(store, req)
+	entries, preview, err := prepareValidated(store, id, req)
 	if err != nil {
 		return Result{}, err
-	}
-	preview := evidence(entries)
-	if req.Validate != nil {
-		if err := req.Validate(preview); err != nil {
-			return Result{}, failure(KindValidation, id, "", preview, err)
-		}
 	}
 	if err := persistPreparation(store, id, req.Command, entries); err != nil {
 		return Result{}, failure(KindRecovery, id, PhasePrepared, preview, err)
@@ -117,6 +111,31 @@ func Run(ctx context.Context, own Ownership, repo repolock.Repository, req Reque
 		return Result{}, err
 	}
 	return completeRun(ctx, store, id, req.Command, entries, current)
+}
+
+// Check runs the checks Run makes before its first write: the request shape,
+// every member's current state, and the caller's validator. It needs no
+// ownership and writes nothing, so a preview refuses what its apply would (T-503).
+func Check(repo repolock.Repository, req Request) error {
+	if err := req.validate(repo); err != nil {
+		return err
+	}
+	_, _, err := prepareValidated(&store{repo: repo}, "", req)
+	return err
+}
+
+func prepareValidated(store *store, id string, req Request) ([]*transactionEntry, []Evidence, error) {
+	entries, err := prepareEntries(store, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	preview := evidence(entries)
+	if req.Validate != nil {
+		if err := req.Validate(preview); err != nil {
+			return nil, nil, failure(KindValidation, id, "", preview, err)
+		}
+	}
+	return entries, preview, nil
 }
 
 // publishRunCandidates advances to the publishing phase and publishes every
@@ -255,8 +274,9 @@ func prepareEntries(store *store, req Request) ([]*transactionEntry, error) {
 		}
 		return strings.Compare(a.manifest.Reported, b.manifest.Reported)
 	})
+	trees := map[string]durablefs.TreeSnapshot{}
 	for _, entry := range entries {
-		observed, content, err := observe(store, entry.manifest.Kind, entry.manifest.Path)
+		observed, content, err := observeWithTrees(store, entry.manifest.Kind, entry.manifest.Path, trees)
 		if err != nil {
 			return nil, err
 		}

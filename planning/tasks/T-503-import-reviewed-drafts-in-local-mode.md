@@ -1,11 +1,16 @@
 ---
 id: T-503-import-reviewed-drafts-in-local-mode
 title: Preview and apply reviewed drafts in both storage modes
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#adversarial-spec-to-task-decomposition
 dependencies: []
-updated_at: "2026-12-26T03:25:23Z"
+updated_at: "2026-12-26T08:11:15Z"
+completion_id: "67bab442b376b57e06d49ecba0bdf9b8"
+last_verification_id: "814be36170a0d08d9b9d0cc5b95ee58b"
+last_verification_result: pass
+last_verified_at: "2026-12-26T08:11:15Z"
+last_verified_completion_id: "67bab442b376b57e06d49ecba0bdf9b8"
 ---
 
 # T-503-import-reviewed-drafts-in-local-mode Preview and apply reviewed drafts in both storage modes
@@ -32,3 +37,6 @@ Outcome: a published decomposition can be previewed and applied in both storage 
 - Real CLI: publish, preview and apply in both modes; a stale draft digest, a stale manifest digest, and a missing file in both modes.
 
 ## Implementation Notes
+
+- 2026-12-26T08:11:15Z: Preview and apply share one candidate and read everything through active storage. Follow-ups: T-518 to T-521.
+- 2026-12-26T08:11:15Z: verification pass id 814be36170a0d08d9b9d0cc5b95ee58b previous none completion 67bab442b376b57e06d49ecba0bdf9b8

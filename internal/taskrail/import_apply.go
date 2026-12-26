@@ -1,22 +1,17 @@
 package taskrail
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/tessariq/taskrail/internal/durabletx"
-	"github.com/tessariq/taskrail/internal/repolock"
 	"github.com/tessariq/taskrail/internal/repotx"
-	"gopkg.in/yaml.v3"
 )
 
 // Agent-driven apply (T-034): `taskrail import --apply <draft.json>` ingests an
@@ -28,155 +23,10 @@ import (
 
 // ApplyDraftInput names the draft file to ingest (repo-relative or absolute).
 type ApplyDraftInput struct {
-	DraftPath          string
-	ExpectSHA256       string
-	ReviewManifestPath string
-	ExpectReviewSHA256 string
+	DraftPath string
 }
 
-// applyReviewedImportDraft admits only an immutable decomposition publication.
-// The bundle decoder proves its review bindings before this writer stages exact
-// reviewed bodies into ordinary task candidates.
-func (s *Service) applyReviewedImportDraft(input ApplyDraftInput) (result ApplyDraftResult, err error) {
-	transactionID, err := newMigrationTransactionID()
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	lock, err := acquireMutationLock(context.Background(), repolock.Request{
-		Repository: s.paths.LockRepository(), Command: "import", TransactionID: transactionID,
-		Capability: repolock.Capability{Commands: []string{"import"}},
-	})
-	if err != nil {
-		return ApplyDraftResult{}, writerLockError(err)
-	}
-	defer func() {
-		if releaseErr := lock.Release(); releaseErr != nil && err == nil {
-			err = WithMachineErrorCode(MachineCodeRepositoryInvalid, releaseErr)
-		}
-	}()
-	if err := s.requireCurrentLayout("import --apply"); err != nil {
-		return ApplyDraftResult{}, err
-	}
-	data, draftPath, err := s.readImportDraftBytes(input.DraftPath)
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	return s.applyReviewedImportDraftLocked(lock, input, data, draftPath)
-}
-
-func (s *Service) applyReviewedImportDraftLocked(own durabletx.Ownership, input ApplyDraftInput, draftBytes []byte, draftPath string) (ApplyDraftResult, error) {
-	files, manifestPath, err := s.readPublishedDecompositionFiles(input, draftBytes, draftPath)
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	state, tasks, err := s.loadStateAndTasks()
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	if path.Base(path.Dir(path.Dir(input.ReviewManifestPath))) != state.Frontmatter.ActiveSpecVersion {
-		return ApplyDraftResult{}, WithMachineErrorCode(MachineCodeInvalidProposal, errors.New("published decomposition directory does not match selected spec version"))
-	}
-	manifest, err := decodeDecompositionManifest(files["manifest.json"])
-	if err != nil {
-		return ApplyDraftResult{}, WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("manifest.json: %w", err))
-	}
-	if manifest.SpecPath != state.Frontmatter.ActiveSpecPath {
-		return ApplyDraftResult{}, WithMachineErrorCode(MachineCodeInvalidProposal, errors.New("reviewed import must target the selected active spec"))
-	}
-	specPath, err := s.paths.physicalSpecPath(manifest.SpecPath)
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	spec, err := os.ReadFile(specPath)
-	if err != nil {
-		return ApplyDraftResult{}, reviewInputError("read selected spec", err)
-	}
-	specReviewFiles, err := s.readDecompositionSpecReview(manifest.SpecReviewManifestPath, state.Frontmatter.ActiveSpecVersion)
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	taskIDs := make(map[string]struct{}, len(tasks))
-	for _, task := range tasks {
-		taskIDs[task.Frontmatter.ID] = struct{}{}
-	}
-	bundle, err := DecodeDecompositionBundle(files, DecompositionSubjects{
-		SpecPath: manifest.SpecPath, Spec: spec, SpecReviewManifestPath: manifest.SpecReviewManifestPath,
-		SpecReviewFiles: specReviewFiles, TaskIDs: taskIDs,
-	})
-	if err != nil {
-		return ApplyDraftResult{}, WithMachineErrorCode(MachineCodeInvalidProposal, err)
-	}
-	if path.Base(path.Dir(input.ReviewManifestPath)) != bundle.Manifest.SessionID {
-		return ApplyDraftResult{}, WithMachineErrorCode(MachineCodeInvalidProposal, errors.New("published decomposition directory does not match manifest session identity"))
-	}
-	draft := ImportDraft{SchemaVersion: 2, Target: "tasks", Tasks: bundle.Draft.Tasks}
-	baseline := s.validateInMemory(state, tasks)
-	if !baseline.Valid {
-		return ApplyDraftResult{}, WithMachineErrorCode(MachineCodeValidationFailed,
-			fmt.Errorf("reviewed import requires a valid repository baseline: %s", strings.Join(baseline.Violations, "; ")))
-	}
-	if err := s.preflightImportDraft(tasks, draft); err != nil {
-		return ApplyDraftResult{}, WithMachineErrorCode(MachineCodeInvalidProposal, err)
-	}
-	result, published, preview, err := s.buildImportCandidate(draft, state, tasks, true)
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	stateBytes, err := s.marshalState(state)
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	published = append([]repotx.Candidate{managedCandidate(s.reportedStatePath(), s.paths.StateFile, stateBytes)}, published...)
-	consumed, err := s.importApplyConsumedPaths(preview, preview[len(tasks):], published, files, manifestPath, manifest.SpecReviewManifestPath, specReviewFiles)
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	inputs, err := snapshotImportInputs(candidatePaths(consumed, published))
-	if err != nil {
-		return ApplyDraftResult{}, err
-	}
-	request := durabletx.Request{
-		Command: "import", Consumed: durableImportPaths(consumed), Members: durableImportMembers(published),
-		Validate: func(evidence []durabletx.Evidence) error {
-			if durableBeforeCandidate(evidence) && !sameImportInputs(inputs) {
-				return errImportInputChanged
-			}
-			if candidateIntroducesViolations(ValidationResult{Violations: s.validateState(state)}, baseline) {
-				return errors.New("import candidate failed validation")
-			}
-			return nil
-		},
-	}
-	if _, err := durabletx.Run(context.Background(), own, s.paths.LockRepository(), request); err != nil {
-		return ApplyDraftResult{}, writerTransactionError(err)
-	}
-	return result, nil
-}
-
-// importApplyConsumedPaths is the consumed set of a reviewed import: the
-// writer's ordinary reads minus anything it publishes, plus every file of the
-// published decomposition bundle and of the spec review it cites.
-func (s *Service) importApplyConsumedPaths(preview, created []*Task, published []repotx.Candidate, files map[string][]byte, manifestPath, specReviewManifestPath string, specReviewFiles map[string][]byte) ([]repotx.Path, error) {
-	consumed, err := writerConsumedPaths(s.paths, preview, created...)
-	if err != nil {
-		return nil, err
-	}
-	consumed = importApplyUnpublished(consumed, published)
-	for name := range files {
-		consumed = append(consumed, repotx.Path{Kind: repotx.Managed, Reported: path.Join(path.Dir(relPath(s.paths.RepoRoot, manifestPath)), name), Physical: filepath.Join(filepath.Dir(manifestPath), name)})
-	}
-	for name := range specReviewFiles {
-		logical := path.Join(path.Dir(specReviewManifestPath), name)
-		physical, err := s.paths.physicalManagedPath(logical)
-		if err != nil {
-			return nil, err
-		}
-		consumed = append(consumed, repotx.Path{Kind: repotx.Managed, Reported: logical, Physical: physical})
-	}
-	return consumed, nil
-}
-
-func importApplyParseV1Draft(data []byte, input ApplyDraftInput) (ImportDraft, error) {
+func importApplyParseV1Draft(data []byte) (ImportDraft, error) {
 	var version struct {
 		SchemaVersion int `json:"schema_version"`
 	}
@@ -184,14 +34,12 @@ func importApplyParseV1Draft(data []byte, input ApplyDraftInput) (ImportDraft, e
 		return ImportDraft{}, WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("parse import draft: %w", err))
 	}
 	if version.SchemaVersion == 2 {
-		return ImportDraft{}, WithMachineErrorCode(MachineCodeSourceChanged, errors.New("import draft changed while acquiring the writer lock"))
+		return ImportDraft{}, WithMachineErrorCode(MachineCodeInvalidDigest,
+			errors.New("an ImportDraft v2 requires --expect-sha256, --review-manifest, and --expect-review-sha256"))
 	}
 	draft, err := ParseImportDraft(data)
 	if err != nil {
 		return ImportDraft{}, WithMachineErrorCode(MachineCodeInvalidProposal, err)
-	}
-	if input.ExpectSHA256 != "" || input.ReviewManifestPath != "" || input.ExpectReviewSHA256 != "" {
-		return ImportDraft{}, invalidArgumentsf("reviewed import flags require an ImportDraft v2")
 	}
 	if violations := ValidateImportDraft(draft); len(violations) > 0 {
 		return ImportDraft{}, WithMachineErrorCode(MachineCodeInvalidProposal,
@@ -246,63 +94,6 @@ func (s *Service) importApplyV1Validator(state *State, baseline ValidationResult
 	}
 }
 
-func (s *Service) readPublishedDecompositionFiles(input ApplyDraftInput, draftBytes []byte, draftPath string) (map[string][]byte, string, error) {
-	if !reviewDigest.MatchString(input.ExpectSHA256) || !reviewDigest.MatchString(input.ExpectReviewSHA256) {
-		return nil, "", WithMachineErrorCode(MachineCodeInvalidDigest, errors.New("reviewed import requires lower-case expected draft and manifest SHA-256 digests"))
-	}
-	if digestRaw(draftBytes) != input.ExpectSHA256 {
-		return nil, "", WithMachineErrorCode(MachineCodeSourceChanged, errors.New("reviewed draft digest does not match --expect-sha256"))
-	}
-	draftLogical := filepath.ToSlash(relPath(s.paths.RepoRoot, draftPath))
-	manifestLogical := strings.TrimSpace(input.ReviewManifestPath)
-	if filepath.IsAbs(manifestLogical) || filepath.ToSlash(manifestLogical) != manifestLogical || path.Clean(manifestLogical) != manifestLogical || path.Base(draftLogical) != "draft.json" || path.Base(manifestLogical) != "manifest.json" || path.Dir(draftLogical) != path.Dir(manifestLogical) {
-		return nil, "", invalidArgumentsf("reviewed import requires published draft.json and manifest.json from one canonical directory")
-	}
-	parts := strings.Split(path.Dir(draftLogical), "/")
-	if len(parts) != 5 || parts[0] != s.paths.LogicalPlanningDir || parts[1] != "reviews" || parts[2] != "decomposition" || !isPortableReviewKey(parts[4]) {
-		return nil, "", WithMachineErrorCode(MachineCodeInvalidProposal, errors.New("reviewed draft is not a published decomposition bundle"))
-	}
-	manifestPath, err := s.paths.physicalManagedPath(manifestLogical)
-	if err != nil {
-		return nil, "", err
-	}
-	entries, err := os.ReadDir(filepath.Dir(manifestPath))
-	if err != nil {
-		return nil, "", reviewInputError("inspect published decomposition bundle", err)
-	}
-	files := make(map[string][]byte, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			return nil, "", WithMachineErrorCode(MachineCodeInvalidProposal, errors.New("published decomposition bundle contains a directory"))
-		}
-		data, err := os.ReadFile(filepath.Join(filepath.Dir(manifestPath), entry.Name()))
-		if err != nil {
-			return nil, "", reviewInputError("read published decomposition bundle", err)
-		}
-		files[entry.Name()] = data
-	}
-	if !slices.Equal(files["draft.json"], draftBytes) || digestRaw(files["manifest.json"]) != input.ExpectReviewSHA256 {
-		return nil, "", WithMachineErrorCode(MachineCodeSourceChanged, errors.New("published decomposition inputs changed or manifest digest does not match"))
-	}
-	return files, manifestPath, nil
-}
-
-func durableImportPaths(paths []repotx.Path) []durabletx.Path {
-	result := make([]durabletx.Path, len(paths))
-	for i, input := range paths {
-		result[i] = durabletx.Path{Kind: durabletx.PathKind(input.Kind), Reported: input.Reported, Path: input.Reported}
-	}
-	return result
-}
-
-func durableImportMembers(candidates []repotx.Candidate) []durabletx.Member {
-	result := make([]durabletx.Member, len(candidates))
-	for i, candidate := range candidates {
-		result[i] = durabletx.Member{Kind: durabletx.PathKind(candidate.Kind), Reported: candidate.Reported, Path: candidate.Reported, Content: candidate.Content}
-	}
-	return result
-}
-
 func candidatePaths(consumed []repotx.Path, published []repotx.Candidate) []string {
 	paths := make([]string, 0, len(consumed)+len(published))
 	for _, input := range consumed {
@@ -314,16 +105,7 @@ func candidatePaths(consumed []repotx.Path, published []repotx.Candidate) []stri
 	return paths
 }
 
-func durableBeforeCandidate(evidence []durabletx.Evidence) bool {
-	for _, entry := range evidence {
-		if entry.CurrentSHA256 != entry.OriginalSHA256 {
-			return false
-		}
-	}
-	return true
-}
-
-// CreatedTaskRef records one task the apply scaffolded, pairing the draft-local
+// CreatedTaskRef records one task an import creates or would create, pairing the draft-local
 // key with the allocated real task id and file path.
 type CreatedTaskRef struct {
 	Key    string `json:"key,omitempty"`
@@ -344,14 +126,6 @@ type ApplyDraftResult struct {
 // transaction. The source draft, existing corpus, config, and every destination
 // are snapshotted under the mutation lock before any candidate reaches disk.
 func (s *Service) ApplyImportDraft(input ApplyDraftInput) (result ApplyDraftResult, err error) {
-	if data, _, readErr := s.readImportDraftBytes(input.DraftPath); readErr == nil {
-		var version struct {
-			SchemaVersion int `json:"schema_version"`
-		}
-		if json.Unmarshal(data, &version) == nil && version.SchemaVersion == 2 {
-			return s.applyReviewedImportDraft(input)
-		}
-	}
 	own, release, err := s.acquireWriterLock("import", nil)
 	if err != nil {
 		return ApplyDraftResult{}, err
@@ -361,8 +135,8 @@ func (s *Service) ApplyImportDraft(input ApplyDraftInput) (result ApplyDraftResu
 			err = releaseErr
 		}
 	}()
-	// The reviewed v2 path gates above; a v1 draft creates the same tasks and
-	// rewrites the same state, so it cannot be the one writer that still
+	// A v1 draft creates the same tasks and rewrites the same state as the gated
+	// reviewed import, so it cannot be the one writer that still
 	// publishes v0.5 fields into a repository an older binary will accept.
 	if err := s.requireCurrentLayout("import --apply"); err != nil {
 		return ApplyDraftResult{}, err
@@ -372,7 +146,7 @@ func (s *Service) ApplyImportDraft(input ApplyDraftInput) (result ApplyDraftResu
 	if err != nil {
 		return ApplyDraftResult{}, err
 	}
-	draft, err := importApplyParseV1Draft(data, input)
+	draft, err := importApplyParseV1Draft(data)
 	if err != nil {
 		return ApplyDraftResult{}, err
 	}
@@ -635,19 +409,6 @@ func (s *Service) buildImportCandidate(draft ImportDraft, state *State, tasks []
 	state.Frontmatter.UpdatedAt = timestamp(s.now())
 	state.Body = renderStateBody(state.Frontmatter, preview)
 	return result, published, preview, nil
-}
-
-func marshalReviewedTask(frontmatter TaskFrontmatter, body string) ([]byte, error) {
-	data, err := yaml.Marshal(frontmatter)
-	if err != nil {
-		return nil, fmt.Errorf("marshal reviewed task frontmatter: %w", err)
-	}
-	var out bytes.Buffer
-	out.WriteString("---\n")
-	out.Write(data)
-	out.WriteString("---\n\n")
-	out.WriteString(body)
-	return out.Bytes(), nil
 }
 
 // validateSpecRefWithPending is the live spec_ref check CreateTask performs,

@@ -41,7 +41,7 @@ func TestRunObservesOneDirectoryBoundedTimesPerPass(t *testing.T) {
 			t.Fatalf("%s = %q (present=%t), want the candidate", reported, got, ok)
 		}
 	}
-	if observations > 4*members {
+	if observations > 2*members {
 		t.Fatalf("publishing %d members observed the parent directory %d times, want a bounded count per pass", members, observations)
 	}
 }

@@ -257,9 +257,9 @@ func renderCoverageText(r taskrail.CoverageReport) string {
 }
 
 // coverageSummaryLine is the one-line decomposition-coverage summary shared by
-// `coverage` (its first line) and `spec activate` (its post-repoint echo), so
-// the two never drift apart. It reports N/A when the active spec has no
-// coverable areas.
+// `coverage` (its first line), `spec activate` (its post-repoint echo), and the
+// reviewed import, so they never drift apart. It reports N/A when the active
+// spec has no coverable areas.
 func coverageSummaryLine(r taskrail.CoverageReport) string {
 	if r.Percent == nil {
 		return fmt.Sprintf("coverage: N/A (no coverable areas) — %s", r.ActiveSpecPath)

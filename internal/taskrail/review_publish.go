@@ -828,30 +828,40 @@ func (s *Service) readDecompositionSpecReview(specReview, version string) (map[s
 	if rel == specReview || path.Base(specReview) != "manifest.json" || strings.Count(rel, "/") != 1 || !isPortableReviewKey(path.Dir(rel)) {
 		return nil, WithMachineErrorCode(MachineCodeInvalidProposal, fmt.Errorf("spec-review is not a final manifest for selected spec version"))
 	}
-	physical, err := s.paths.physicalManagedPath(specReview)
+	files, present, err := s.readReviewDirectory(path.Dir(specReview), "post-spec review bundle")
+	if err == nil && !present {
+		return nil, reviewInputError("inspect post-spec review bundle", nil)
+	}
+	return files, err
+}
+
+// readReviewDirectory reads every file of one flat published review directory,
+// named by its logical path, from the active storage.
+func (s *Service) readReviewDirectory(logical, label string) (map[string][]byte, bool, error) {
+	physical, err := s.paths.physicalManagedPath(logical)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	storageRel, err := s.storageRelative(physical)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	tree, err := durablefs.ObserveTree(s.paths.StorageRoot, path.Dir(storageRel))
-	if err != nil || !tree.Present {
-		return nil, reviewInputError("inspect post-spec review bundle", err)
+	tree, err := durablefs.ObserveTree(s.paths.StorageRoot, storageRel)
+	if err != nil {
+		return nil, false, reviewInputError("inspect "+label, err)
 	}
 	files := make(map[string][]byte, len(tree.Entries))
 	for _, entry := range tree.Entries {
 		if entry.Directory {
-			return nil, reviewInputError("inspect post-spec review bundle", nil)
+			return nil, false, reviewInputError("inspect "+label, nil)
 		}
-		data, _, err := durablefs.ReadFile(s.paths.StorageRoot, path.Join(path.Dir(storageRel), entry.Path), reviewFileLimit)
+		data, _, err := durablefs.ReadFile(s.paths.StorageRoot, path.Join(storageRel, entry.Path), reviewFileLimit)
 		if err != nil {
-			return nil, reviewInputError("read post-spec review bundle", err)
+			return nil, false, reviewInputError("read "+label, err)
 		}
 		files[entry.Path] = data
 	}
-	return files, nil
+	return files, tree.Present, nil
 }
 
 func (p decompositionReviewPublication) files() []reviewdir.File {

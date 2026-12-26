@@ -306,7 +306,7 @@ func TestDecodeDecompositionBundleRejectsUnseparatedATXHeadingAsUnrelatedH2(t *t
 }
 
 func decompositionGolden() (map[string][]byte, DecompositionSubjects) {
-	spec := []byte("# Spec\n\n### First Area\n\nUnique requirement text.\n\n### Second Area\n\nAnother requirement.\n")
+	spec := []byte("## Potential Features\n\n### First Area\n\nUnique requirement text.\n\n### Second Area\n\nAnother requirement.\n")
 	specSum := digestRaw(spec)
 	specReviewFiles := specReview2Golden()
 	for name, raw := range specReviewFiles {

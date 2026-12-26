@@ -161,8 +161,10 @@ therefore remain implicitly held.
 ## Reviewed Decomposition (Version 2)
 
 ImportDraft v2 is accepted only from an immutable, manifest-bound decomposition
-publication with exact expected draft and manifest SHA-256 values. It is not the
-`--emit-prompt` compatibility schema. Each reviewed task requires one exact body
+publication with exact expected draft and manifest SHA-256 values. The same
+operands without `--apply` preview the import
+([commands](commands.md#reviewed-decompositions)). It is not the `--emit-prompt`
+compatibility schema. Each reviewed task requires one exact body
 containing exactly one non-empty `## Description`, `## Acceptance`, and
 `## Verification Notes` section in that order. One optional
 `## Implementation Notes` section may appear only last and may be empty. Other

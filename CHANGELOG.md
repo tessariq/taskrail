@@ -36,6 +36,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `import` previews and applies a published decomposition in committed and local
+  storage, with the documented JSON result. Name it by its logical path; absolute
+  and `./` draft paths are now refused.
 - The layout 2 upgrade no longer destroys edited skills. It saves each one as
   `<file>.bak.<time>` beside the skill; untouched v0.4.0 copies get no backup.
 - `init --with-skills --force` no longer destroys edited skills in local storage. It

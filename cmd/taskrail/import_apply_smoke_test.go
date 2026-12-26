@@ -202,3 +202,76 @@ func TestImportApplyEmptyTitleSlugWarnsWithoutCorruptingJSON(t *testing.T) {
 		t.Fatalf("reported task path must exist: %v", err)
 	}
 }
+
+// The three reviewed operands bind one set of exact bytes. A combination that
+// would not use them must refuse before any repository work, including the
+// implicit local bootstrap, instead of running an unreviewed import (T-503).
+func TestImportReviewedFlagsAreNeverIgnored(t *testing.T) {
+	const session = "planning/reviews/decomposition/v0.1.0/session-1"
+	digest := strings.Repeat("0", 64)
+	complete := []string{"--expect-sha256", digest, "--review-manifest", session + "/manifest.json", "--expect-review-sha256", digest}
+	draft := session + "/draft.json"
+	for name, args := range map[string][]string{
+		"partial preview":  append([]string{draft}, complete[:2]...),
+		"partial apply":    append([]string{"--apply", draft}, complete[2:]...),
+		"empty operand":    append([]string{"--apply", draft}, append(complete[:5:5], "")...),
+		"other target":     append([]string{draft, "--to", "spec"}, complete...),
+		"emit prompt":      append([]string{draft, "--to", "tasks", "--emit-prompt"}, complete...),
+		"source and apply": append([]string{draft, "--apply", draft}, complete...),
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := setupUninitializedGitRepo(t)
+			stdout, _, err := runRootSplit(t, append(append([]string{"import"}, args...), "--json")...)
+			if err == nil {
+				t.Fatalf("import accepted %v: %s", args, stdout)
+			}
+			if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeInvalidArguments {
+				t.Fatalf("code = %q, want invalid_arguments", failure.Code)
+			}
+			assertNoLocalBootstrap(t, repo)
+		})
+	}
+
+	// Both complete forms reach the reviewed import. Only the apply takes the lock
+	// that a delegated child is refused, so a swapped form changes its code.
+	setupRepo(t)
+	// The preview refuses a padded path, so the apply must not trim it.
+	stdout, _, err := runRootSplit(t, append([]string{"import", "--json", "--apply", " " + draft}, complete...)...)
+	if err == nil || !strings.Contains(decodeMachineError(t, stdout).Message, "canonical logical paths") {
+		t.Fatalf("apply of a padded path = %v: %s", err, stdout)
+	}
+	t.Setenv("TASKRAIL_DELEGATION_TOKEN", "")
+	for _, form := range []struct {
+		args []string
+		code string
+	}{
+		{[]string{draft}, taskrail.MachineCodeInvalidArguments},
+		{[]string{"--apply", draft}, taskrail.MachineCodeDelegatedRefused},
+	} {
+		stdout, _, err := runRootSplit(t, append(append(append([]string{"import"}, form.args...), complete...), "--json")...)
+		if err == nil {
+			t.Fatalf("import %v accepted a missing draft: %s", form.args, stdout)
+		}
+		if failure := decodeMachineError(t, stdout); failure.Code != form.code {
+			t.Fatalf("import %v = %s (%s), want %s", form.args, failure.Code, failure.Message, form.code)
+		}
+	}
+}
+
+func TestReviewedImportPreviewNamesAnUninitializedRepository(t *testing.T) {
+	repo := setupUninitializedGitRepo(t)
+	const session = "planning/reviews/decomposition/v0.1.0/session-1"
+	digest := strings.Repeat("0", 64)
+	// A blank --apply is no apply: it must not bootstrap storage either.
+	for _, apply := range [][]string{nil, {"--apply", " "}} {
+		stdout, _, err := runRootSplit(t, append([]string{"import", session + "/draft.json", "--expect-sha256", digest,
+			"--review-manifest", session + "/manifest.json", "--expect-review-sha256", digest, "--json"}, apply...)...)
+		if err == nil {
+			t.Fatalf("preview succeeded without a repository: %s", stdout)
+		}
+		if failure := decodeMachineError(t, stdout); failure.Code != taskrail.MachineCodeNotInitialized {
+			t.Fatalf("code = %q, want not_initialized", failure.Code)
+		}
+		assertNoLocalBootstrap(t, repo)
+	}
+}
