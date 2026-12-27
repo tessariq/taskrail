@@ -94,7 +94,7 @@ func (s *Service) TaskAuthor(input TaskAuthorInput) (result TaskAuthorResult, er
 	}
 	preview := withTaskBody(tasks, target, candidateBody)
 	validation := s.validateInMemory(state, preview)
-	if !validation.Valid {
+	if validation.refusesWrite() {
 		return result, invalidCandidate(MachineCodeInvalidProposal, "task author candidate failed validation", validation)
 	}
 	result = TaskAuthorResult{
@@ -168,7 +168,7 @@ func (s *Service) taskAuthorRevalidate(corpus []string, state *State, preview []
 		if testHookWriterValidated != nil {
 			testHookWriterValidated()
 		}
-		if got := s.validateInMemory(state, preview); !got.Valid {
+		if got := s.validateInMemory(state, preview); got.refusesWrite() {
 			return fmt.Errorf("task author candidate failed validation: %s", strings.Join(got.Violations.Messages(), "; "))
 		}
 		return nil
@@ -279,7 +279,10 @@ func authorTaskBytes(before []byte, taskID string, proposal []byte) ([]byte, str
 		newBody += newline
 	}
 	newBody += body[notesStart:]
-	return []byte(frontmatter + newBody), newBody, nil
+	// The rules see the body as loadTasks reads it, without the CRs of a CRLF file.
+	after := []byte(frontmatter + newBody)
+	_, parsed, err := parseFrontmatter[TaskFrontmatter](after)
+	return after, parsed, err
 }
 
 // authorableTaskSectionBounds finds only real level-two headings, rejecting a

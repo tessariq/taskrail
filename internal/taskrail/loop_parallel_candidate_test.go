@@ -22,8 +22,8 @@ func TestParallelIntegrationRejectsInvalidReplayedCandidate(t *testing.T) {
 		"state already current": {func(t *testing.T, root string) {
 			writeTask(t, root, "T-002-ready", "T-002-ready", "todo", "high", "specs/v0.1.0.md#extra", nil)
 		}, "T-002-ready invalid spec_ref"},
-		// The new task forces a reprojection, whose own validation result omits
-		// the verification evidence rules.
+		// The new task forces a reprojection, which reports invalid verification
+		// evidence but does not fail.
 		"state reprojected": {func(t *testing.T, root string) {
 			writeTask(t, root, "T-004-followup", "Followup", "todo", "high", "specs/v0.1.0.md#summary", nil)
 			candidate := newTestService(t, root, time.Now())

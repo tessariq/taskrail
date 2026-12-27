@@ -77,8 +77,9 @@ do not contain the source helper and skip this source-only guard.
    Then run `${TASKRAIL:-taskrail} review publish --type task
    --proposal <proposal> --destination <destination> --task <task-id>
    --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --dry-run --json`.
-   Consume validation and subjects. If it is valid and the destination remains
-   absent, publish the same candidate with `${TASKRAIL:-taskrail} review publish
+   Consume validation and subjects. `validation` covers the whole repository:
+   report its violations, but they do not block this review. If the preview
+   returns a result and the destination remains absent, publish the same candidate with `${TASKRAIL:-taskrail} review publish
    --type task --proposal <proposal> --destination <destination> --task <task-id>
    --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --json`. The
    publisher rechecks task, spec, proposal, configuration, and resolved prompt

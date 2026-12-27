@@ -142,6 +142,18 @@ func (s *Service) ReviewPublish(input ReviewPublishInput) (ReviewPublishResult, 
 	if err := refuseDelegatedWriter("review publish"); err != nil {
 		return ReviewPublishResult{}, err
 	}
+	result, err := s.publishReview(input)
+	if err != nil {
+		return ReviewPublishResult{}, err
+	}
+	// No rule of validate reads a review, so a preview needs no candidate.
+	if result.Validation, err = s.Validate(); err != nil {
+		return ReviewPublishResult{}, WithMachineFailure(MachineFailure{Code: MachineCodeRepositoryInvalid, Applied: result.Applied}, err)
+	}
+	return result, nil
+}
+
+func (s *Service) publishReview(input ReviewPublishInput) (ReviewPublishResult, error) {
 	switch reviewdir.Type(input.Type) {
 	case reviewdir.TypeTask:
 		return s.reviewPublishTask(input)
@@ -884,7 +896,7 @@ func (p decompositionReviewPublication) result(applied bool) ReviewPublishResult
 	}
 	return ReviewPublishResult{Type: string(reviewdir.TypeDecomposition), Applied: applied, Proposal: p.proposal, Destination: p.destination,
 		Files: resultFiles, Subjects: []ReviewPublishSubject{{Path: p.specPath, SHA256: p.specSHA256}, {Path: p.specReviewPath, SHA256: p.specReviewSHA256}},
-		Validation: ValidationResult{Valid: true, Violations: Violations{}}, Transaction: nil}
+		Transaction: nil}
 }
 
 func sameDecompositionReviewPublication(a, b decompositionReviewPublication) bool {
@@ -937,9 +949,9 @@ func (s *Service) storageRelative(physical string) (string, error) {
 
 func (p taskReviewPublication) result(applied bool) ReviewPublishResult {
 	return ReviewPublishResult{Type: "task", Applied: applied, Proposal: p.proposal, Destination: p.destination,
-		Files:      []ReviewPublishFile{{Source: path.Join(p.proposal, "review.json"), Destination: path.Join(p.destination, "review.json"), SHA256: digestRaw(p.proposalFile)}},
-		Subjects:   []ReviewPublishSubject{{Path: p.taskPath, SHA256: p.taskSHA256}, {Path: p.specPath, SHA256: p.specSHA256}},
-		Validation: ValidationResult{Valid: true, Violations: Violations{}}, Transaction: nil}
+		Files:       []ReviewPublishFile{{Source: path.Join(p.proposal, "review.json"), Destination: path.Join(p.destination, "review.json"), SHA256: digestRaw(p.proposalFile)}},
+		Subjects:    []ReviewPublishSubject{{Path: p.taskPath, SHA256: p.taskSHA256}, {Path: p.specPath, SHA256: p.specSHA256}},
+		Transaction: nil}
 }
 
 func sameTaskReviewPublication(a, b taskReviewPublication) bool {
@@ -965,7 +977,7 @@ func (p specReviewPublication) result(applied bool) ReviewPublishResult {
 	files := p.files()
 	result := ReviewPublishResult{Type: "spec", Applied: applied, Proposal: p.proposal, Destination: p.destination,
 		Files: make([]ReviewPublishFile, len(files)), Subjects: []ReviewPublishSubject{{Path: p.specPath, SHA256: p.specSHA256}},
-		Validation: ValidationResult{Valid: true, Violations: Violations{}}, Transaction: nil}
+		Transaction: nil}
 	for i, file := range files {
 		result.Files[i] = ReviewPublishFile{Source: path.Join(p.proposal, file.Name), Destination: path.Join(p.destination, file.Name), SHA256: digestRaw(file.Content)}
 	}

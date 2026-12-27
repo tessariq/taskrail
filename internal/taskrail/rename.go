@@ -149,8 +149,10 @@ func (s *Service) RenameTask(input RenameTaskInput) (result RenameTaskResult, er
 	if err != nil {
 		return RenameTaskResult{}, err
 	}
+	previewState.Frontmatter.UpdatedAt = now
+	previewState.Body = renderStateBody(previewState.Frontmatter, previewTasks)
 	if input.DryRun {
-		validation := s.validateLedger(previewState, previewTasks)
+		validation := s.validateInMemory(previewState, previewTasks)
 		return renameTaskResult(oldID, newID, false, changes, validation, slug, slugSource), nil
 	}
 
@@ -162,8 +164,6 @@ func (s *Service) RenameTask(input RenameTaskInput) (result RenameTaskResult, er
 	}
 	baseline := s.validateInMemory(state, tasks)
 
-	previewState.Frontmatter.UpdatedAt = now
-	previewState.Body = renderStateBody(previewState.Frontmatter, previewTasks)
 	written := append([]*Task{target}, inbound...)
 	validation, err := s.commitTaskWriter(own, taskRenameWriter, taskWriterLedger{
 		state:     previewState,
@@ -286,7 +286,7 @@ func renameChanges(oldID, newID, oldPath, newPath, body string, inbound []*Task)
 // writing nothing. It mirrors the coupled edits renameCandidates makes — the
 // target's id and filename, each inbound dependency edge, and the STATE.md
 // current_task, blockers, and last verification — but on copies: the caller still
-// reports the old id, and validateLedger must see the pending change set, not a
+// reports the old id, and validateInMemory must see the pending change set, not a
 // mutation of the loaded tasks it previews.
 func renamePreview(state *State, tasks []*Task, target *Task, inbound []*Task, oldID, newID, newPath string) (*State, []*Task) {
 	preview := make([]*Task, len(tasks))

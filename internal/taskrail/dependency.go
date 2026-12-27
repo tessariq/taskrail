@@ -86,7 +86,7 @@ func (s *Service) EditDependency(input EditDependencyInput) (result DependencyRe
 	}
 	previewTasks := withDependencies(tasks, target, after)
 	validation := s.validateInMemory(state, previewTasks)
-	if !validation.Valid {
+	if validation.refusesWrite() {
 		return result, invalidCandidate(MachineCodeValidationFailed, "dependency candidate failed validation", validation)
 	}
 	result = DependencyResult{

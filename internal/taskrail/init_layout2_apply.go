@@ -80,8 +80,8 @@ func (s *Service) applyLayout2Upgrade(in InitInput) (result InitResult, err erro
 	}
 	committed = true
 
-	validation, err := validatePublishedLayout2(s.paths.RepoRoot, candidate)
-	if err != nil {
+	validation, err := s.migratedValidation(candidate)
+	if err = errors.Join(validatePublishedLayout2(s.paths.RepoRoot, candidate), err); err != nil {
 		// The transaction committed; a failed read-back of the published bytes
 		// reports an applied failure rather than a refusal that changed nothing.
 		return InitResult{}, WithMachineFailure(
@@ -302,40 +302,38 @@ func fencedMarkerBytes(marker Layout2Config, transactionID string) ([]byte, erro
 }
 
 // validatePublishedLayout2 re-reads the published repository with the strict
-// decoders, so the applied result's validation attests the bytes that landed
-// rather than the bytes the candidate intended.
-func validatePublishedLayout2(root string, candidate *Layout2MigrationCandidate) (*ValidationResult, error) {
+// decoders, so the applied result attests the bytes that landed rather than the
+// bytes the candidate intended.
+func validatePublishedLayout2(root string, candidate *Layout2MigrationCandidate) error {
 	violations := strictLayout2Violations(root, candidate.Marker.PlanningDir)
 	if len(violations) > 0 {
-		return nil, fmt.Errorf("validate published layout 2: %s", strings.Join(violations.Messages(), "; "))
+		return fmt.Errorf("validate published layout 2: %s", strings.Join(violations.Messages(), "; "))
 	}
 	markerData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(candidate.MarkerPath)))
 	if err != nil {
-		return nil, fmt.Errorf("read published marker: %w", fsCause(err))
+		return fmt.Errorf("read published marker: %w", fsCause(err))
 	}
 	if !bytes.Equal(markerData, candidate.MarkerBytes) {
-		return nil, fmt.Errorf("published marker is not the candidate the preview reported")
+		return fmt.Errorf("published marker is not the candidate the preview reported")
 	}
 	stateData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(candidate.Marker.PlanningDir), "STATE.md"))
 	if err != nil {
-		return nil, fmt.Errorf("read published state: %w", fsCause(err))
+		return fmt.Errorf("read published state: %w", fsCause(err))
 	}
 	if !bytes.Equal(stateData, candidate.StateBytes) {
-		return nil, fmt.Errorf("published state is not the candidate the preview reported")
+		return fmt.Errorf("published state is not the candidate the preview reported")
 	}
 	for logical, want := range candidate.TaskBytes {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(logical)))
 		if err != nil || !bytes.Equal(data, want) {
-			return nil, fmt.Errorf("published task %s is not the byte-preserved candidate: %w", logical, fsCause(err))
+			return fmt.Errorf("published task %s is not the byte-preserved candidate: %w", logical, fsCause(err))
 		}
 	}
-	return &ValidationResult{Valid: true, Violations: Violations{}}, nil
+	return nil
 }
 
 // strictLayout2Violations decodes one repository's marker, state, and task set
-// with the strict layout-2 readers and reports every violation. The recovery
-// boundary uses it directly for a completed migration, because this binary's
-// schema-1 Validate cannot read state schema 2 as valid yet.
+// with the strict layout-2 readers and reports every violation.
 func strictLayout2Violations(root, planningDir string) Violations {
 	violations := make(Violations, 0)
 	statePath, tasksPath := path.Join(planningDir, "STATE.md"), path.Join(planningDir, "tasks")

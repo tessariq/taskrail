@@ -98,14 +98,18 @@ func (s *Service) marshalState(state *State) ([]byte, error) {
 }
 
 func marshalStateAtSchema(schema int, state *State) ([]byte, error) {
-	frontmatter := state.Frontmatter
-	frontmatter.SchemaVersion = schema
-	body := state.Body
+	written := stateAtSchema(schema, state)
+	return marshalFrontmatter(written.Frontmatter, written.Body)
+}
+
+func stateAtSchema(schema int, state *State) *State {
+	written := *state
+	written.Frontmatter.SchemaVersion = schema
 	if schema >= stateSchemaVersionLayout2 {
-		frontmatter.ContinuationNotes = nil
-		body = stripStateNotesSection(body)
+		written.Frontmatter.ContinuationNotes = nil
+		written.Body = stripStateNotesSection(written.Body)
 	}
-	return marshalFrontmatter(frontmatter, body)
+	return &written
 }
 
 func (s *Service) saveState(state *State) error {

@@ -22,8 +22,8 @@ type RepointTaskInput struct {
 }
 
 // RepointTaskResult reports the reference change the command planned (dry run)
-// or applied. Validation reflects the current state on a dry run and the
-// post-apply state otherwise, so a reviewer always sees the resulting validity.
+// or applied. Validation reflects the post-apply state in both cases, so a
+// reviewer always sees the resulting validity.
 type RepointTaskResult struct {
 	TaskID     string            `json:"task_id"`
 	OldSpecRef string            `json:"old_spec_ref"`
@@ -83,8 +83,21 @@ func (s *Service) RepointTask(input RepointTaskInput) (result RepointTaskResult,
 	// asking "would this make the repo valid?", so answering with the validity
 	// of the state being replaced would invert the answer.
 	previewTasks := withSpecRef(tasks, target, specRef)
+	baseline := s.validateInMemory(state, tasks)
+	// One timestamp for the task file and the state projection, so a tick
+	// between two reads can never leave them disagreeing.
+	now := timestamp(s.now())
+	stateCandidate := *state
+	stateCandidate.Frontmatter.UpdatedAt = now
+	if stateCandidate.Frontmatter.CurrentTask == "" {
+		reprojectIdlePointers(&stateCandidate.Frontmatter, previewTasks)
+	}
+	stateCandidate.Body = renderStateBody(stateCandidate.Frontmatter, previewTasks)
 	if input.DryRun {
-		validation := s.validateInMemory(state, previewTasks)
+		validation := s.validateInMemory(&stateCandidate, previewTasks)
+		if !candidateIntroducesViolations(validation, baseline) {
+			validation = s.writtenValidation(&stateCandidate, previewTasks, validation)
+		}
 		return RepointTaskResult{
 			TaskID:     taskID,
 			OldSpecRef: oldSpecRef,
@@ -94,27 +107,16 @@ func (s *Service) RepointTask(input RepointTaskInput) (result RepointTaskResult,
 		}, nil
 	}
 
-	// The corpus and baseline are observed under the lock: the transaction's
-	// recheck then refuses any candidate built from reads that predate it.
+	// The corpus is observed under the lock: the transaction's recheck then
+	// refuses any candidate built from reads that predate it.
 	corpus, err := snapshotTaskCorpus(tasks)
 	if err != nil {
 		return RepointTaskResult{}, err
 	}
-	baseline := s.validateInMemory(state, tasks)
-
-	// One timestamp for the task file and the state projection, so a tick
-	// between two reads can never leave them disagreeing.
-	now := timestamp(s.now())
 	taskBytes, err := repointTaskBytes(target, specRef, now)
 	if err != nil {
 		return RepointTaskResult{}, err
 	}
-	stateCandidate := *state
-	stateCandidate.Frontmatter.UpdatedAt = now
-	if stateCandidate.Frontmatter.CurrentTask == "" {
-		reprojectIdlePointers(&stateCandidate.Frontmatter, previewTasks)
-	}
-	stateCandidate.Body = renderStateBody(stateCandidate.Frontmatter, previewTasks)
 	validation, err := s.commitTaskWriter(own, taskRepointWriter, taskWriterLedger{
 		state:     &stateCandidate,
 		preview:   previewTasks,

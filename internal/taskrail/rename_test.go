@@ -252,6 +252,8 @@ func TestRenameTaskDryRunValidationPreviewsPostApplyState(t *testing.T) {
 	// replaces.
 	repo := seedFixtureRepo(t)
 	id := driftedTask(t, repo, "T-042-old", "T-042-drifted")
+	state := filepath.Join(repo, "planning", "STATE.md")
+	writeFile(t, state, readBytes(t, state)+"\n## Notes\n\n- The rename drops this old section.\n")
 	svc := newTestService(t, repo, time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC))
 
 	current, err := svc.Validate()

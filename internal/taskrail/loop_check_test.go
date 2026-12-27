@@ -125,6 +125,9 @@ func TestLoopCheckExecution(t *testing.T) {
 			if report.Outcome != want || report.IterationsCompleted != count || report.LastIteration == nil || valueOrEmpty(report.LastIteration.LifecycleCandidate) != "completed_pass" {
 				t.Fatalf("report = %+v", report)
 			}
+			if after := svc.loopPostflightValidation(); after.Valid != (mode != "input") || !reflect.DeepEqual(report.Validation, after) {
+				t.Fatalf("report validation = %+v, after the check = %+v", report.Validation, after)
+			}
 			evidence := report.LastIteration.Check
 			if evidence == nil || evidence.Path != check || evidence.SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte(readBytes(t, check)))) || evidence.DurationMS < 0 {
 				t.Fatalf("check evidence = %+v", evidence)

@@ -158,9 +158,8 @@ func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, prepar
 		diagnostic.IterationsCompleted += completed
 		diagnostic.MutationViolations = mutation
 		diagnostic.ProcessViolations = process
-		diagnostic.Validation = s.loopPostflightValidation()
 		// Capture delivery before the read-only gate, which may move refs or
-		// dirty the tree. A failed check must not replace these observations.
+		// dirty the tree. A failed check must not replace these Git observations.
 		diagnostic.Git = s.loopPostflightDelivery(ctx, snapshot, iteration, mutation)
 		var checkErr error
 		if iteration.Outcome == "completed_pass" && snapshot.check != nil {
@@ -169,6 +168,7 @@ func (s *Service) runLoop(ctx context.Context, invocation LoopInvocation, prepar
 				iteration.Outcome = "check_failed"
 			}
 		}
+		diagnostic.Validation = s.loopPostflightValidation() // the check may have changed files
 		if iteration.Outcome != "completed_pass" {
 			diagnostic.Outcome = iteration.Outcome
 			diagnostic.NextAction = loopNextAction(iteration.Outcome, iteration.TaskID)

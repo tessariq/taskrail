@@ -133,27 +133,27 @@ type taskWriterLedger struct {
 	// task new and repoint follow the lifecycle rule and refuse only
 	// violations the candidate introduces over the baseline.
 	strict bool
-	// evidence also checks the verification evidence. A rename changes the id
-	// that evidence names, so without it an invalid result looks valid (T-494).
+	// evidence makes strict refuse invalid verification evidence too. Only a
+	// rename changes the id that evidence names (T-494).
 	evidence bool
 }
 
 // commitTaskWriter validates the complete candidate ledger and publishes it
 // as one normal transaction: the candidate state plus the writer's declared
-// task files. The returned validation is the pre-publication verdict the
-// writer reports in its result.
+// task files. The returned validation is the verdict on the published
+// state, which the writer reports in its result.
 func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, ledger taskWriterLedger) (ValidationResult, error) {
 	refuses := func(validation ValidationResult) bool {
-		if ledger.strict {
+		switch {
+		case ledger.evidence:
 			return !validation.Valid
+		case ledger.strict:
+			return validation.refusesWrite()
+		default:
+			return candidateIntroducesViolations(validation, ledger.baseline)
 		}
-		return candidateIntroducesViolations(validation, ledger.baseline)
 	}
-	validate := s.validateInMemory
-	if ledger.evidence {
-		validate = s.validateLedger
-	}
-	validation := validate(ledger.state, ledger.preview)
+	validation := s.validateInMemory(ledger.state, ledger.preview)
 	if refuses(validation) {
 		return ValidationResult{}, invalidCandidate(MachineCodeValidationFailed, fmt.Sprintf("%s candidate failed validation", w.command), validation)
 	}
@@ -194,7 +194,7 @@ func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, le
 			// The candidate was proven valid above, but validation can take
 			// arbitrary time: re-prove it under the snapshot so a repository
 			// that changed in between is refused rather than published.
-			if got := validate(ledger.state, ledger.preview); refuses(got) {
+			if got := s.validateInMemory(ledger.state, ledger.preview); refuses(got) {
 				return fmt.Errorf("%s candidate failed validation: %s", w.command, strings.Join(got.Violations.Messages(), "; "))
 			}
 			return nil
@@ -206,7 +206,7 @@ func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, le
 	if _, err := repotx.Commit(context.Background(), own, request); err != nil {
 		return ValidationResult{}, writerTransactionError(err)
 	}
-	return validation, nil
+	return s.writtenValidation(ledger.state, ledger.preview, validation), nil
 }
 
 func expectedTaskWriterDigest(ledger taskWriterLedger) map[string]string {

@@ -227,23 +227,33 @@ type lifecycleLedger struct {
 // than it already was. Pre-existing violations pass through into the reported
 // result, matching the shipped lifecycle contract (a transition neither heals
 // nor is blocked by an already-invalid repository).
+//
+// Invalid verification evidence never counts as introduced: complete changes the
+// text of an old finding, and can cause one after hand edits. Refusing it would stop
+// a command that has always worked, so the result reports it instead (T-556).
 func candidateIntroducesViolations(candidate, baseline ValidationResult) bool {
 	known := make(map[string]struct{}, len(baseline.Violations))
 	for _, violation := range baseline.Violations {
 		known[violation.Message] = struct{}{}
 	}
 	for _, violation := range candidate.Violations {
-		if _, ok := known[violation.Message]; !ok {
+		if _, ok := known[violation.Message]; !ok && violation.Code != violationVerificationEvidence {
 			return true
 		}
 	}
 	return false
 }
 
+// refusesWrite is the verdict of a writer that refuses a candidate with any
+// violation, also an old one, except for invalid verification evidence.
+func (r ValidationResult) refusesWrite() bool {
+	return candidateIntroducesViolations(r, ValidationResult{})
+}
+
 // commitLifecycle validates the complete candidate ledger and publishes it as
 // one normal transaction: the state file plus, when a task is selected, exactly
-// that task's file. The returned validation is the pre-publication verdict the
-// writer reports in its result.
+// that task's file. The returned validation is the verdict on the published
+// state, which the writer reports in its result.
 func (s *Service) commitLifecycle(own repotx.Ownership, w writerCommand, ledger lifecycleLedger) (ValidationResult, error) {
 	validation := s.validateInMemory(ledger.state, ledger.preview)
 	if candidateIntroducesViolations(validation, ledger.baseline) {
@@ -316,7 +326,7 @@ func (s *Service) commitLifecycle(own repotx.Ownership, w writerCommand, ledger 
 	if _, err := repotx.Commit(context.Background(), own, request); err != nil {
 		return ValidationResult{}, writerTransactionError(err)
 	}
-	return validation, nil
+	return s.writtenValidation(ledger.state, ledger.preview, validation), nil
 }
 
 func expectedLifecycleTaskDigest(ledger lifecycleLedger) map[string]string {

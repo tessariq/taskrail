@@ -3,6 +3,7 @@ package taskrail
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ func releaseFixture(t *testing.T) (*Service, string) {
 func TestReleaseTaskDryRunAndApplyHaveTheSameCandidate(t *testing.T) {
 	t.Parallel()
 	svc, repo := releaseFixture(t)
+	leaveStateNotes(t, repo)
 	taskPath := filepath.Join(repo, "planning", "tasks", "T-002-active.md")
 	statePath := filepath.Join(repo, "planning", "STATE.md")
 	taskBefore := readFileBytes(t, taskPath)
@@ -55,6 +57,9 @@ func TestReleaseTaskDryRunAndApplyHaveTheSameCandidate(t *testing.T) {
 	}
 	if !applied.Applied || applied.TaskSHA256Before != preview.TaskSHA256Before || applied.TaskSHA256After != preview.TaskSHA256After {
 		t.Fatalf("apply does not match preview: preview=%+v apply=%+v", preview, applied)
+	}
+	if !reflect.DeepEqual(preview.Validation, applied.Validation) {
+		t.Fatalf("preview validation = %+v, apply = %+v", preview.Validation, applied.Validation)
 	}
 	state, tasks, err := svc.loadStateAndTasks()
 	if err != nil {

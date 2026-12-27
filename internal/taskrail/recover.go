@@ -362,22 +362,18 @@ func recoveryTakeoverError(err error) error {
 }
 
 // recoveredValidation reports the coherence of the state a recovery leaves
-// behind. A completed init migration publishes state schema 2, which this
-// binary's schema-1 Validate cannot yet read as valid, so that one outcome
-// validates through the same strict layout-2 readers the migration itself
-// publishes under.
+// behind. An applied recovery can change the layout and storage that s discovered
+// before, and can leave a repository that the next command refuses (T-510), so it
+// is judged as that command finds it, without the lock that recover still holds.
 func (s *Service) recoveredValidation(recovered durabletx.RecoveryResult) (ValidationResult, error) {
-	if recovered.Applied && recovered.Command == localPromoteCommand && recovered.Action == durabletx.AcceptCandidate && s.paths.Storage.Mode == StorageLocal {
-		return s.localPromotionCommittedService().Validate()
-	}
-	if !recovered.Applied || recovered.Command != initMigrationCommand || recovered.Action != durabletx.AcceptCandidate {
+	if !recovered.Applied {
 		return s.Validate()
 	}
-	if s.paths.Storage.Mode == StorageLocal {
-		return s.Validate()
+	after, err := newService(s.paths.RepoRoot, false)
+	if err != nil {
+		return ValidationResult{Violations: Violations{errorViolation(err)}}, nil
 	}
-	violations := strictLayout2Violations(s.paths.RepoRoot, s.paths.LogicalPlanningDir)
-	return ValidationResult{Valid: len(violations) == 0, Violations: violations}, nil
+	return after.Validate()
 }
 
 // recoverySnapshots projects the engine's whole-set evidence onto the machine

@@ -52,7 +52,7 @@ func (s *Service) initLayout2Upgrade(in InitInput) (InitResult, error) {
 		if err := rejectUpgradeApplyInputs(in); err != nil {
 			return InitResult{}, err
 		}
-		return s.reportLayout2UpgradePreview(candidate), nil
+		return s.reportLayout2UpgradePreview(candidate)
 	}
 	if err := validateLayout2UpgradeApplyInputs(in, candidate); err != nil {
 		return InitResult{}, err
@@ -61,13 +61,34 @@ func (s *Service) initLayout2Upgrade(in InitInput) (InitResult, error) {
 }
 
 // reportLayout2UpgradePreview renders the candidate as the migration-preview
-// result. Validation is the candidate's own strict outcome: construction already
-// round-trips the marker and state through the strict decoders, so a reported
-// preview asserts the migration would publish decodable bytes.
-func (s *Service) reportLayout2UpgradePreview(candidate *Layout2MigrationCandidate) InitResult {
+// result. Construction already round-trips the marker and state through the strict
+// decoders, so a reported preview asserts the migration would publish decodable bytes.
+func (s *Service) reportLayout2UpgradePreview(candidate *Layout2MigrationCandidate) (InitResult, error) {
+	validation, err := s.migratedValidation(candidate)
+	if err != nil {
+		return InitResult{}, err
+	}
 	result := layout2UpgradeResult(candidate)
 	result.Outcome = InitMigrationPreview
-	return result
+	result.Validation = validation
+	return result, nil
+}
+
+// migratedValidation is what validate says once the candidate is published. The
+// migration keeps the task files and refuses fewer findings than validate has (T-556).
+func (s *Service) migratedValidation(candidate *Layout2MigrationCandidate) (*ValidationResult, error) {
+	migrated := *s
+	migrated.paths.LayoutVersion = layout2Version
+	frontmatter, body, err := parseFrontmatter[StateFrontmatter](candidate.StateBytes)
+	if err != nil {
+		return nil, fmt.Errorf("parse state candidate: %w", err)
+	}
+	tasks, err := migrated.loadTasks()
+	if err != nil {
+		return nil, err
+	}
+	validation := migrated.validateInMemory(&State{Frontmatter: frontmatter, Body: body}, tasks)
+	return &validation, nil
 }
 
 // layout2UpgradeResult is the shared projection of one layout-2 migration
@@ -112,7 +133,6 @@ func layout2UpgradeResult(candidate *Layout2MigrationCandidate) InitResult {
 		Skills:            layout2UpgradeSkills(candidate),
 		SkillExclusions:   []InitSkillExclusion{},
 		ContinuationNotes: notes,
-		Validation:        &ValidationResult{Valid: true, Violations: Violations{}},
 		Layout2Facts: &Layout2UpgradeFacts{
 			ReviewMaxRounds: candidate.Marker.ImplementationReviewMaxRounds,
 			StorageRoot:     committedStorageRoot,

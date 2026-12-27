@@ -259,6 +259,7 @@ func TestRepointTaskDryRunValidationPreviewsPostApplyState(t *testing.T) {
 	if err := os.Remove(filepath.Join(repo, "specs", "v0.2.0.md")); err != nil {
 		t.Fatalf("remove spec: %v", err)
 	}
+	leaveStateNotes(t, repo)
 	svc := repointTestService(t, repo)
 
 	current, err := svc.Validate()

@@ -68,8 +68,8 @@ Each successful `complete` also creates a fresh random lower-case 32-hex
 Completing again replaces the identity, and completion clears prior task-level
 verification metadata without changing repository-level verification history.
 If the last repository verification was for this task before completion,
-`validate`, `task loop list`, and `loop --dry-run` check it against the latest
-unbound verification in Implementation Notes and any available reports.
+validation checks it against the latest unbound verification in Implementation
+Notes and any available reports.
 A missing report never makes a repository invalid, whether it is a clone, a
 cleaned checkout, or the source of a parallel loop. For each task whose
 verification is checked, every report present must be readable, and every report
@@ -275,6 +275,17 @@ result with `validation` use these codes. The table gives no permission to edit
 `STATE.md` or a task status by hand. The only exception is [several active
 tasks](workflow/human-workflow.md#several-active-tasks), and only for a human
 operator; an agent stops and asks.
+
+The `validation` of a result is what `taskrail validate` says directly afterwards. A
+`--dry-run` and the preview of a layout 2 upgrade judge the change that they show;
+`repair` and `recover` without `--apply` judge the current files. A successful write can
+therefore report `valid: false`, also about older damage. Text output shows this verdict
+only in some commands, so read `--json` or run `validate`.
+
+A `verification_evidence_invalid` finding alone stops only a `task rename` that does not
+clear it, reviewed imports, `local promote`, `loop`, and a `recover` that would complete
+such an import or promotion. The layout 2 upgrade refuses a `STATE.md` that contradicts
+its tasks, and `task loop list` exits 1. Other commands still work.
 
 | Code | Finding | What to do |
 |---|---|---|

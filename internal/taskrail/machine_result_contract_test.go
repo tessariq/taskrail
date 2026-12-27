@@ -22,6 +22,9 @@ type resultContract struct {
 	binary string
 	shapes contractChecker
 	seen   map[string]bool // command and result shape
+	// invalid has the commands whose results contain a validation, and whether
+	// one of them ran in an invalid repository.
+	invalid map[string]bool
 }
 
 func newResultContract(t *testing.T) *resultContract {
@@ -30,7 +33,7 @@ func newResultContract(t *testing.T) *resultContract {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &resultContract{binary: binary, shapes: companionShapes(t), seen: map[string]bool{}}
+	return &resultContract{binary: binary, shapes: companionShapes(t), seen: map[string]bool{}, invalid: map[string]bool{}}
 }
 
 // run returns the result of a command that must have one.
@@ -96,12 +99,42 @@ func (c *resultContract) invoke(t *testing.T, repo string, args ...string) (json
 		err := c.shapes.check("$", contractType{{token: "SuccessEnvelope"}}, stdout)
 		if err == nil {
 			c.seen[envelope.Command+" "+shape] = true
+			c.compareValidation(t, repo, envelope.Command, envelope.Result)
 			return envelope.Result, ""
 		}
 		failures = append(failures, fmt.Errorf("not %s:\n%w", shape, err))
 	}
 	t.Errorf("%v: %v", args, errors.Join(failures...))
 	return envelope.Result, ""
+}
+
+// compareValidation requires the validation in a result to be what validate says
+// directly afterwards (T-556).
+func (c *resultContract) compareValidation(t *testing.T, repo, command string, result json.RawMessage) {
+	t.Helper()
+	var got struct{ Validation *json.RawMessage }
+	if err := json.Unmarshal(result, &got); err != nil || got.Validation == nil {
+		return // `spec list` returns an array, and previews without a verdict return null
+	}
+	svc, err := NewService(repo)
+	if MachineFailureFor(err).Code == MachineCodeRecoveryPending {
+		return // validate refuses too
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	validation, err := svc.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.MarshalIndent(validation, "    ", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.invalid[command] = c.invalid[command] || !validation.Valid
+	if string(*got.Validation) != string(want) {
+		t.Errorf("%s reports %s, but validate says %s", command, *got.Validation, want)
+	}
 }
 
 // reports runs every read-only report. Only a broken repository may refuse one,
@@ -169,6 +202,13 @@ func TestEveryJSONResultMatchesTheContract(t *testing.T) {
 					}
 				}
 			}
+			// These refuse an invalid repository, or create or accept a new one.
+			valid := []string{"init", "retrofit", "task rename", "local promote"}
+			for command, invalid := range contract.invalid {
+				if !invalid && !slices.Contains(valid, command) {
+					t.Errorf("%s never reported an invalid repository", command)
+				}
+			}
 		})
 	}
 }
@@ -189,6 +229,14 @@ func (c *resultContract) initialize(t *testing.T, mode StorageMode) {
 	retrofit := realGitRepo(t)
 	writeFile(t, filepath.Join(retrofit, "docs", "plan.md"), "# Plan\n")
 	c.run(t, retrofit, "retrofit", "--apply")
+	if mode == StorageCommitted {
+		old := seedLayout1GitRepo(t)
+		if err := os.Remove(filepath.Join(old, "specs", "README.md")); err != nil {
+			t.Fatal(err)
+		}
+		c.run(t, old, "init")
+		c.run(t, old, "init", "--apply", "--confirm-quiescent", "--drop-continuation-notes")
+	}
 }
 
 // author runs every command that changes specs and tasks.
@@ -199,28 +247,8 @@ func (c *resultContract) author(t *testing.T, repo, root string) {
 		c.run(t, repo, "import", "notes.md", "--to", target)
 	}
 	c.run(t, repo, "import", "notes.md", "--to", "tasks", "--emit-prompt")
-	c.run(t, repo, "spec", "add", "v0.6.0")
-	// Punctuation alone gives a heading no slug.
-	second := filepath.Join(root, "specs", "v0.6.0.md")
-	writeFile(t, second, readFileString(t, second)+"\n## Potential Features\n\n### Area\n\n### ...\n")
-	c.run(t, repo, "spec", "diff", "v0.5.0", "v0.6.0")
-	c.run(t, repo, "spec", "diff", "v0.5.0", "v0.5.0")
-	c.run(t, repo, "spec", "activate", "v0.6.0")
-	c.run(t, repo, "spec", "activate", "v0.5.0")
 
 	const ref = "specs/v0.5.0.md#first-area"
-	for _, draft := range []string{
-		`{"schema_version":1,"target":"tasks","tasks":[{"key":"one","title":"First","spec_ref":"` + ref + `"},{"title":"Second","spec_ref":"` + ref + `"}]}`,
-		`{"schema_version":1,"target":"spec","source":"notes.md","spec_sections":[{"heading":"Imported"}]}`,
-	} {
-		writeFile(t, filepath.Join(repo, "draft.json"), draft)
-		if result := c.run(t, repo, "import", "--apply", "draft.json"); !strings.Contains(string(result), `"coverage_percent"`) {
-			t.Errorf("import --apply reports no coverage: %s", result)
-		}
-	}
-	writeFile(t, filepath.Join(repo, "draft.json"), `{"schema_version":1,"target":"tasks","tasks":[{"title":""}]}`)
-	refused := c.refuse(t, repo, "invalid_proposal", "import", "--apply", "draft.json")
-	requireViolations(t, "import --apply", refused, "invalid_proposal ")
 	create := func(title string) (id string) {
 		var created struct {
 			TaskID string `json:"task_id"`
@@ -233,11 +261,38 @@ func (c *resultContract) author(t *testing.T, repo, root string) {
 	dependency, original := create(""), create("Third")
 	id := strings.Replace(original, "third", "renamed", 1)
 	c.run(t, repo, "task", "show", original)
-	task := filepath.Join(root, "planning", "tasks", id+".md")
-	writeFile(t, filepath.Join(repo, "body.md"), "## Description\n\nOne outcome.\n\n## Acceptance\n\n- Works.\n\n## Verification Notes\n\n- Test.\n")
 	for _, dryRun := range [][]string{{"--dry-run"}, nil} {
 		c.run(t, repo, append([]string{"task", "rename", original, "--slug", "renamed"}, dryRun...)...)
 	}
+	task := filepath.Join(root, "planning", "tasks", id+".md")
+	c.run(t, repo, "verify", id, "--result", "fail", "--summary", "Broken")
+	writeFile(t, task, strings.ReplaceAll(readFileString(t, task), "\n", "\r\n"))
+	loseVerifiedTask(t, root) // of these commands, only a rename refuses this damage
+	c.run(t, repo, "repair")
+	c.run(t, repo, "repair", "--apply")
+
+	c.run(t, repo, "spec", "add", "v0.6.0")
+	// Punctuation alone gives a heading no slug.
+	second := filepath.Join(root, "specs", "v0.6.0.md")
+	writeFile(t, second, readFileString(t, second)+"\n## Potential Features\n\n### Area\n\n### ...\n")
+	c.run(t, repo, "spec", "diff", "v0.5.0", "v0.6.0")
+	c.run(t, repo, "spec", "diff", "v0.5.0", "v0.5.0")
+	c.run(t, repo, "spec", "activate", "v0.6.0")
+	c.run(t, repo, "spec", "activate", "v0.5.0")
+
+	for _, draft := range []string{
+		`{"schema_version":1,"target":"tasks","tasks":[{"key":"one","title":"First","spec_ref":"` + ref + `"},{"title":"Second","spec_ref":"` + ref + `"}]}`,
+		`{"schema_version":1,"target":"spec","source":"notes.md","spec_sections":[{"heading":"Imported"}]}`,
+	} {
+		writeFile(t, filepath.Join(repo, "draft.json"), draft)
+		if result := c.run(t, repo, "import", "--apply", "draft.json"); !strings.Contains(string(result), `"coverage_percent"`) {
+			t.Errorf("import --apply reports no coverage: %s", result)
+		}
+	}
+	writeFile(t, filepath.Join(repo, "draft.json"), `{"schema_version":1,"target":"tasks","tasks":[{"title":""}]}`)
+	refused := c.refuse(t, repo, "invalid_proposal", "import", "--apply", "draft.json")
+	requireViolations(t, "import --apply", refused, "invalid_proposal ")
+	writeFile(t, filepath.Join(repo, "body.md"), "## Description\r\n\r\nOne outcome.\r\n\r\n## Acceptance\r\n\r\n- Works.\r\n\r\n## Verification Notes\r\n\r\n- Test.\r\n")
 	for _, dryRun := range [][]string{{"--dry-run"}, nil} {
 		for _, args := range [][]string{
 			{"task", "repoint", id, "--spec-ref", "specs/v0.6.0.md#summary"},
@@ -253,10 +308,12 @@ func (c *resultContract) author(t *testing.T, repo, root string) {
 			c.run(t, repo, append(args, dryRun...)...)
 		}
 	}
+	leaveStateNotes(t, root)
 	c.run(t, repo, "task", "repoint", id, "--spec-ref", ref)
 	c.run(t, repo, "task", "author", id, "--body", "body.md", "--expect-sha256", digestFile(t, task))
 	c.run(t, repo, "task", "dependency", "remove", id, dependency, "--dry-run")
 	c.run(t, repo, "task", "dependency", "remove", id, dependency)
+	leaveStateNotes(t, root)
 	c.run(t, repo, "start", id)
 	c.run(t, repo, "task", "release", id, "--reason", "rework", "--dry-run")
 	c.run(t, repo, "task", "release", id, "--reason", "rework")
@@ -265,6 +322,10 @@ func (c *resultContract) author(t *testing.T, repo, root string) {
 	c.run(t, repo, "unblock", id)
 	c.run(t, repo, "start", id)
 	c.run(t, repo, "verify", id, "--result", "fail", "--summary", "Broken", "--create-followup", "--followup-title", "Follow up")
+	// Complete clears the task's verification, so the finding gets another text.
+	for _, report := range verificationReportPaths(t, root, id) {
+		writeFile(t, report, strings.Replace(readFileString(t, report), `"fail"`, `"pass"`, 1))
+	}
 	c.run(t, repo, "complete", id)
 	c.run(t, repo, "verify", id, "--result", "pass", "--summary", "Works")
 	c.run(t, repo, "next")
@@ -282,10 +343,44 @@ func (c *resultContract) author(t *testing.T, repo, root string) {
 	c.run(t, repo, "prompt", "render", "task-implementation", "--task", dependency)
 }
 
+// loseVerifiedTask leaves STATE.md with the last verification of a deleted task,
+// and with an old schema and a stale body, which the next writer corrects.
+func loseVerifiedTask(t *testing.T, root string) {
+	t.Helper()
+	state, id := filepath.Join(root, "planning", "STATE.md"), strings.Repeat("a", 32)
+	text := regexp.MustCompile(`(?m)^last_verification(_previous)?_id: .*\n`).ReplaceAllString(readFileString(t, state), "")
+	text = regexp.MustCompile(`(?m)^last_verification_result: .*$`).ReplaceAllString(text,
+		"last_verification_result: fail for T-1-gone at 2026-08-21T12:00:00Z id "+id+"\nlast_verification_id: "+id)
+	text = strings.Replace(text, "schema_version: 2", "schema_version: 1", 1)
+	writeFile(t, state, strings.Replace(text, "- Task: none", "- Task: stale", 1))
+}
+
+// leaveStateNotes adds a field of the old state schema, which the next writer
+// drops together with the finding that its text causes.
+func leaveStateNotes(t *testing.T, root string) {
+	t.Helper()
+	state := filepath.Join(root, "planning", "STATE.md")
+	writeFile(t, state, strings.Replace(readFileString(t, state), "relevant_artifacts:",
+		"continuation_notes: [\"planning/artifacts/verify/T-1/report.json\"]\nrelevant_artifacts:", 1))
+}
+
+func verificationReportPaths(t *testing.T, root, task string) []string {
+	t.Helper()
+	reports, err := filepath.Glob(filepath.Join(root, "planning", "artifacts", "verify", task, "*", "report.json"))
+	if err != nil || len(reports) == 0 {
+		t.Fatalf("verification reports of %s = %v, %v", task, reports, err)
+	}
+	return reports
+}
+
 // publish runs the review commands and the import of a published decomposition.
 func (c *resultContract) publish(t *testing.T, svc *Service) {
 	t.Helper()
 	repo := svc.paths.RepoRoot
+	state := filepath.Join(svc.paths.StorageRoot, "planning", "STATE.md")
+	valid := readFileString(t, state)
+	loseVerifiedTask(t, svc.paths.StorageRoot)
+	runGit(t, repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qa", "--allow-empty", "-m", "invalid")
 	review := stageWorkflowReview(t, svc, "workflow-1")
 	args := []string{
 		"review", "publish", "--type", "workflow", "--proposal", review.Proposal, "--destination", review.Destination,
@@ -294,6 +389,7 @@ func (c *resultContract) publish(t *testing.T, svc *Service) {
 	}
 	c.run(t, repo, append(args, "--dry-run")...)
 	c.run(t, repo, args...)
+	writeFile(t, state, valid)
 	c.run(t, repo, "review", "show", review.Destination)
 
 	reviewed := seedPublishedDecomposition(t, svc)
@@ -313,7 +409,22 @@ func (c *resultContract) recover(t *testing.T, svc *Service) {
 	fabricateRetained(t, locked, recoverFixtureID, "import", "prepared", members, "")
 	c.run(t, repo, "recover", recoverFixtureID)
 	c.refuse(t, repo, "recovery_pending", "status")
+	state := filepath.Join(svc.paths.StorageRoot, "planning", "STATE.md")
+	valid := readFileString(t, state)
+	loseVerifiedTask(t, svc.paths.StorageRoot)
 	c.run(t, repo, "recover", recoverFixtureID, "--apply")
+	writeFile(t, state, valid)
+
+	// A kill can leave a staged file, because of which validate refuses (T-513).
+	fabricateRetained(t, locked, recoverFixtureID, "import", "prepared", members, "")
+	staged := filepath.Join(transactionsPath(svc.paths), ".taskrail-durable-"+recoverFixtureID)
+	writeFile(t, staged, "")
+	if result := string(c.run(t, repo, "recover", recoverFixtureID, "--apply")); !strings.Contains(result, `"valid": false`) {
+		t.Errorf("recover reports a repository that validate refuses as valid: %s", result)
+	}
+	if err := os.Remove(staged); err != nil {
+		t.Fatal(err)
+	}
 
 	owner := lockOwnerFixture(locked.Root, 1<<30, hostName(t))
 	owner.StorageMode, owner.StorageRoot = locked.Mode, locked.StorageRoot()
@@ -389,10 +500,7 @@ func (c *resultContract) invalidate(t *testing.T, repo, root string, mode Storag
 	if err := os.Remove(filepath.Join(root, "specs", "README.md")); err != nil {
 		t.Fatal(err)
 	}
-	reports, err := filepath.Glob(filepath.Join(planning, "artifacts", "verify", "*", "*", "report.json"))
-	if err != nil || len(reports) == 0 {
-		t.Fatalf("verification reports = %v, %v", reports, err)
-	}
+	reports := verificationReportPaths(t, root, "*")
 	for _, report := range reports {
 		writeFile(t, report, "broken\n")
 	}
@@ -408,7 +516,7 @@ func (c *resultContract) invalidate(t *testing.T, repo, root string, mode Storag
 		"unsupported planning/AUTONOMY.tsv", "verification_evidence_invalid " + verified,
 	}
 	requireViolations(t, "validate", c.run(t, repo, "validate"), want...)
-	requireViolations(t, "task loop clear", c.refuse(t, repo, "validation_failed", "task", "loop", "clear", "T-241-first-task"), want[:len(want)-1]...) // does not read reports
+	requireViolations(t, "task loop clear", c.refuse(t, repo, "validation_failed", "task", "loop", "clear", "T-241-first-task"), want...)
 	requireViolations(t, "loop --dry-run", c.refuse(t, repo, "validation_failed", "loop", "--dry-run"), want...)
 	documented := readSpecFile(t, "docs", "commands.md")
 	for _, violation := range append(want, "task_unreadable ") {

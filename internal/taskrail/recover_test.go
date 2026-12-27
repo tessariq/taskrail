@@ -803,3 +803,43 @@ func requireRecoveryDirectoryDurability(t *testing.T, root string) {
 		t.Fatalf("directory durability probe: %v", err)
 	}
 }
+
+// The verdict must be the refusal of the next command, not one that names the lock
+// which recover itself still holds (T-556).
+func TestRecoverReportsTheRefusalOfValidate(t *testing.T) {
+	t.Parallel()
+
+	repo := t.TempDir()
+	initLocalGitRepo(t, repo)
+	requireRecoveryDirectoryDurability(t, repo)
+	if _, err := newTestService(t, repo, time.Now()).Init(InitInput{Local: true}); err != nil {
+		t.Fatal(err)
+	}
+	local, err := NewService(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(repo, markerRelPath())
+	original := readFileString(t, marker)
+	final := strings.Replace(original, "storage_mode: local", "storage_mode: committed", 1)
+	fence := final + "migration_fence:\n  from_layout_version: 2\n  from_storage_mode: local\n  transaction_id: " + recoverFixtureID + "\n"
+	writeFile(t, marker, fence)
+	fabricateRetained(t, local.paths.LockRepository(), recoverFixtureID, localPromoteCommand, "fence_published", []recoverMember{{
+		kind: durabletx.Worktree, reported: markerRelPath(), path: markerRelPath(),
+		original: []byte(original), candidate: []byte(final), fence: []byte(fence), present: true, onDisk: []byte(fence),
+	}}, "")
+	// Untracked committed state beside a local plan makes every command refuse.
+	writeFile(t, filepath.Join(repo, "planning", "artifacts", "report.json"), "{}\n")
+	svc, err := NewRecoveryService(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := svc.RecoverTransaction(context.Background(), recoverFixtureID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, refusal := NewService(repo)
+	if got := result.Validation.Violations.Messages(); refusal == nil || len(got) != 1 || got[0] != refusal.Error() {
+		t.Fatalf("%s: violations = %q, want %q", result.Action, got, refusal)
+	}
+}

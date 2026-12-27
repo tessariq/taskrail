@@ -1,11 +1,16 @@
 ---
 id: T-556-report-the-same-validation-as-validate
 title: Report the same validation as the validate command
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#uniform-agent-machine-results
 dependencies: []
-updated_at: "2026-12-27T08:26:20Z"
+updated_at: "2026-12-27T16:25:42Z"
+completion_id: "4debebc7a6061d4ab71059f74d2f55b4"
+last_verification_id: "f616b932b0b0d9455c90798f46072ffc"
+last_verification_result: pass
+last_verified_at: "2026-12-27T16:25:42Z"
+last_verified_completion_id: "4debebc7a6061d4ab71059f74d2f55b4"
 ---
 
 # T-556-report-the-same-validation-as-validate Report the same validation as the validate command
@@ -38,3 +43,6 @@ afterwards.
 - Real CLI in both storage modes: cause each damage, run every command that reports `validation`, and compare with `validate --json`.
 
 ## Implementation Notes
+
+- 2026-12-27T16:25:42Z: Every result reports the validation that validate gives directly afterwards. Old evidence damage never blocks a command that worked before. T-574 and T-575 hold the remaining old gaps.
+- 2026-12-27T16:25:42Z: verification pass id f616b932b0b0d9455c90798f46072ffc previous none completion 4debebc7a6061d4ab71059f74d2f55b4

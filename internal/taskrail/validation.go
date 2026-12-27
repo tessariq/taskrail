@@ -17,7 +17,7 @@ func (s *Service) Validate() (ValidationResult, error) {
 	state, stateErr := s.loadState()
 	tasks, taskErr := s.loadTasks()
 	if stateErr == nil && taskErr == nil {
-		return s.validateLedger(state, tasks), nil
+		return s.validateInMemory(state, tasks), nil
 	}
 	violations := s.layoutViolations()
 	if stateErr != nil {
@@ -33,17 +33,9 @@ func (s *Service) Validate() (ValidationResult, error) {
 	return ValidationResult{Violations: violations}, nil
 }
 
-// validateLedger is the complete rule set of Validate for a state and tasks in
-// memory: validateInMemory plus the verification evidence.
-func (s *Service) validateLedger(state *State, tasks []*Task) ValidationResult {
-	violations := s.validateInMemory(state, tasks).Violations
-	violations = append(violations, s.validateVerificationEvidence(state, tasks)...)
-	return ValidationResult{Valid: len(violations) == 0, Violations: violations}
-}
-
 // layoutViolations reports the on-disk structural checks, split out of Validate
 // so a caller holding state and tasks in memory can run the same rules without
-// re-reading them (validateInMemory, validateLedger).
+// re-reading them (validateInMemory).
 func (s *Service) layoutViolations() Violations {
 	violations := make(Violations, 0)
 	// Artifacts (ArtifactsDir/VerifyDir) are gitignored output and empty on a
@@ -70,18 +62,29 @@ func (s *Service) layoutViolations() Violations {
 	return violations
 }
 
-// validateInMemory applies the rules Validate applies, except the verification
-// evidence (see validateLedger), but against the state and tasks the caller
-// supplies instead of what is on disk. It exists so a dry run can answer "would
-// this change leave the repo valid?" — the question an operator previewing a fix
-// is actually asking — while writing nothing. Rules that read other files (spec
-// anchors, artifact paths) still hit the real disk, so only the caller's pending
-// edit is hypothetical.
+// validateInMemory applies the rules of Validate to the state and tasks the caller
+// supplies instead of what is on disk, so that a writer and its dry run report what
+// Validate will say about their candidate (T-556). Rules that read other files (spec
+// anchors, verification reports) still hit the real disk, so only the caller's
+// pending edit is hypothetical.
 func (s *Service) validateInMemory(state *State, tasks []*Task) ValidationResult {
 	violations := s.layoutViolations()
 	violations = append(violations, s.validateState(state)...)
 	violations = append(violations, s.validateTasks(state, tasks)...)
+	violations = append(violations, s.validateVerificationEvidence(state, tasks)...)
 	return ValidationResult{Valid: len(violations) == 0, Violations: violations}
+}
+
+// writtenValidation is the verdict to report for an accepted candidate. It judges
+// STATE.md as marshalState writes it, which corrects an old layout; a writer decides
+// by the uncorrected state, or it would accept what it refuses today (T-556).
+func (s *Service) writtenValidation(state *State, tasks []*Task, accepted ValidationResult) ValidationResult {
+	if !slices.ContainsFunc(accepted.Violations, func(violation MachineViolation) bool {
+		return violation.Code == MachineCodeIncompatibleLayout
+	}) {
+		return accepted
+	}
+	return s.validateInMemory(stateAtSchema(s.stateSchemaVersion(), state), tasks)
 }
 
 func (s *Service) validateState(state *State) Violations {

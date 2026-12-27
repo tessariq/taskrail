@@ -84,7 +84,11 @@ func (s *Service) ReleaseTask(input ReleaseTaskInput) (result ReleaseTaskResult,
 	stateCandidate := releaseStateCandidate(state, tasks, input.TaskID, now)
 	preview := replaceReleaseTask(tasks, task, &candidate)
 	stateCandidate.Body = renderStateBody(stateCandidate.Frontmatter, preview)
+	baseline := s.validateInMemory(state, tasks)
 	validation := s.validateInMemory(&stateCandidate, preview)
+	if !candidateIntroducesViolations(validation, baseline) {
+		validation = s.writtenValidation(&stateCandidate, preview, validation)
+	}
 	currentBefore := task.Frontmatter.ID
 	result = ReleaseTaskResult{
 		TaskID:             task.Frontmatter.ID,
@@ -109,7 +113,6 @@ func (s *Service) ReleaseTask(input ReleaseTaskInput) (result ReleaseTaskResult,
 	if err != nil {
 		return ReleaseTaskResult{}, err
 	}
-	baseline := s.validateInMemory(state, tasks)
 	validation, err = s.commitLifecycle(own, lifecycleRelease, lifecycleLedger{
 		state: &stateCandidate, task: &candidate, preview: preview, corpus: corpus, baseline: baseline,
 		taskSHA256Before: digestBytes(before),

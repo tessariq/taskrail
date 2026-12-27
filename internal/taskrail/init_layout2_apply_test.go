@@ -378,8 +378,12 @@ func TestRecoverRestoresFenceOnlyInterruption(t *testing.T) {
 	if preview.Action != "restore_original" {
 		t.Fatalf("action = %q, want restore_original", preview.Action)
 	}
-	if _, err := svc.RecoverTransaction(context.Background(), transaction, true); err != nil {
+	applied, err := svc.RecoverTransaction(context.Background(), transaction, true)
+	if err != nil {
 		t.Fatalf("apply: %v", err)
+	}
+	if !applied.Validation.Valid {
+		t.Fatalf("restored layout 1 repository reports invalid validation: %+v", applied.Validation)
 	}
 	restored, err := os.ReadFile(markerFile(repo))
 	if err != nil || !bytes.Equal(restored, original) {

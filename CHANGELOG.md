@@ -36,6 +36,21 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- Commands no longer report a valid repository that `taskrail validate` rejects. After a
+  verification report was damaged, or the last verified task was deleted, `repair`, `spec
+  activate`, `review publish`, and most commands that change a task said `valid`. They
+  still work, and their JSON results now list the same violations as `validate`. The
+  upgrade to layout 2 also reports a finding that it does not fix, such as a missing
+  `specs/README.md`.
+- Commands that correct an old `schema_version` or a leftover `continuation_notes` in
+  `STATE.md`, such as `repair --apply`, no longer report the corrected finding.
+- `recover --apply` no longer reports an invalid repository after it undid an interrupted
+  layout 2 upgrade, or a valid one that the next command refuses because of a leftover
+  temporary file. It now reports that refusal as a violation.
+- The result of `loop --check` reports the validation after the check. Before, it could say
+  valid although the check had damaged the plan; the loop failed anyway.
+- `task author` refuses to write a task whose text has `loop_policy:` or `loop_reason:`
+  behind a lone carriage return. Before, it reported success, and `validate` then failed.
 - `taskrail import --apply` of a v1 draft no longer replaces a spec that an earlier import
   wrote. Before, a second import deleted hand edits in it and exited 0. Apply now refuses
   with `destination_exists` if a file, directory, or link already has the name of the

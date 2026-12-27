@@ -116,16 +116,17 @@ candidates, and repository-owned Git configuration before and after the check.
 In a sequential loop, the staged copy of Taskrail must also be unchanged.
 
 A failed check stops with `check_failed` and non-zero exit; it is never retried.
-Taskrail preserves the delivered commit, completion, and verification. It does
-not undo mutations made by the check. The result file retains the pre-check Git
-delivery observations and records absolute path, executable SHA-256, nullable
-exit code/signal, timeout, elapsed integer milliseconds through process drain,
-stream SHA-256 digests, and ordered mutation/process violations under
-`last_iteration.check` (inside `error.details` on failure). Absent or unattempted
-checks use null; empty streams use the empty-byte digest. A setup/spawn failure
-has null exit and signal with a process violation. Inspect this evidence and the
-current repository before deciding on any recovery. Without `--check`, the
-sequential workflow is unchanged apart from the nullable evidence member.
+Taskrail preserves the delivered commit, completion, and verification. It does not
+undo mutations made by the check. The result file retains the pre-check Git
+delivery observations, reports the repository validation after the check, and
+records absolute path, executable SHA-256, nullable exit code/signal, timeout,
+elapsed integer milliseconds through process drain, stream SHA-256 digests, and
+ordered mutation/process violations under `last_iteration.check` (inside
+`error.details` on failure). Absent or unattempted checks use null; empty streams
+use the empty-byte digest. A setup/spawn failure has null exit and signal with a
+process violation. Inspect this evidence and the current repository before
+deciding on any recovery. Without `--check`, the sequential workflow is unchanged
+apart from the nullable evidence member.
 
 ## Parallel clone frontier
 

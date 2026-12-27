@@ -16,7 +16,7 @@ import (
 // then requires both the worktree and the tree about to be committed to be valid
 // repositories: state is projected from the first, and operators receive the
 // second. Repair cannot decide that: it reports remaining violations without
-// failing, and its applied path skips the verification-evidence rules.
+// failing.
 func prepareParallelCandidateCommit(root string) (*Service, error) {
 	service, err := NewService(root)
 	if err != nil {
