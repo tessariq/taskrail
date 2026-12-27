@@ -304,7 +304,7 @@ func loopParallelWorkspaceOwner(parent string) (parallelWorkspaceOwner, error) {
 }
 
 func canonicalParallelRoot(root string) (string, error) {
-	canonical, err := filepath.EvalSymlinks(root)
+	canonical, err := ResolveDirectory(root)
 	if err != nil {
 		_ = os.RemoveAll(root)
 		return "", err

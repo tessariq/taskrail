@@ -82,7 +82,7 @@ func unresolvedGitError(err error) error {
 // sameGitLocation follows links. Two names of one index inode are still
 // different locations, because Git replaces the index instead of rewriting it.
 func sameGitLocation(resolved, discovered string) bool {
-	resolved, resolvedErr := filepath.EvalSymlinks(resolved)
+	resolved, resolvedErr := physicalFile(resolved)
 	discovered, discoveredErr := filepath.EvalSymlinks(discovered)
 	if resolvedErr != nil || discoveredErr != nil {
 		return false

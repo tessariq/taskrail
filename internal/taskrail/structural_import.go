@@ -141,7 +141,7 @@ func (s *Service) readImportSource(sourcePath string) (string, string, error) {
 
 // resolveRepoPath turns a repo-relative path into one rooted at the repository,
 // leaving an absolute path outside it untouched. An absolute path that reaches
-// the repository through a symlink gets the spelling that discovery uses (T-557).
+// the repository through another name gets the spelling that discovery uses (T-557).
 func (s *Service) resolveRepoPath(path string) string {
 	if !filepath.IsAbs(path) {
 		return filepath.Join(s.paths.RepoRoot, path)
@@ -151,7 +151,7 @@ func (s *Service) resolveRepoPath(path string) string {
 	}
 	// Split keeps "..", which names another directory when it follows a link.
 	dir, name := filepath.Split(path)
-	resolved, err := filepath.EvalSymlinks(dir)
+	resolved, err := ResolveDirectory(dir)
 	if err != nil || !pathWithinRepository(s.paths.RepoRoot, resolved) {
 		return path
 	}

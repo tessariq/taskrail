@@ -7,6 +7,9 @@ the individual commands.
 
 Commands act on the repository that holds the physical working directory, as Git
 does, and report its physical path when the shell entered it through a symlink.
+The same holds for a folder entered in another letter case, through a Windows
+junction, or by a short name. Inside the repository, managed files must be reached
+by their own names and without links.
 
 ## Command effects
 

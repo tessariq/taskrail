@@ -28,7 +28,7 @@ func PrepareLoopResultFile(path string) (*LoopResultFile, error) {
 	if path == "" {
 		return nil, invalidArgumentsf("--result-file requires a non-empty path")
 	}
-	abs, err := filepath.Abs(path)
+	abs, err := absoluteArgument(path)
 	if err != nil {
 		return nil, invalidArgumentsf("resolve --result-file: %v", err)
 	}

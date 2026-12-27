@@ -447,7 +447,7 @@ func (s *Service) validatePromotionDestinations(files []localPromotionFile) erro
 	}
 	for _, file := range files {
 		target := filepath.Join(s.paths.RepoRoot, filepath.FromSlash(file.Destination))
-		if err := validateTargetPath(target); err != nil {
+		if err := validateTargetPath(s.paths.RepoRoot, target); err != nil {
 			return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("inspect promotion destination %s: %w", file.Destination, err))
 		}
 		if _, err := os.Lstat(target); !os.IsNotExist(err) {
@@ -476,7 +476,7 @@ func (s *Service) validatePromotionDestinations(files []localPromotionFile) erro
 
 func (s *Service) validatePromotionMarkerDestination() error {
 	target := s.paths.ConfigFile
-	if err := validateTargetPath(target); err != nil {
+	if err := validateTargetPath(s.paths.RepoRoot, target); err != nil {
 		return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("inspect promotion destination %s: %w", markerRelPath(), err))
 	}
 	for _, indexed := range []func(string, string) (bool, error){gitTracks, gitStaged} {

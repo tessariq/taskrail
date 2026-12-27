@@ -233,7 +233,7 @@ func stageLoopExecutable(gitCommonDir, source string) (loopStagedExecutable, err
 	if !filepath.IsAbs(gitCommonDir) {
 		return loopStagedExecutable{}, errors.New("loop requires an absolute Git common directory")
 	}
-	resolved, err := filepath.EvalSymlinks(source)
+	resolved, err := physicalFile(source)
 	if err != nil {
 		return loopStagedExecutable{}, fmt.Errorf("resolve running executable %s: %w", source, err)
 	}

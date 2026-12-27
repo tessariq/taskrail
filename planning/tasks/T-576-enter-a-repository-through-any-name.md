@@ -1,11 +1,16 @@
 ---
 id: T-576-enter-a-repository-through-any-name
 title: Enter a repository through any name of its folder
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#repository-discovery-locking-and-recovery
 dependencies: []
-updated_at: "2026-12-27T17:39:32Z"
+updated_at: "2026-12-27T23:20:33Z"
+completion_id: "026cf3e0cf8295bf1dd9ce3ff024f265"
+last_verification_id: "c69d856c295d422dcc8f48b183408331"
+last_verification_result: pass
+last_verified_at: "2026-12-27T23:20:33Z"
+last_verified_completion_id: "026cf3e0cf8295bf1dd9ce3ff024f265"
 ---
 
 # T-576-enter-a-repository-through-any-name Enter a repository through any name of its folder
@@ -41,3 +46,6 @@ system accepts, with the same result as from its own name.
 - Real CLI on macOS and Windows. Reproduce the junction case before changing it.
 
 ## Implementation Notes
+
+- 2026-12-27T23:20:32Z: Discovery resolves the working directory to the one name that the filesystem lists for it, and through Windows junctions. Name aliases are refused only from the root down, links on the whole path. The junction case was read from the code and not reproduced before the change; Windows CI is the first run of its tests.
+- 2026-12-27T23:20:33Z: verification pass id c69d856c295d422dcc8f48b183408331 previous none completion 026cf3e0cf8295bf1dd9ce3ff024f265

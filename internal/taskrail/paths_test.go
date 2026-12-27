@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -351,6 +352,13 @@ func TestDiscoverPathsResolvesTheInvocationDirectory(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(linked, ".git"), "gitdir: "+linkedGitDir+"\n")
 
+	// Git writes a relative path to the shared directory, so one through a link is refused.
+	writeFile(t, filepath.Join(linkedGitDir, "commondir"), filepath.Join(base, "root", ".git")+"\n")
+	if _, err := DiscoverPaths(linked); err == nil || !strings.Contains(err.Error(), "symlink "+filepath.Join(base, "root")) {
+		t.Errorf("shared Git directory through a link: %v", err)
+	}
+	writeFile(t, filepath.Join(linkedGitDir, "commondir"), "../..\n")
+
 	// Git means the submodule there, not the repository around it.
 	module := filepath.Join(repo, ".git", "modules", "sub")
 	for _, gitDir := range []string{module, filepath.Join(repo, ".git")} {
@@ -455,6 +463,25 @@ func TestDiscoverPathsRefusesMismatchMixedAndUnsafeTraversal(t *testing.T) {
 			if _, err := DiscoverPaths(start); err == nil || !strings.Contains(err.Error(), "symlink "+filepath.Join(repo, "linked")) {
 				t.Fatalf("symlink error from %s = %v", start, err)
 			}
+		}
+	})
+
+	// The writers open every directory above the repository, so this has to refuse
+	// before they report a pending recovery instead (T-576).
+	t.Run("parent that cannot be read", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("needs POSIX permissions and an ordinary user")
+		}
+		parent := filepath.Join(t.TempDir(), "parent")
+		repo := filepath.Join(parent, "repo")
+		writeFile(t, markerPath(repo), layout2Marker("committed", "specs", "planning"))
+		writeFile(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+		if err := os.Chmod(parent, 0o311); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+		if _, err := DiscoverPaths(repo); err == nil || !strings.Contains(err.Error(), "read directory "+parent) {
+			t.Fatalf("unreadable parent error = %v", err)
 		}
 	})
 

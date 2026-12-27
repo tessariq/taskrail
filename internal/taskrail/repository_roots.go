@@ -20,7 +20,7 @@ func locateRepositoryRoots(start string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve path: %w", err)
 	}
-	resolved, err := resolveDirectory(abs)
+	resolved, err := ResolveDirectory(abs)
 	if err != nil {
 		return nil, err
 	}
@@ -41,11 +41,10 @@ func locateRepositoryRoots(start string) ([]string, error) {
 	return roots, nil
 }
 
-// physicalPath resolves the symlinks of path, so that a repository has one
-// identity however it was entered (T-557). It leaves a path it cannot resolve to
-// the caller's own check, which names the cause.
+// physicalPath is ResolveDirectory for a caller whose own check names the cause
+// when path cannot be resolved.
 func physicalPath(path string) string {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+	if resolved, err := ResolveDirectory(path); err == nil {
 		return resolved
 	}
 	return filepath.Clean(path)
@@ -117,7 +116,7 @@ func locateGitRoots(start string) ([]string, error) {
 // locateWorktreeRoots resolves symlinks before each relative Git pointer,
 // because the pointer is relative to the real directory.
 func locateWorktreeRoots(worktree, entry string) ([]string, error) {
-	worktree, err := resolveDirectory(worktree)
+	worktree, err := ResolveDirectory(worktree)
 	if err != nil {
 		return nil, err
 	}
@@ -134,14 +133,14 @@ func locateWorktreeRoots(worktree, entry string) ([]string, error) {
 			return nil, err
 		}
 	}
-	if gitDir, err = resolveDirectory(gitDir); err != nil {
+	if gitDir, err = ResolveDirectory(gitDir); err != nil {
 		return nil, err
 	}
 	common, err := readGitCommonDir(gitDir)
 	if err != nil {
 		return nil, err
 	}
-	if common, err = resolveDirectory(common); err != nil {
+	if common, err = ResolveDirectory(common); err != nil {
 		return nil, err
 	}
 	if !isGitDirectory(common) {
@@ -160,7 +159,7 @@ func locateManagedRoots(start string) ([]string, error) {
 			return nil, err
 		}
 		if marked {
-			root, err := resolveDirectory(current)
+			root, err := ResolveDirectory(current)
 			if err != nil {
 				return nil, err
 			}
@@ -195,23 +194,6 @@ func inspectLayoutMarker(dir string) (marked, intact bool, err error) {
 		}
 	}
 	return marked, intact, nil
-}
-
-// resolveDirectory refuses what EvalSymlinks leaves unresolved, such as a
-// Windows junction, because the directories above it are then unknown.
-func resolveDirectory(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", fmt.Errorf("resolve directory: %w", err)
-	}
-	info, err := os.Lstat(resolved)
-	if err != nil {
-		return "", fmt.Errorf("resolve directory: %w", err)
-	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("%s does not resolve to a plain directory", path)
-	}
-	return resolved, nil
 }
 
 // isGitDirectory looks for the entries Git requires of a repository directory.

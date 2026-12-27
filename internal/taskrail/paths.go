@@ -107,7 +107,7 @@ func canonicalStart(start string) (string, error) {
 		return "", fmt.Errorf("resolve path: %w", err)
 	}
 	abs = physicalPath(abs)
-	if err := validateExistingPath(abs, true); err != nil {
+	if err := validateExistingPath(abs, abs, true); err != nil {
 		return "", WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("unsafe invocation path: %w", err))
 	}
 	return abs, nil
@@ -126,7 +126,7 @@ func discoverManagedRoot(start, end string) (string, bool, error) {
 				return "", false, err
 			}
 			if configFound {
-				if err := validateRegularFile(config); err != nil {
+				if err := validateRegularFile(current, config); err != nil {
 					return "", false, fmt.Errorf("invalid layout marker: %w", err)
 				}
 				return current, true, nil
@@ -149,7 +149,7 @@ func discoverGitWorktree(start string) (gitContext, error) {
 			if err != nil {
 				return gitContext{}, err
 			}
-			common, err := resolveGitCommonDir(gitDir)
+			common, err := resolveGitCommonDir(current, gitDir)
 			if err != nil {
 				return gitContext{}, err
 			}
@@ -185,21 +185,34 @@ func resolveGitDir(worktree, entry string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := validateExistingPath(dir, true); err != nil {
+	if dir, err = validGitDir(worktree, dir); err != nil {
 		return "", fmt.Errorf("unsafe Git directory: %w", err)
 	}
 	return dir, nil
 }
 
-func resolveGitCommonDir(gitDir string) (string, error) {
+func resolveGitCommonDir(worktree, gitDir string) (string, error) {
 	common, err := readGitCommonDir(gitDir)
 	if err != nil || common == gitDir {
 		return common, err
 	}
-	if err := validateExistingPath(common, true); err != nil {
+	if common, err = validGitDir(worktree, common); err != nil {
 		return "", fmt.Errorf("unsafe Git common directory: %w", err)
 	}
 	return common, nil
+}
+
+// validGitDir refuses links, but takes other spellings outside the worktree: Git
+// keeps the records of worktrees named repo and Repo side by side (T-576).
+func validGitDir(worktree, dir string) (string, error) {
+	root := dir
+	if pathWithinRepository(worktree, dir) {
+		root = worktree
+	}
+	if err := validateExistingPath(root, dir, true); err != nil {
+		return "", err
+	}
+	return ResolveDirectory(dir)
 }
 
 // readGitCommonDir returns gitDir itself when it names no separate one.
@@ -497,11 +510,11 @@ func validateDiscoveredPathsForRecovery(paths Paths, admitFencedCandidate bool) 
 			return err
 		}
 	}
-	if err := validateOptionalRegularFile(paths.ConfigFile); err != nil {
+	if err := validateOptionalRegularFile(paths.ManagedRoot, paths.ConfigFile); err != nil {
 		return err
 	}
 	for _, physical := range []string{paths.StorageRoot, paths.SpecsDir, paths.PlanningDir, paths.PromptsDir, paths.RuntimeDir} {
-		if err := validateDirectoryTarget(physical); err != nil {
+		if err := validateDirectoryTarget(paths.ManagedRoot, physical); err != nil {
 			return err
 		}
 	}
@@ -521,7 +534,7 @@ func pathsRejectCommittedBesideLocal(paths Paths, admitFencedCandidate bool) err
 		filepath.Join(paths.ManagedRoot, filepath.FromSlash(paths.LogicalPlanningDir)),
 		filepath.Join(paths.ManagedRoot, taskrailConfigDir, "prompts"),
 	} {
-		if err := validateTargetPath(committed); err != nil {
+		if err := validateTargetPath(paths.ManagedRoot, committed); err != nil {
 			return err
 		}
 		if !exists(committed) || admitFencedCandidate {
@@ -543,7 +556,7 @@ func pathsRejectCommittedBesideLocal(paths Paths, admitFencedCandidate bool) err
 // rolled-back promotion's remnant.
 func pathsRejectLocalBesideCommitted(paths Paths) error {
 	localRoot := filepath.Join(paths.ManagedRoot, filepath.FromSlash(localStorageRoot))
-	if err := validateTargetPath(localRoot); err != nil {
+	if err := validateTargetPath(paths.ManagedRoot, localRoot); err != nil {
 		return err
 	}
 	if exists(localRoot) && !isEmptyLocalInitScaffold(localRoot, paths.LogicalSpecsDir, paths.LogicalPlanningDir) && !isLocalPromotionRemnant(localRoot, paths.LogicalSpecsDir, paths.LogicalPlanningDir) {
@@ -554,7 +567,7 @@ func pathsRejectLocalBesideCommitted(paths Paths) error {
 		filepath.Join(localRoot, filepath.FromSlash(paths.LogicalPlanningDir)),
 		filepath.Join(localRoot, "prompts"),
 	} {
-		if err := validateTargetPath(local); err != nil {
+		if err := validateTargetPath(paths.ManagedRoot, local); err != nil {
 			return err
 		}
 		if exists(local) && !isEmptyLocalInitScaffold(localRoot, paths.LogicalSpecsDir, paths.LogicalPlanningDir) && !isLocalPromotionRemnant(localRoot, paths.LogicalSpecsDir, paths.LogicalPlanningDir) {
@@ -688,32 +701,34 @@ func samePortableName(a, b string) bool {
 	return strings.EqualFold(norm.NFC.String(a), norm.NFC.String(b))
 }
 
-func validateTargetPath(target string) error {
+// validateTargetPath refuses a link anywhere on the way to target, and a second
+// spelling of a name only below root. Such a pair cannot be checked out on every
+// filesystem, but above the repository repo and Repo are just two folders (T-576).
+func validateTargetPath(root, target string) error {
 	current := filepath.VolumeName(target) + string(filepath.Separator)
 	for _, component := range strings.Split(strings.TrimPrefix(target, current), string(filepath.Separator)) {
 		if component == "" {
 			continue
 		}
-		parent := current
-		candidate, found, err := exactChild(parent, component)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
-			return err
-		}
-		if !found {
-			// Windows temporary paths may contain an 8.3 component (for example
-			// RUNNER~1) that is not returned by ReadDir. Keep validating through
-			// that existing spelling rather than treating the rest as absent.
-			candidate = filepath.Join(parent, component)
-			if _, err := os.Lstat(candidate); errors.Is(err, os.ErrNotExist) {
+		if pathWithinRepository(root, current) {
+			if _, _, err := exactChild(current, component); errors.Is(err, os.ErrNotExist) {
 				return nil
 			} else if err != nil {
 				return err
 			}
+		} else if directory, err := os.Open(current); err != nil {
+			// durablefs opens every directory on the way, and would report this as a
+			// pending recovery.
+			return fmt.Errorf("read directory %s: %w", current, fsCause(err))
+		} else {
+			directory.Close()
 		}
+		// ReadDir does not list every name that exists, such as a Windows 8.3 name.
+		candidate := filepath.Join(current, component)
 		info, err := os.Lstat(candidate)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -729,8 +744,8 @@ func validateTargetPath(target string) error {
 	return nil
 }
 
-func validateExistingPath(target string, requireDir bool) error {
-	if err := validateTargetPath(target); err != nil {
+func validateExistingPath(root, target string, requireDir bool) error {
+	if err := validateTargetPath(root, target); err != nil {
 		return err
 	}
 	info, err := os.Lstat(target)
@@ -743,8 +758,8 @@ func validateExistingPath(target string, requireDir bool) error {
 	return nil
 }
 
-func validateDirectoryTarget(target string) error {
-	if err := validateTargetPath(target); err != nil {
+func validateDirectoryTarget(root, target string) error {
+	if err := validateTargetPath(root, target); err != nil {
 		return err
 	}
 	info, err := os.Lstat(target)
@@ -760,8 +775,8 @@ func validateDirectoryTarget(target string) error {
 	return nil
 }
 
-func validateRegularFile(target string) error {
-	if err := validateTargetPath(target); err != nil {
+func validateRegularFile(root, target string) error {
+	if err := validateTargetPath(root, target); err != nil {
 		return err
 	}
 	info, err := os.Lstat(target)
@@ -774,8 +789,8 @@ func validateRegularFile(target string) error {
 	return nil
 }
 
-func validateOptionalRegularFile(target string) error {
-	if err := validateTargetPath(target); err != nil {
+func validateOptionalRegularFile(root, target string) error {
+	if err := validateTargetPath(root, target); err != nil {
 		return err
 	}
 	_, err := os.Lstat(target)
@@ -785,7 +800,7 @@ func validateOptionalRegularFile(target string) error {
 	if err != nil {
 		return err
 	}
-	return validateRegularFile(target)
+	return validateRegularFile(root, target)
 }
 
 func exists(target string) bool {

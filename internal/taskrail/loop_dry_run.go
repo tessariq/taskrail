@@ -319,7 +319,7 @@ func parallelWorkspace(invocation LoopInvocation, paths Paths) (ParallelWorkspac
 }
 
 func validateParallelWorkspaceRoot(root string, paths Paths) error {
-	if err := validateTargetPath(root); err != nil {
+	if err := validateTargetPath(filepath.VolumeName(root)+string(filepath.Separator), root); err != nil {
 		return invalidArgumentsf("validate --workspace-root: %v", err)
 	}
 	info, err := os.Stat(root)

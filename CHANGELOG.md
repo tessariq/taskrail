@@ -52,6 +52,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
   `validate` and the `validation` in results now report `repository_invalid` with the rule,
   its file, and the `git add -f` to run. Commands that change the plan still work, but `loop`
   refuses to start until the file is committed, and `task loop list` exits 1.
+- Commands work again in a repository entered in another letter case on macOS or through a
+  junction on Windows, and beside a folder named the same except for letter case on Linux.
 - In a directory entered through a symlink, commands now use the repository that Git uses
   there and report its physical path. A leading `../` in a path argument of `loop` means
   what the shell means. Inside a bare repository or the Git directory of a submodule,

@@ -173,7 +173,7 @@ func (s *Service) validateActiveSpecCoherence(state *State) error {
 	if err != nil || !found || actual != physical {
 		return fmt.Errorf("state active_spec_path does not exist: %s", state.Frontmatter.ActiveSpecPath)
 	}
-	if err := validateRegularFile(physical); err != nil {
+	if err := validateRegularFile(s.paths.RepoRoot, physical); err != nil {
 		return fmt.Errorf("state active_spec_path is unsafe: %v", err)
 	}
 	return nil

@@ -145,7 +145,7 @@ func (s *Service) planPromotionSkills() (localSkillPlan, error) {
 	if err != nil {
 		return localSkillPlan{}, err
 	}
-	if err := validateTargetPath(excludePath); err != nil {
+	if err := validateTargetPath(s.paths.GitCommonDir, excludePath); err != nil {
 		return localSkillPlan{}, fmt.Errorf("inspect Git exclusion path: %w", err)
 	}
 	exclude, err := readInitFile(excludePath)
