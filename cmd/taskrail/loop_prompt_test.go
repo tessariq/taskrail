@@ -66,7 +66,7 @@ func TestLoopStartsNoChildWithAnotherPrompt(t *testing.T) {
 			}}
 			var stdout bytes.Buffer
 			command := newRootCmd(append(args, "--", helper, "loop-child"))
-			command.SetContext(ctx)
+			setLoopContext(t, command, ctx)
 			command.SetOut(&stdout)
 
 			err = command.Execute()

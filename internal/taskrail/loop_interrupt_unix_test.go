@@ -282,7 +282,7 @@ func TestReviewDeliveryStopsAtInterrupt(t *testing.T) {
 // child before the loop has seen it.
 func TestLoopRecognizesChildEndedByJobSignal(t *testing.T) {
 	deliverInterrupts(t)
-	for name, end := range map[string]string{"SIGINT": "kill -INT $$", "SIGTERM": "kill -TERM $$", "handled SIGINT": "exit 130", "handled SIGTERM": "exit 143"} {
+	for name, end := range map[string]string{"SIGINT": "kill -INT $$", "SIGTERM": "kill -TERM $$", "SIGHUP": "kill -HUP $$", "handled SIGINT": "exit 130", "handled SIGTERM": "exit 143", "handled SIGHUP": "exit 129"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			child := writeLoopScript(t, filepath.Join(dir, "child"), `: >marker; `+end)
@@ -320,11 +320,11 @@ while :; do sleep 0.01; done`)
 	}
 }
 
-// deliverInterrupts lets SIGINT end the scripts of a test even when the test
-// itself was started with that signal ignored, which they would inherit.
+// deliverInterrupts lets SIGINT and SIGHUP end the scripts of a test even when the
+// test itself was started with them ignored, which they would inherit.
 func deliverInterrupts(t *testing.T) {
 	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt)
+	signal.Notify(signals, os.Interrupt, syscall.SIGHUP)
 	t.Cleanup(func() { signal.Stop(signals) })
 }
 

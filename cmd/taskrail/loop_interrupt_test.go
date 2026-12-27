@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/tessariq/taskrail/internal/taskrail"
 )
 
@@ -46,6 +47,21 @@ func (c interruptWhen) Err() error {
 		c.cancel(errors.New("test interrupt"))
 	}
 	return c.Context.Err()
+}
+
+// setLoopContext makes the loop itself look at ctx. The context that the loop
+// derives for SIGHUP would not ask ctx again (T-570).
+func setLoopContext(t *testing.T, root *cobra.Command, ctx context.Context) {
+	t.Helper()
+	loop, _, err := root.Find([]string{"loop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepare := loop.PersistentPreRun
+	loop.PersistentPreRun = func(cmd *cobra.Command, args []string) {
+		prepare(cmd, args)
+		cmd.SetContext(ctx)
+	}
 }
 
 // T-474: an interrupted loop starts nothing more, says that it was interrupted,
@@ -142,7 +158,7 @@ func TestLoopReportsInterrupts(t *testing.T) {
 			}
 			var stdout bytes.Buffer
 			command := newRootCmd(append(args, "--", helper, "loop-child"))
-			command.SetContext(ctx)
+			setLoopContext(t, command, ctx)
 			command.SetOut(&stdout)
 
 			err = command.Execute()

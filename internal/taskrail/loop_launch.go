@@ -230,7 +230,8 @@ func (s *loopChildSupervisor) run(input loopChildLaunch, stdout, stderr io.Write
 // that handles the signal conventionally exits with 128 plus its number.
 func (s *loopChildSupervisor) endedByJobSignal() bool {
 	code, signal := *s.execution.ExitCode, s.execution.Signal
-	return (signal == os.Interrupt.String() || signal == syscall.SIGTERM.String() || code == 130 || code == 143) &&
+	return (signal == os.Interrupt.String() || signal == syscall.SIGTERM.String() || signal == syscall.SIGHUP.String() ||
+		code == 130 || code == 143 || code == 129) &&
 		s.caller != nil && loopFailureInterrupted(s.caller)
 }
 

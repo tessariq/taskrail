@@ -15,7 +15,7 @@ var errLoopInterrupted = errors.New("stopped by the interrupt")
 const loopInterruptedCode = "interrupted"
 
 // loopInterruptViolation names the interrupt as the reason a loop stopped. The
-// cause tells SIGINT from SIGTERM.
+// cause tells SIGINT, SIGTERM, and SIGHUP apart.
 func loopInterruptViolation(ctx context.Context, when string) MachineViolation {
 	return MachineViolation{Code: loopInterruptedCode, Message: fmt.Sprintf("the loop was interrupted %s: %v", when, context.Cause(ctx))}
 }

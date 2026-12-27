@@ -82,6 +82,7 @@ func newLoopCmd() *cobra.Command {
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
 			if !input.DryRun {
 				surviveClosedOutput()
+				interruptOnHangup(cmd)
 			}
 			warnBeforeRun(cmd, args)
 		},
@@ -151,6 +152,18 @@ func newLoopCmd() *cobra.Command {
 // signal.Ignore would do the same, but every child would inherit it.
 func surviveClosedOutput() {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+}
+
+// interruptOnHangup makes a closed terminal end the loop like Ctrl-C, where the
+// signal would leave the lock and no result file (T-570). It lasts until the
+// process exits, because closing a terminal can send the signal more than once.
+// nohup makes the loop ignore the signal, and registering it would undo that.
+func interruptOnHangup(cmd *cobra.Command) {
+	if signal.Ignored(syscall.SIGHUP) {
+		return
+	}
+	ctx, _ := signal.NotifyContext(cmd.Context(), syscall.SIGHUP)
+	cmd.SetContext(ctx)
 }
 
 // refuseLoopMode rejects what belongs to the other mode: a dry run launches no

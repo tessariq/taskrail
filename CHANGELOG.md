@@ -36,6 +36,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- Closing the terminal or losing the SSH connection now ends `loop` like Ctrl-C on Linux and
+  macOS. Before, the loop left the repository locked and wrote no result file. A loop started
+  with `nohup` still runs to its end.
 - `local promote` works in a repository with several worktrees. Before, it refused beside
   any linked worktree and never worked in one. It now refuses only if Git would show files
   of a local plan, or skills, in another worktree, or if a worktree cannot be checked,

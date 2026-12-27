@@ -427,6 +427,20 @@ Press Ctrl-C once, or send the coordinator `SIGINT` or `SIGTERM`. It ends the
 running child, check, or review adapter, starts nothing new, finishes any
 rollback, and then reports. Later signals do not make it stop sooner.
 
+On Linux and macOS, closing the terminal or losing the SSH connection sends `SIGHUP`
+and does the same. Nobody sees the final report then, so use `--result-file` to keep
+the outcome. To let a loop outlive its terminal, start it with `nohup` and send its
+output outside the repository. Otherwise `nohup` may create `nohup.out` in the
+worktree, and the loop refuses to start in a worktree that is not clean:
+
+```bash
+nohup taskrail loop --result-file ../result.json -- <command> >../loop.log 2>&1 &
+```
+
+On Windows, closing the console also interrupts the loop, but Windows ends the process
+a few seconds later. If cleanup takes longer, the lock can stay held and the result
+file can be missing.
+
 A loop that stops early usually ends as `child_failed`, and an `interrupted` entry
 in `process_violations` names the signal and the step it stopped. These cases
 differ:
@@ -443,10 +457,10 @@ differ:
   publication completes, the batch keeps its outcome and names no interrupt.
 - A child or check that had already failed by itself when the interrupt ended the
   wait for its output keeps its own exit code.
-- If a service stop signals every process of the job, a child or check may exit
-  before the loop acts on the signal. It then counts as interrupted only if the
-  signal ended it or it exited with 130 or 143, the usual codes for `SIGINT` and
-  `SIGTERM`. Any other nonzero code counts as its own failure.
+- If a service stop or a closed terminal signals every process of the job, a child or
+  check may exit before the loop acts on the signal. It then counts as interrupted
+  only if the signal ended it or it exited with 129, 130, or 143, the usual codes for
+  `SIGHUP`, `SIGINT`, and `SIGTERM`. Any other nonzero code counts as its own failure.
 
 What the interrupt leaves behind:
 
