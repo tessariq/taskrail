@@ -158,6 +158,9 @@ func TestSequentialLoopKeepsVariablesNamingTheSource(t *testing.T) {
 			if _, err := svc.LoopDryRun(LoopInvocation{DryRun: true, MaxIterations: 1}); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := localExcludePath(svc.paths); err != nil {
+				t.Fatal(err)
+			}
 			for name, value := range test.variables {
 				if got := os.Getenv(name); got != value {
 					t.Errorf("loop changed %s to %q", name, got)

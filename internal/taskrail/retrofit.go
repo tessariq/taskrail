@@ -43,6 +43,9 @@ type RetrofitResult struct {
 // files under specs/ and planning/ survive untouched, and the notes file is only
 // read.
 func (s *Service) Retrofit(input RetrofitInput) (RetrofitResult, error) {
+	if filepath.IsAbs(input.NotesPath) {
+		input.NotesPath = s.resolveRepoPath(input.NotesPath)
+	}
 	if err := s.validateRetrofitNotesSource(input.NotesPath); err != nil {
 		return RetrofitResult{}, err
 	}

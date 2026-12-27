@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -86,9 +87,42 @@ func TestLoopResultFileStaysOutsideRepositoryWhenDiscoveryFails(t *testing.T) {
 		}
 		start := filepath.Join(first, "second")
 		assertLoopResultRefusal(t, start, worktree, taskrail.MachineCodePathBlocked)
-		assertLoopResultRefusal(t, start, gitAbove, taskrail.MachineCodePathBlocked)
-		assertLoopResultRefusal(t, start, outside, taskrail.MachineCodeRepositoryInvalid)
+		assertLoopResultRefusal(t, start, gitAbove, taskrail.MachineCodeIncompatibleLayout) // it only holds the link
+		assertLoopResultRefusal(t, start, outside, taskrail.MachineCodeIncompatibleLayout)
+
+		inner := filepath.Join(plain, "planning")
+		if err := os.Symlink(filepath.Join(worktree, "planning"), inner); err != nil {
+			t.Fatal(err)
+		}
+		assertLoopResultRefusal(t, inner, worktree, taskrail.MachineCodePathBlocked)
 	})
+}
+
+// T-557: below a linked directory the shell takes ".." from the physical one,
+// while Go takes it from PWD.
+func TestRelativeResultFileFromALinkedRepository(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows drops .. before it follows a link, in the shell too")
+	}
+	repo := setupUninitializedGitRepo(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	for destination, want := range map[string]string{
+		"../result.json": "--timeout must be a positive Go duration",
+		"result.json":    "must be outside repository inputs",
+	} {
+		// The variable makes TestMain run the real main.
+		command := exec.Command(os.Args[0], "loop", "--result-file", destination, "--timeout", "0s", "--", "not-run")
+		command.Dir, command.Env = link, append(os.Environ(), "LOOP_TEST_REJECT=unused", "PWD="+link)
+		if output, err := command.CombinedOutput(); err == nil || !strings.Contains(string(output), want) {
+			t.Errorf("%s: %v\n%s", destination, err, output)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(repo), "result.json")); err != nil {
+		t.Errorf("the result file is not beside the physical repository: %v", err)
+	}
 }
 
 // T-472, T-479: an unset shell variable must not pass for an omitted flag.

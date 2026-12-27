@@ -110,6 +110,28 @@ func TestRetrofitApplyScaffoldsValidatesAndPreservesNotes(t *testing.T) {
 	}
 }
 
+// Neither the spelling of the notes path nor a linked TMPDIR decides the outcome (T-557).
+func TestRetrofitAppliesThroughSymlinks(t *testing.T) {
+	repo, notes := seedRetrofitRepo(t)
+	links := t.TempDir()
+	for link, target := range map[string]string{"repo": repo, "tmp": t.TempDir()} {
+		if err := os.Symlink(target, filepath.Join(links, link)); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, filepath.Join(links, "tmp"))
+	}
+	svc := newTestService(t, repo, time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC))
+	result, err := svc.Retrofit(RetrofitInput{NotesPath: filepath.Join(links, "repo", notes), Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Validation == nil || !result.Validation.Valid {
+		t.Fatalf("validation = %+v, want valid", result.Validation)
+	}
+}
+
 func TestRetrofitApplyNeverClobbersExistingState(t *testing.T) {
 	t.Parallel()
 

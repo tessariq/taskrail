@@ -36,6 +36,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- In a directory entered through a symlink, commands now use the repository that Git uses
+  there and report its physical path. A leading `../` in a path argument of `loop` means
+  what the shell means. Inside a bare repository or the Git directory of a submodule,
+  commands refuse instead of using the plan of the repository around it.
 - Commands no longer report a valid repository that `taskrail validate` rejects. After a
   verification report was damaged, or the last verified task was deleted, `repair`, `spec
   activate`, `review publish`, and most commands that change a task said `valid`. They

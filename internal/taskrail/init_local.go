@@ -421,6 +421,9 @@ func localExcludePath(paths Paths) (string, error) {
 		value = filepath.Join(paths.WorktreeRoot, value)
 	}
 	value = filepath.Clean(value)
+	info := filepath.Dir(value)
+	// An exported GIT_DIR can reach the shared directory through a symlink.
+	value = filepath.Join(physicalPath(filepath.Dir(info)), filepath.Base(info), filepath.Base(value))
 	rel, err := filepath.Rel(paths.GitCommonDir, value)
 	if err != nil || rel != filepath.Join("info", "exclude") {
 		// An exported GIT_DIR can name a submodule, whose directory is inside this one.

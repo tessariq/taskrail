@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // locateRepositoryRoots lists the worktree, Git directories, and managed root
@@ -23,40 +24,69 @@ func locateRepositoryRoots(start string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	starts := []string{resolved}
-	// A symlinked invocation path can lead from one repository into another, and
-	// the caller may mean either.
-	for current := abs; filepath.Dir(current) != current; current = filepath.Dir(current) {
-		info, err := os.Lstat(current)
-		if err != nil {
-			return nil, fmt.Errorf("resolve path: %w", err)
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			holder, err := resolveDirectory(filepath.Dir(current))
-			if err != nil {
-				return nil, err
-			}
-			starts = append(starts, holder)
-		}
+	managed, err := locateManagedRoots(resolved)
+	if err != nil {
+		return nil, err
 	}
-	var roots []string
-	for _, from := range starts {
-		managed, err := locateManagedRoots(from)
+	roots := managed
+	// The nearest Git repository may be nested in the managed one, which then
+	// has Git directories of its own.
+	for _, dir := range append([]string{resolved}, managed...) {
+		git, err := locateGitRoots(dir)
 		if err != nil {
 			return nil, err
 		}
-		roots = append(roots, managed...)
-		// The nearest Git repository may be nested in the managed one, which then
-		// has Git directories of its own.
-		for _, dir := range append([]string{from}, managed...) {
-			git, err := locateGitRoots(dir)
-			if err != nil {
-				return nil, err
-			}
-			roots = append(roots, git...)
-		}
+		roots = append(roots, git...)
 	}
 	return roots, nil
+}
+
+// physicalPath resolves the symlinks of path, so that a repository has one
+// identity however it was entered (T-557). It leaves a path it cannot resolve to
+// the caller's own check, which names the cause.
+func physicalPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return filepath.Clean(path)
+}
+
+func readGitDirPointer(worktree, entry string) (string, error) {
+	data, err := os.ReadFile(entry)
+	if err != nil {
+		return "", fmt.Errorf("read Git directory marker: %w", fsCause(err))
+	}
+	line := strings.TrimSpace(string(data))
+	if !strings.HasPrefix(line, "gitdir: ") || strings.Contains(line, "\n") {
+		return "", fmt.Errorf("Git directory marker is malformed")
+	}
+	dir := strings.TrimPrefix(line, "gitdir: ")
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(worktree, dir)
+	}
+	if pathWithinRepository(worktree, dir) {
+		return filepath.Clean(dir), nil // A link inside the worktree stays for the caller to refuse.
+	}
+	return physicalGitPointer(dir), nil
+}
+
+// physicalGitPointer resolves only the symlinks above the Git directory that a
+// .git file names, as after a repository was moved and a link left in its place
+// (T-557). A link at a .git directory or a bare repository with linked worktrees, or
+// inside either, stays for the caller to refuse.
+func physicalGitPointer(path string) string {
+	path = filepath.Clean(path)
+	gitDir := path
+	if filepath.Base(filepath.Dir(path)) == "worktrees" {
+		gitDir = filepath.Dir(filepath.Dir(path))
+	}
+	for dir := path; filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
+		if filepath.Base(dir) == ".git" {
+			gitDir = dir // It also holds the directories of submodules.
+		}
+	}
+	parent := filepath.Dir(gitDir)
+	return filepath.Join(physicalPath(parent), strings.TrimPrefix(path, parent))
 }
 
 // locateGitRoots climbs past an alias of .git, which Git itself ignores on a

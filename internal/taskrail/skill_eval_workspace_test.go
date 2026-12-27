@@ -37,7 +37,7 @@ func TestSkillEvalArmSeesOnlyItsScenario(t *testing.T) {
 			}
 		}
 		previous = request
-		// Local mode refuses a symlinked path component, and macOS links /tmp.
+		// Taskrail reports physical paths to the agent, and macOS links /tmp.
 		if resolved, err := filepath.EvalSymlinks(request.FixtureRoot); err != nil || resolved != request.FixtureRoot {
 			t.Errorf("%s arm runs in %s, which resolves to %s, %v", request.Arm, request.FixtureRoot, resolved, err)
 		}

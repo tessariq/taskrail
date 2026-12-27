@@ -5,6 +5,9 @@ Deep-dive reference for command behaviors that need more than a flag list. The
 → verify`) and installation; this page holds the contracts and edge cases behind
 the individual commands.
 
+Commands act on the repository that holds the physical working directory, as Git
+does, and report its physical path when the shell entered it through a symlink.
+
 ## Command effects
 
 Taskrail commands intentionally use different write conventions based on risk:

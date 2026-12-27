@@ -292,8 +292,8 @@ func skillEvalPackagedSkillPath(changed string) bool {
 	})
 }
 
-// createSkillEvalWorkspace returns a path without symlinks, because local mode
-// refuses them and macOS links /tmp. It lies outside the raw tree, so the agent's
+// createSkillEvalWorkspace returns a path without symlinks, as Taskrail reports it
+// to the agent, because macOS links /tmp. It lies outside the raw tree, so the agent's
 // own path leads neither to the evidence nor to the other arm (T-411).
 func createSkillEvalWorkspace() (string, error) {
 	workspace, err := os.MkdirTemp("", "skill-eval-")

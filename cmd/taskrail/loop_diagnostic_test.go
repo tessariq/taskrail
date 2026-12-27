@@ -21,6 +21,13 @@ import (
 func TestMain(m *testing.M) {
 	switch {
 	case os.Getenv("LOOP_TEST_REJECT") == "":
+		// Discovery reports physical paths, but macOS reaches the temporary directory
+		// through a symlink and Windows CI through a short name (T-557).
+		if dir, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
+			for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+				_ = os.Setenv(name, dir)
+			}
+		}
 		os.Exit(m.Run())
 	case len(os.Args) == 1:
 		recordLoopTestStart("check")

@@ -183,6 +183,36 @@ func TestImportRejectsUnknownTarget(t *testing.T) {
 	}
 }
 
+// The label is repository-relative however the caller spells the path (T-557).
+func TestResolveRepoPathFollowsLinksIntoTheRepository(t *testing.T) {
+	t.Parallel()
+	svc := importFixture(t)
+	root, base := svc.paths.RepoRoot, t.TempDir()
+	writeSource(t, root, "docs/notes.md", sampleNotes)
+	for link, target := range map[string]string{"root": root, "docs": filepath.Join(root, "docs")} {
+		if err := os.Symlink(target, filepath.Join(base, link)); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+	if err := os.Symlink(base, filepath.Join(root, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	throughRoot, slash := filepath.Join(base, "root"), string(filepath.Separator)
+	outsideRoot := throughRoot + slash + "outside" + slash + ".." + slash + "notes.md"
+	for path, want := range map[string]string{
+		filepath.Join(throughRoot, "docs", "notes.md"):                   filepath.Join(root, "docs", "notes.md"),
+		filepath.Join(base, "docs", "notes.md"):                          filepath.Join(root, "docs", "notes.md"),
+		throughRoot + slash + "docs" + slash + ".." + slash + "notes.md": filepath.Join(root, "notes.md"),
+		filepath.Join(throughRoot, "outside", "draft.json"):              filepath.Join(throughRoot, "outside", "draft.json"),
+		filepath.Join(base, "notes.md"):                                  filepath.Join(base, "notes.md"),
+		outsideRoot:                                                      outsideRoot,
+	} {
+		if got := svc.resolveRepoPath(path); got != want {
+			t.Errorf("%s = %s, want %s", path, got, want)
+		}
+	}
+}
+
 func TestImportRejectsMissingSource(t *testing.T) {
 	t.Parallel()
 	svc := importFixture(t)

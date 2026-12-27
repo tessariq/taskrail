@@ -280,6 +280,119 @@ func TestDiscoverPathsStopsAtNestedWorktree(t *testing.T) {
 	}
 }
 
+// A link chooses where the shell is, not which repository, lock, or Git directory is meant (T-557).
+func TestDiscoverPathsResolvesTheInvocationDirectory(t *testing.T) {
+	t.Parallel()
+
+	base := t.TempDir()
+	repo, linked, other := filepath.Join(base, "real", "repo"), filepath.Join(base, "real", "linked"), filepath.Join(base, "other")
+	linkedGitDir := filepath.Join(repo, ".git", "worktrees", "linked")
+	writeFile(t, markerPath(repo), layout2Marker("local", "specs", "planning"))
+	writeFile(t, filepath.Join(linkedGitDir, "commondir"), "../..\n")
+	writeFile(t, filepath.Join(linked, ".git"), "gitdir: "+linkedGitDir+"\n")
+	for _, dir := range []string{filepath.Join(repo, "docs"), filepath.Join(other, ".git"), filepath.Join(other, "docs")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{
+		filepath.Join(base, "parent"):   filepath.Join(base, "real"),
+		filepath.Join(base, "root"):     repo,
+		filepath.Join(repo, "inner"):    filepath.Join(repo, "docs"),
+		filepath.Join(repo, "to-other"): filepath.Join(other, "docs"),
+	} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+	want := map[string]Paths{}
+	discover := func(root string) {
+		t.Helper()
+		paths, err := DiscoverPaths(root)
+		if err != nil {
+			t.Fatalf("discover %s: %v", root, err)
+		}
+		want[root] = paths
+	}
+	discover(repo)
+	discover(linked)
+	discover(other)
+	assertSame := func(start, root string) {
+		t.Helper()
+		if paths, err := DiscoverPaths(start); err != nil || paths != want[root] {
+			t.Errorf("from %s:\n got  %+v (%v)\n want %+v", start, paths, err, want[root])
+		}
+	}
+	assertSame(filepath.Join(base, "parent", "repo", "docs"), repo)
+	assertSame(filepath.Join(base, "root"), repo)
+	assertSame(filepath.Join(repo, "inner"), repo)
+	assertSame(filepath.Join(repo, "to-other"), other)
+	assertSame(filepath.Join(base, "parent", "linked"), linked)
+
+	// A repository that was moved, with a link left in its place, keeps such pointers.
+	writeFile(t, filepath.Join(linked, ".git"), "gitdir: "+filepath.Join(base, "root", ".git", "worktrees", "linked")+"\n")
+	assertSame(linked, linked)
+
+	bareGitDir := filepath.Join(base, "real", "bare.git", "worktrees", "linked")
+	writeFile(t, filepath.Join(bareGitDir, "commondir"), "../..\n")
+	writeFile(t, filepath.Join(linked, ".git"), "gitdir: "+bareGitDir+"\n")
+	discover(linked)
+	writeFile(t, filepath.Join(linked, ".git"), "gitdir: "+filepath.Join(base, "parent", "bare.git", "worktrees", "linked")+"\n")
+	assertSame(linked, linked)
+	writeFile(t, filepath.Join(linked, ".git"), "gitdir: "+linkedGitDir+"\n")
+
+	// A pointer through a link inside the worktree stays refused.
+	if err := os.Symlink(filepath.Join(base, "real"), filepath.Join(linked, "meta")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(linked, ".git"), "gitdir: meta/repo/.git/worktrees/linked\n")
+	if _, err := DiscoverPaths(linked); err == nil || !strings.Contains(err.Error(), "symlink "+filepath.Join(linked, "meta")) {
+		t.Errorf("pointer through a link inside the worktree: %v", err)
+	}
+	writeFile(t, filepath.Join(linked, ".git"), "gitdir: "+linkedGitDir+"\n")
+
+	// Git means the submodule there, not the repository around it.
+	module := filepath.Join(repo, ".git", "modules", "sub")
+	for _, gitDir := range []string{module, filepath.Join(repo, ".git")} {
+		writeFile(t, filepath.Join(gitDir, "HEAD"), "ref: refs/heads/main\n")
+		for _, dir := range []string{"objects", "refs"} {
+			if err := os.MkdirAll(filepath.Join(gitDir, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	assertSame(filepath.Join(repo, ".git", "refs"), repo)
+	if paths, err := DiscoverPaths(filepath.Join(module, "refs")); err == nil || !strings.Contains(err.Error(), module+" is a Git directory") {
+		t.Errorf("inside a submodule's Git directory: %s, %v", paths.RepoRoot, err)
+	}
+
+	// A link at .git itself stays refused, also when only the pointer reaches it.
+	moved := filepath.Join(base, "moved")
+	if err := os.Rename(filepath.Join(repo, ".git"), moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, filepath.Join(repo, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	for _, start := range []string{repo, linked} {
+		if _, err := DiscoverPaths(start); err == nil || !strings.Contains(err.Error(), "symlink "+filepath.Join(repo, ".git")) {
+			t.Errorf("linked .git from %s: %v", start, err)
+		}
+	}
+	bareLink := filepath.Join(base, "bare-link")
+	if err := os.Symlink(filepath.Join(base, "real", "bare.git"), bareLink); err != nil {
+		t.Fatal(err)
+	}
+	for _, pointer := range []string{
+		filepath.Join(repo, ".git", "modules", "sub"),
+		filepath.Join(bareLink, "worktrees", "linked"),
+	} {
+		if got := physicalGitPointer(pointer); got != pointer {
+			t.Errorf("%s was resolved to %s", pointer, got)
+		}
+	}
+}
+
 func TestDiscoverPathsRejectsLocalWithoutGit(t *testing.T) {
 	repo := t.TempDir()
 	writeFile(t, filepath.Join(repo, ".taskrail", "config.yml"), layout2Marker("local", "specs", "planning"))
@@ -334,8 +447,14 @@ func TestDiscoverPathsRefusesMismatchMixedAndUnsafeTraversal(t *testing.T) {
 		if err := os.Symlink(t.TempDir(), filepath.Join(repo, "linked")); err != nil {
 			t.Skipf("symlinks unavailable: %v", err)
 		}
-		if _, err := DiscoverPaths(repo); err == nil || !strings.Contains(err.Error(), "symlink") {
-			t.Fatalf("symlink error = %v", err)
+		alias := filepath.Join(t.TempDir(), "alias")
+		if err := os.Symlink(repo, alias); err != nil {
+			t.Fatal(err)
+		}
+		for _, start := range []string{repo, alias} {
+			if _, err := DiscoverPaths(start); err == nil || !strings.Contains(err.Error(), "symlink "+filepath.Join(repo, "linked")) {
+				t.Fatalf("symlink error from %s = %v", start, err)
+			}
 		}
 	})
 

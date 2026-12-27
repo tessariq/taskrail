@@ -106,7 +106,7 @@ func canonicalStart(start string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve path: %w", err)
 	}
-	abs = filepath.Clean(abs)
+	abs = physicalPath(abs)
 	if err := validateExistingPath(abs, true); err != nil {
 		return "", WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf("unsafe invocation path: %w", err))
 	}
@@ -155,6 +155,11 @@ func discoverGitWorktree(start string) (gitContext, error) {
 			}
 			return gitContext{WorktreeRoot: current, GitDir: gitDir, GitCommonDir: common}, nil
 		}
+		if filepath.Base(current) != ".git" && isGitDirectory(current) {
+			// Git means that repository here, not the one around it (T-557).
+			return gitContext{}, WithMachineErrorCode(MachineCodeRepositoryInvalid,
+				fmt.Errorf("%s is a Git directory; run Taskrail in its worktree", current))
+		}
 		parent := filepath.Dir(current)
 		if parent == current {
 			return gitContext{}, nil
@@ -184,22 +189,6 @@ func resolveGitDir(worktree, entry string) (string, error) {
 		return "", fmt.Errorf("unsafe Git directory: %w", err)
 	}
 	return dir, nil
-}
-
-func readGitDirPointer(worktree, entry string) (string, error) {
-	data, err := os.ReadFile(entry)
-	if err != nil {
-		return "", fmt.Errorf("read Git directory marker: %w", fsCause(err))
-	}
-	line := strings.TrimSpace(string(data))
-	if !strings.HasPrefix(line, "gitdir: ") || strings.Contains(line, "\n") {
-		return "", fmt.Errorf("Git directory marker is malformed")
-	}
-	dir := strings.TrimPrefix(line, "gitdir: ")
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(worktree, dir)
-	}
-	return filepath.Clean(dir), nil
 }
 
 func resolveGitCommonDir(gitDir string) (string, error) {

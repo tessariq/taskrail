@@ -20,6 +20,7 @@ func (s *Service) validateInitTransactionCandidate(tx *initTransaction, marker L
 		return fmt.Errorf("create init validation sandbox: %w", err)
 	}
 	defer os.RemoveAll(temp)
+	temp = physicalPath(temp) // Validation refuses symlinks, and TMPDIR can hold one.
 
 	for _, source := range []struct {
 		physical string

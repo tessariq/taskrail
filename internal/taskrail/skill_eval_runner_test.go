@@ -944,6 +944,13 @@ func testSkillEvalDigest(value string) string {
 
 // TestMain removes the shared working-tree binary built for the skill-eval cases.
 func TestMain(m *testing.M) {
+	// Discovery reports physical paths, but macOS reaches the temporary directory
+	// through a symlink and Windows CI through a short name (T-557).
+	if dir, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
+		for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+			os.Setenv(name, dir)
+		}
+	}
 	code := m.Run()
 	if skillEvalBinaryDir != "" {
 		os.RemoveAll(skillEvalBinaryDir)
