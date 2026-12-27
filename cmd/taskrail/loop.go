@@ -3,8 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"os/signal"
 	"slices"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -75,6 +78,13 @@ func newLoopCmd() *cobra.Command {
 		Short: "Run deterministic unattended task execution",
 		Long:  loopLongHelp,
 		Args:  machineArgs(cobra.ArbitraryArgs),
+		// Replaces the hook of the root command, whose warnings go to stderr.
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			if !input.DryRun {
+				surviveClosedOutput()
+			}
+			warnBeforeRun(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			captureLoopInput(cmd, &input, maxReviewRounds, timeout, args)
 			// Not in Args or PreRunE, which cannot publish to --result-file (T-483).
@@ -133,6 +143,14 @@ func newLoopCmd() *cobra.Command {
 	cmd.Flags().StringVar(&input.ResultFile, "result-file", "", "publish the terminal machine envelope outside the repository (required for --delivery review)")
 	addMachineJSONFlag(cmd)
 	return cmd
+}
+
+// surviveClosedOutput makes a write to a closed stdout or stderr fail instead of
+// ending the process, which would leave the lock and no result file (T-554). It
+// lasts until the process exits, so that the final report cannot end it either.
+// signal.Ignore would do the same, but every child would inherit it.
+func surviveClosedOutput() {
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 }
 
 // refuseLoopMode rejects what belongs to the other mode: a dry run launches no

@@ -1,11 +1,16 @@
 ---
 id: T-554-end-a-loop-cleanly-on-a-closed-pipe
 title: End a loop cleanly when its output pipe closes
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-27T08:26:17Z"
+updated_at: "2026-12-27T12:06:52Z"
+completion_id: "d43fa4a4daad43aa7c585f768dd8689b"
+last_verification_id: "d68454f2364c363e4f678a5d414b8c0a"
+last_verification_result: pass
+last_verified_at: "2026-12-27T12:06:52Z"
+last_verified_completion_id: "d43fa4a4daad43aa7c585f768dd8689b"
 ---
 
 # T-554-end-a-loop-cleanly-on-a-closed-pipe End a loop cleanly when its output pipe closes
@@ -37,3 +42,6 @@ Outcome: a closed output stream ends a loop like any other failed stream copy.
 - Real CLI: pipe sequential and parallel runs with chatty children into `head -1` and into `cat`, close stderr likewise, then check the result file, `lock status`, and remaining processes.
 
 ## Implementation Notes
+
+- 2026-12-27T12:06:51Z: The loop now survives a closed stdout or stderr: a child or check that can no longer write fails, the loop writes a requested result file, releases its lock, and exits non-zero. Children keep the default SIGPIPE action. If only the final report cannot be written, no stream copy failed, so the result file and the exit code keep the real outcome, as the machine contract requires. Follow-ups: T-570 (SIGHUP) and T-571 (reason of a failed integration child).
+- 2026-12-27T12:06:52Z: verification pass id d68454f2364c363e4f678a5d414b8c0a previous none completion d43fa4a4daad43aa7c585f768dd8689b

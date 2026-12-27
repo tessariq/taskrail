@@ -36,6 +36,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `taskrail loop` no longer dies when the reader of its output goes away, as in
+  `taskrail loop ... | head -1`, which left the lock and no result file. A child that can
+  no longer write fails, and the loop then ends as after any other failed child.
 - `taskrail loop --parallel` no longer overwrites or removes files that Git ignores when a
   worker commits the same path. Before, it did and reported `batch_pass`. Publication now
   refuses with `publish_failed`, names the files, and leaves the source unchanged.

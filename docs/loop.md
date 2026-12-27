@@ -402,6 +402,24 @@ but cannot guarantee a retained copy. Late repository recovery fences preserve
 parallel receipts inside an `invalid_postflight` diagnostic rather than claiming
 success or undoing external effects.
 
+## When the output is closed
+
+If the reader of stdout or stderr goes away, as in `taskrail loop ... | head -1`, the
+loop notices only when something is next written to that stream. Checks and review
+adapters write only to stderr, and the final report goes only to stdout.
+
+- Output of a child or check that cannot be written fails that step. A sequential
+  loop stops, usually with `child_failed` or `check_failed`, and exits non-zero.
+- In a parallel loop, a worker or the check of one candidate fails alone, so the batch
+  can still publish other tasks. If the aggregate child, the final check, or the
+  review adapter cannot write, the batch fails.
+- If only the final report cannot be written, the loop has already finished. With
+  `--result-file`, the file holds the outcome and decides the exit code. Without it,
+  the loop exits non-zero, because its report is lost.
+
+In each case the loop releases its lock and writes the result file, if you asked for
+one. A full disk behind a redirected stream has the same effect.
+
 ## Interrupting a loop
 
 Press Ctrl-C once, or send the coordinator `SIGINT` or `SIGTERM`. It ends the

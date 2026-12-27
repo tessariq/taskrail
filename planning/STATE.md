@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-27T10:43:02Z"
+updated_at: "2026-12-27T12:06:52Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-553-keep-ignored-user-files-in-parallel-loops at 2026-12-27T10:31:12Z id c68a5aacf263405d36ca11d777537aa1
-last_verification_id: c68a5aacf263405d36ca11d777537aa1
-last_verified_completion_id: 1385d06f2e0b620c2d694a2b15b3030d
+last_verification_result: pass for T-554-end-a-loop-cleanly-on-a-closed-pipe at 2026-12-27T12:06:52Z id d68454f2364c363e4f678a5d414b8c0a
+last_verification_id: d68454f2364c363e4f678a5d414b8c0a
+last_verified_completion_id: d43fa4a4daad43aa7c585f768dd8689b
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-553-keep-ignored-user-files-in-parallel-loops at 2026-12-27T10:31:12Z id c68a5aacf263405d36ca11d777537aa1
+- pass for T-554-end-a-loop-cleanly-on-a-closed-pipe at 2026-12-27T12:06:52Z id d68454f2364c363e4f678a5d414b8c0a
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 132
+- todo: 133
 - in_progress: 0
-- completed: 436
+- completed: 437
 - blocked: 0
 - cancelled: 0
