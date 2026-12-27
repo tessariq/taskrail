@@ -23,12 +23,19 @@ until the user deletes it by hand.
 
 A killed `local promote --apply` can leave such a file too (reported with T-509).
 
+Measured at e8ee27a: when `local promote --apply` is killed before the link that publishes a
+file in `specs/`, `recover --apply` succeeds. Then `validate`, `status`, `next`, `task new`,
+`local promote`, and `init --local` all refuse with `mixed committed/local Taskrail state`
+and name no step. This blocks the project after a recovery that reported success, so the
+task is part of the release gate.
+
 Outcome: a completed recovery leaves no temporary files of its transaction.
 
 ## Acceptance
 
 - After recovery from a kill at any point of an upgrade or a local promotion, no `.taskrail-durable-*` file of that transaction remains.
 - Recovery deletes only files that provably belong to the recovered transaction.
+- After such a recovery, `validate` passes and the interrupted command can run again. A local start is covered too.
 
 ## Verification Notes
 

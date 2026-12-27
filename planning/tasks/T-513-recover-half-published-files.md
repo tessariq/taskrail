@@ -34,6 +34,12 @@ links still makes every command refuse.
 The moments are short and no data was lost, but the user must find and delete the
 staged file by hand. T-510 covers staged files that stay behind without blocking.
 
+Measured at e8ee27a with a kill at each `unlinkat` call of `local promote --apply`: calls 2 to
+6 leave staged files with two links under `.git/taskrail/transactions/`, so every command
+says that the transactions cannot be inspected. After calls 10 to 13, `recover --apply`
+refuses with "has 2 links". In both cases no plan command works. The message can name the
+user's own file instead of the staged one. The task is part of the release gate.
+
 Outcome: `taskrail recover` can finish after a kill at any publication step.
 
 ## Acceptance

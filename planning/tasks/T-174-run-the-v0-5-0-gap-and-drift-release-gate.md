@@ -103,6 +103,14 @@ dependencies:
     - T-536-keep-a-local-plan-usable-after-a-branch-switch
     - T-542-start-a-local-plan-in-a-nested-worktree
     - T-545-publish-every-start-refusal-as-json
+    - T-553-keep-ignored-user-files-in-parallel-loops
+    - T-554-end-a-loop-cleanly-on-a-closed-pipe
+    - T-555-never-replace-a-spec-on-import
+    - T-556-report-the-same-validation-as-validate
+    - T-557-work-in-a-symlinked-directory
+    - T-558-detect-an-ignored-marker-in-validate
+    - T-510-remove-temporary-files-after-recovery
+    - T-513-recover-half-published-files
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
