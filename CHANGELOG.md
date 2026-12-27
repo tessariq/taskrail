@@ -36,6 +36,11 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `taskrail loop --parallel` no longer overwrites or removes files that Git ignores when a
+  worker commits the same path. Before, it did and reported `batch_pass`. Publication now
+  refuses with `publish_failed`, names the files, and leaves the source unchanged.
+- A parallel batch that removes an ignore rule no longer fails with `publish_interrupted`
+  because Git now shows a file that the rule had hidden.
 - In a repository without Taskrail, commands that need a plan and do not create one now
   fail with `not_initialized` and name `taskrail init` and `taskrail init --local`.
 - `init --local` and implicit starts such as `next` now work in a worktree without a plan

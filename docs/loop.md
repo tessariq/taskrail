@@ -206,6 +206,28 @@ Aggregate validation is read-only and binds the exact integration commit eligibl
 for publication. The source is rechecked after fetch before its guarded
 fast-forward.
 
+**The fast-forward keeps your untracked files**, also those that Git ignores. Worker
+clones do not contain these files or the rules in `.git/info/exclude`, so a worker
+can commit a file at the same path. Publication then refuses before it changes the
+branch, index, or worktree: the batch ends as `batch_failed`, and `publish_failed`
+names up to 20 of the files and says how many more there are. A submodule or other
+repository of yours that a commit replaces with files counts too. The integration
+workspace is retained unless `--keep-workspaces` is `never`. Move all of these files
+away before you merge that work yourself or run the tasks again: a plain `git merge`
+overwrites ignored files, and in a sparse checkout even `--no-overwrite-ignore` does
+not stop it. Work that replaces a submodule must be merged by hand, because the loop
+needs its submodules in place.
+
+**Do not create files in the source while a batch publishes.** Taskrail checks just
+before the fast-forward. In a sparse checkout, Git can still overwrite a file that
+appears after that check. In any checkout, it can still delete a repository that you
+create after it in a directory that a commit replaces with a file.
+
+Ignored files at other paths do not affect a batch. If a published commit removes the
+rule that ignored such a file, the batch still passes, but `git.clean` is `false`
+because Git now shows the file. The next loop refuses until you ignore, commit, or
+move it.
+
 **A final fast-forward is not a durable all-or-none transaction.** If interruption
 leaves uncertain branch, index, or worktree state, Taskrail reports what it
 observed and never retries or overwrites drift. Inspect and repair that Git state

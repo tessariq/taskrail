@@ -3,6 +3,7 @@ package taskrail
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,10 +11,13 @@ import (
 )
 
 // interruptPublication prepares an attested integration clone one commit ahead of
-// the source, ready to publish.
-func interruptPublication(t *testing.T, invocation LoopInvocation) (*Service, LoopPreflightSnapshot, *ParallelBatch) {
+// the source, ready to publish. prepare can change the source before that.
+func interruptPublication(t *testing.T, invocation LoopInvocation, prepare ...func(repo string)) (*Service, LoopPreflightSnapshot, *ParallelBatch) {
 	t.Helper()
 	repo, svc := loopFixture(t)
+	for _, change := range prepare {
+		change(repo)
+	}
 	snapshot, err := svc.LoopPreflight(invocation)
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +106,139 @@ func TestParallelBatchReportsSourceAsLastObserved(t *testing.T) {
 			}
 			if git := report.Git; git.Clean != tc.clean || git.Descendant == strings.Contains(tc.codes, unread) || git.HeadAfter != snapshot.Git().Head {
 				t.Errorf("Git = %+v, want clean %t", git, tc.clean)
+			}
+		})
+	}
+}
+
+// T-553: Git's fast-forward overwrites ignored files unless told not to, always does
+// so in a sparse checkout, and no clone shows them to a worker. Files at other paths
+// must not matter, not even when the published commit stops ignoring them.
+func TestParallelPublicationKeepsIgnoredFiles(t *testing.T) {
+	const user = "user\n"
+	worker := func(name string) map[string]string { return map[string]string{name: "worker\n"} }
+	unhide := map[string]string{".gitignore": "!notes*\n"}
+	ignoreCase := func(t *testing.T, repo string) { runGit(t, repo, "config", "core.ignoreCase", "true") }
+	sparse := func(t *testing.T, repo string) {
+		runGit(t, repo, "config", "core.sparseCheckout", "true")
+		writeFile(t, filepath.Join(repo, ".git", "info", "sparse-checkout"), "/*\n")
+	}
+	unlisted := func(t *testing.T, repo string) { // Git only warns that it cannot list this directory
+		sparse(t, repo)
+		dir := filepath.Join(repo, "notes")
+		if err := errors.Join(os.Mkdir(dir, 0o700), os.Chmod(dir, 0o300)); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	}
+	submodule := func(t *testing.T, repo string) {
+		sub := filepath.Join(repo, "notes")
+		runGit(t, repo, "init", "--quiet", sub)
+		runGit(t, sub, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "-m", "sub")
+		writeFile(t, filepath.Join(sub, ".git", "info", "exclude"), "*\n")
+		// Git's own comparisons skip a submodule with this setting.
+		writeFile(t, filepath.Join(repo, ".gitmodules"), "[submodule \"notes\"]\n\tpath = notes\n\turl = ./notes\n\tignore = all\n")
+		runGit(t, repo, "add", "--force", "notes", ".gitmodules")
+		runGit(t, repo, "commit", "--quiet", "-m", "add submodule")
+	}
+	repository := func(t *testing.T, repo string) {
+		writeFile(t, filepath.Join(repo, "notes", "tracked.txt"), "tracked\n")
+		runGit(t, repo, "add", "--force", "notes")
+		runGit(t, repo, "commit", "--quiet", "-m", "add directory")
+		runGit(t, repo, "init", "--quiet", filepath.Join(repo, "notes"))
+	}
+	tracked := func(t *testing.T, repo string) {
+		writeFile(t, filepath.Join(repo, "notes"), "tracked\n")
+		runGit(t, repo, "add", "--force", "notes")
+		runGit(t, repo, "commit", "--quiet", "-m", "add file")
+	}
+	more := func(t *testing.T, repo string) {
+		for i := range 20 {
+			writeFile(t, filepath.Join(repo, "notes", fmt.Sprintf("b%d.txt", i)), user)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		prepare func(*testing.T, string)
+		file    string            // the ignored file of the user
+		late    bool              // that file appears just before the fast-forward
+		commit  map[string]string // what the published commit adds
+		damage  string            // a file written during the fast-forward
+		refused string            // text that the refusal contains; empty if Git moved the source
+		clean   bool
+	}{
+		{name: "file", file: "notes.txt", commit: worker("notes.txt"), refused: "notes.txt", clean: true},
+		{name: "file that appears late", file: "notes.txt", late: true, commit: worker("notes.txt"), refused: "notes.txt", clean: true},
+		{name: "file in a sparse checkout", prepare: sparse, file: "notes.txt", commit: worker("notes.txt"), refused: "notes.txt", clean: true},
+		{name: "file that Git cannot list", prepare: unlisted, file: "notes/a.txt", commit: worker("notes/a.txt"), refused: "notes/a.txt", clean: true},
+		{name: "file in another letter case", prepare: ignoreCase, file: "NOTES.txt", commit: worker("notes.txt"), refused: "NOTES.txt", clean: true},
+		{name: "directory of 21 files becomes a file", prepare: more, file: "notes/a.txt", commit: worker("notes"), refused: ", and 1 more;", clean: true},
+		{name: "file becomes a directory in a sparse checkout", prepare: sparse, file: "notes", commit: worker("notes/a.txt"), refused: "notes", clean: true},
+		{name: "submodule becomes a file", prepare: submodule, file: "notes/a.txt", commit: worker("notes"), refused: "notes/", clean: true},
+		{name: "submodule becomes a directory", prepare: submodule, file: "notes/a.txt", commit: worker("notes/b.txt"), refused: "notes/", clean: true},
+		{name: "directory with a repository of the user becomes a file", prepare: repository, file: "notes/.git/a.txt", commit: worker("notes"), refused: "notes/", clean: true},
+		{name: "other path", file: "notes.txt", commit: worker("notes-2.txt"), clean: true},
+		{name: "other path, and a tracked file becomes a directory", prepare: tracked, file: "notes.txt", commit: worker("notes/a.txt"), clean: true},
+		{name: "other path, rule negated", file: "notes ü/a.txt", commit: unhide},
+		{name: "other path, rule negated, and a stray file", file: "notes.txt", commit: unhide, damage: "notes-stray.txt"},
+		{name: "other path, and a changed tracked file", file: "notes.txt", commit: unhide, damage: "candidate.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, snapshot, batch := interruptPublication(t, LoopInvocation{MaxIterations: 1, Child: []string{"child"}}, func(repo string) {
+				writeFile(t, filepath.Join(repo, ".git", "info", "exclude"), "notes*\n")
+				if tc.prepare != nil {
+					tc.prepare(t, repo)
+				}
+			})
+			repo, clone := svc.paths.WorktreeRoot, *batch.Integration.Workspace
+			addFile := func() error { writeFile(t, filepath.Join(repo, tc.file), user); return nil }
+			t.Cleanup(func() { testHookParallelPublishBeforeFastForward, testHookParallelPublishAfterFastForward = nil, nil })
+			if tc.late {
+				testHookParallelPublishBeforeFastForward = addFile
+			} else {
+				_ = addFile()
+			}
+			if tc.damage != "" {
+				testHookParallelPublishAfterFastForward = func() error { writeFile(t, filepath.Join(repo, tc.damage), "damage\n"); return nil }
+			}
+			if err := os.RemoveAll(filepath.Join(clone, "notes")); err != nil {
+				t.Fatal(err)
+			}
+			for name, content := range tc.commit {
+				writeFile(t, filepath.Join(clone, name), content)
+			}
+			runGit(t, clone, "rm", "--quiet", "--cached", "-r", "--ignore-unmatch", "notes") // Git adds no file below a submodule
+			runGit(t, clone, "add", "--force", ".")
+			runGit(t, clone, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--amend", "-m", "candidate")
+			head := strings.TrimSpace(gitOutput(t, clone, "rev-parse", "HEAD"))
+			batch.Integration.Head, batch.Integration.Check.Head, batch.Integration.Children[0].BoundHead = &head, head, head
+			report := loopDiagnosticBase(snapshot, &loopOwnership{})
+
+			svc.finishParallelDelivery(context.Background(), snapshot, &report, batch)
+
+			if got := readFileString(t, filepath.Join(repo, tc.file)); got != user {
+				t.Errorf("user file = %q, want %q", got, user)
+			}
+			if report.Git.Clean != tc.clean {
+				t.Errorf("Git = %+v, want clean %t", report.Git, tc.clean)
+			}
+			switch {
+			case tc.damage != "":
+				if !hasLoopIntegrityCode(report.MutationViolations, "publish_interrupted") {
+					t.Errorf("report = %+v, want publish_interrupted", report)
+				}
+			case tc.refused == "":
+				if report.Outcome != "batch_pass" || len(report.MutationViolations) != 0 || report.Git.HeadAfter != head {
+					t.Errorf("report = %+v, want published %s", report, head)
+				}
+			default:
+				if report.Outcome != "batch_failed" || len(report.MutationViolations) != 1 || report.MutationViolations[0].Code != "publish_failed" ||
+					!strings.Contains(report.MutationViolations[0].Message, tc.refused) {
+					t.Errorf("report = %+v, want a refusal that names %s", report, tc.refused)
+				}
+				if source := svc.observeParallelSource(context.Background(), snapshot); !source.unchanged() {
+					t.Errorf("refused publication left the source changed: %+v", source)
+				}
 			}
 		})
 	}

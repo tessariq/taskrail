@@ -159,6 +159,10 @@ func TestParallelPublicationReportsInterrupt(t *testing.T) {
 	}{
 		{name: "before the fast-forward", outcome: "child_failed", process: "the loop was interrupted before publication: test interrupt", next: "published nothing",
 			hook: func(t *testing.T, interrupt func(), _ string) { testHookParallelPublishAfterFetch = interrupt }},
+		{name: "after the last look at the source", outcome: "child_failed", process: "the loop was interrupted before publication: test interrupt", next: "published nothing",
+			hook: func(t *testing.T, interrupt func(), _ string) {
+				testHookParallelPublishBeforeFastForward = func() error { interrupt(); return nil }
+			}},
 		{name: "fast-forward killed without effect", outcome: "child_failed", process: "the loop was interrupted during publication, which left the source unchanged: test interrupt; the step ended with: signal: interrupt", next: "published nothing",
 			hook: func(t *testing.T, interrupt func(), _ string) {
 				// A second Ctrl-C ends the read that finds the source unchanged.

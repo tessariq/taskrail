@@ -42,16 +42,22 @@ func (s *Service) publishParallelBatch(ctx context.Context, snapshot LoopPreflig
 		return
 	}
 	if output, err := exec.Command("git", "-C", s.paths.WorktreeRoot, "fetch", "--no-tags", "--no-write-fetch-head", parallelFileURL(*batch.Integration.Workspace), *batch.Integration.Head).CombinedOutput(); err != nil {
-		err = fmt.Errorf("fetch integration head: %w: %s", err, strings.TrimSpace(string(output)))
-		if !batch.interrupted(ctx, "before publication", err) {
-			diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("publish_failed", err.Error()))
-		}
+		batch.refusePublication(ctx, diagnostic, fmt.Errorf("fetch integration head: %w: %s", err, strings.TrimSpace(string(output))))
 		return
 	}
 	if testHookParallelPublishAfterFetch != nil {
 		testHookParallelPublishAfterFetch()
 	}
+	untracked, err := s.sourceUntracked(ctx)
+	if err != nil {
+		batch.refusePublication(ctx, diagnostic, err)
+		return
+	}
 	if !s.parallelSourceUnchanged(ctx, snapshot, diagnostic, batch, "after the fetch for publication") {
+		return
+	}
+	if err := s.refuseUntrackedLoss(ctx, untracked, snapshot.Git().Head, *batch.Integration.Head); err != nil {
+		batch.refusePublication(ctx, diagnostic, err)
 		return
 	}
 	if testHookParallelPublishBeforeFastForward != nil {
@@ -60,7 +66,11 @@ func (s *Service) publishParallelBatch(ctx context.Context, snapshot LoopPreflig
 			return
 		}
 	}
-	if output, err := exec.Command("git", "-C", s.paths.WorktreeRoot, "merge", "--ff-only", *batch.Integration.Head).CombinedOutput(); err != nil {
+	if batch.interrupted(ctx, "before publication", nil) {
+		return
+	}
+	// Files that appeared since the check above need Git's own refusal (T-553).
+	if output, err := exec.Command("git", "-C", s.paths.WorktreeRoot, "merge", "--ff-only", "--no-overwrite-ignore", *batch.Integration.Head).CombinedOutput(); err != nil {
 		s.parallelPublicationFailure(ctx, snapshot, diagnostic, batch, fmt.Errorf("fast-forward: %w: %s", err, strings.TrimSpace(string(output))))
 		return
 	}
@@ -71,7 +81,7 @@ func (s *Service) publishParallelBatch(ctx context.Context, snapshot LoopPreflig
 		}
 	}
 	git, gitErr := s.rereadLoopGitSnapshot(ctx)
-	if gitErr != nil || git.Head != *batch.Integration.Head || git.Ref != snapshot.Git().Ref || !git.Clean {
+	if gitErr != nil || git.Head != *batch.Integration.Head || git.Ref != snapshot.Git().Ref || !s.onlyUnhidden(ctx, git.Status, untracked) {
 		if gitErr == nil {
 			diagnostic.Git = s.observedLoopGitDiagnostic(ctx, snapshot, git)
 		}
@@ -85,7 +95,14 @@ func (s *Service) publishParallelBatch(ctx context.Context, snapshot LoopPreflig
 			batch.Delivery.PublishedTasks = append(batch.Delivery.PublishedTasks, worker.Task.TaskID)
 		}
 	}
-	diagnostic.Git = LoopGitDiagnostic{Ref: snapshot.Git().Ref, HeadBefore: snapshot.Git().Head, HeadAfter: head, Clean: true, Descendant: true, Commits: parallelIntegratedCommits(batch.Workers)}
+	diagnostic.Git = LoopGitDiagnostic{Ref: snapshot.Git().Ref, HeadBefore: snapshot.Git().Head, HeadAfter: head, Clean: git.Clean, Descendant: true, Commits: parallelIntegratedCommits(batch.Workers)}
+}
+
+// refusePublication reports why publication stopped before it touched the source.
+func (b *ParallelBatch) refusePublication(ctx context.Context, diagnostic *LoopDiagnostic, err error) {
+	if !b.interrupted(ctx, "before publication", err) {
+		diagnostic.MutationViolations = append(diagnostic.MutationViolations, parallelViolation("publish_failed", err.Error()))
+	}
 }
 
 // parallelSourceUnchanged also refuses publication after an interrupt, which can
