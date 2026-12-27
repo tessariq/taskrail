@@ -305,6 +305,9 @@ func recordLoopRecovery(report *taskrail.LoopDiagnostic, recoveryErr error) bool
 func publishLoopResultFile(cmd *cobra.Command, result *taskrail.LoopResultFile, report *taskrail.LoopDiagnostic, cause error, warnings []taskrail.Warning) error {
 	document, err := taskrail.EncodeLoopResultFileDocument(report, cause, envelopeWarnings(cmd, warnings))
 	if err != nil {
+		if cause != nil {
+			err = fmt.Errorf("%w (the outcome of the loop was: %v)", err, cause)
+		}
 		return taskrail.WithMachineErrorCode("result_file_publish_failed", fmt.Errorf("encode result file: %w", err))
 	}
 	if err := result.Publish(document); err != nil {

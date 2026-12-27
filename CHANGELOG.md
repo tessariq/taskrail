@@ -81,6 +81,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
   was made at, with `local_head_drift` on stderr and under `warnings` in `--json`.
   New commits, and branches that contain that commit, do not warn. Before, only
   `local status` showed any drift. The warning blocks nothing and changes no exit code.
+- With `--json`, `start`, `complete`, `block`, `unblock`, `task release|author|repoint`, and
+  `task loop allow|hold|clear` now report a refused implicit local start as a JSON error,
+  and so does `loop --result-file`. `task author --json` also does so for a repository that
+  cannot be read. Before, some refusals gave no JSON, and stderr named only the error code.
 - `--json` results now match the machine contract. Consumers that decoded v0.4.0
   results must adapt to these changes under `result`; text output is unchanged:
   - `validate` returns each of `violations`, and `repair`, `task rename`,

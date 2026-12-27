@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-27T04:45:24Z"
+updated_at: "2026-12-27T06:25:02Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-542-start-a-local-plan-in-a-nested-worktree at 2026-12-27T04:45:24Z id 482868a0c2a53a6226e68e800335ca59
-last_verification_id: 482868a0c2a53a6226e68e800335ca59
-last_verified_completion_id: cadd725d687da50307712215c4fdb44b
+last_verification_result: pass for T-545-publish-every-start-refusal-as-json at 2026-12-27T06:25:02Z id 7f910a5958a62fe73614e20342a83f53
+last_verification_id: 7f910a5958a62fe73614e20342a83f53
+last_verified_completion_id: 9fa831aab57ada0910ac7155ae3b3c12
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-542-start-a-local-plan-in-a-nested-worktree at 2026-12-27T04:45:24Z id 482868a0c2a53a6226e68e800335ca59
+- pass for T-545-publish-every-start-refusal-as-json at 2026-12-27T06:25:02Z id 7f910a5958a62fe73614e20342a83f53
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 113
+- todo: 116
 - in_progress: 0
-- completed: 434
+- completed: 435
 - blocked: 0
 - cancelled: 0

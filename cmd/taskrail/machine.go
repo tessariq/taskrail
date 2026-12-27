@@ -170,10 +170,11 @@ func worksUninitialized(cmd *cobra.Command) bool {
 }
 
 // publishMachineError writes cause as this command's error envelope and returns
-// cause, so the process exit stays the one human mode would use.
+// cause, so the process exit stays the one human mode would use. If the envelope
+// cannot be written, stderr is the only place left for the cause (T-545).
 func publishMachineError(cmd *cobra.Command, cause error, warnings []taskrail.Warning) error {
 	if err := writeMachineError(cmd, cause, warnings); err != nil {
-		return err
+		return fmt.Errorf("%w (Taskrail also could not write the JSON result: %v)", cause, err)
 	}
 	return cause
 }

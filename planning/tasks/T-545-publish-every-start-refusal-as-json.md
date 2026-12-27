@@ -1,11 +1,16 @@
 ---
 id: T-545-publish-every-start-refusal-as-json
 title: Publish every start refusal as JSON
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#uniform-agent-machine-results
 dependencies: []
-updated_at: "2026-12-27T02:18:23Z"
+updated_at: "2026-12-27T06:25:02Z"
+completion_id: "9fa831aab57ada0910ac7155ae3b3c12"
+last_verification_id: "7f910a5958a62fe73614e20342a83f53"
+last_verification_result: pass
+last_verified_at: "2026-12-27T06:25:02Z"
+last_verified_completion_id: "9fa831aab57ada0910ac7155ae3b3c12"
 ---
 
 # T-545-publish-every-start-refusal-as-json Publish every start refusal as JSON
@@ -41,3 +46,6 @@ output.
 - Real CLI: run each command with `--json` in a repository with its own `specs/api.md` and no plan, and in one with mixed committed and local state.
 
 ## Implementation Notes
+
+- 2026-12-27T06:25:01Z: Added the codes that discovery and an implicit start really return to the contracts of start, complete, block, unblock, task release, task author, task repoint, task loop allow|hold|clear, and loop. A result that cannot be published now keeps the original message on stderr. Follow-ups: T-549, T-550, T-551, T-552.
+- 2026-12-27T06:25:02Z: verification pass id 7f910a5958a62fe73614e20342a83f53 previous none completion 9fa831aab57ada0910ac7155ae3b3c12

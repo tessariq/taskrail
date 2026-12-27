@@ -115,14 +115,16 @@ var (
 	taskReleaseErrors       = []string{
 		"invalid_arguments", "not_initialized", "incompatible_layout",
 		"migration_in_progress", "task_not_found", "invalid_status", "invalid_reason",
-		"repository_invalid", "lock_held", "delegated_write_refused", "write_conflict",
-		"recovery_pending", "partial_write", "rollback_failed",
+		"repository_invalid", "validation_failed", "destination_exists", "path_blocked",
+		"lock_held", "delegated_write_refused", "write_conflict",
+		"recovery_pending", "partial_write", "rollback_failed", "unsupported",
 	}
 	taskAuthorErrors = []string{
 		"invalid_arguments", "not_initialized", "incompatible_layout",
 		"migration_in_progress", "task_not_found", "invalid_status", "invalid_digest",
-		"invalid_proposal", "lock_held", "delegated_write_refused", "write_conflict", "recovery_pending",
-		"partial_write", "rollback_failed",
+		"invalid_proposal", "repository_invalid", "validation_failed", "destination_exists", "path_blocked",
+		"lock_held", "delegated_write_refused", "write_conflict", "recovery_pending",
+		"partial_write", "rollback_failed", "unsupported",
 	}
 	dependencyErrors = mergeCodes(writerErrors, []string{
 		"task_not_found", "invalid_status", "dependency_exists",
@@ -130,6 +132,7 @@ var (
 	})
 	loopPolicyMutationErrors = mergeCodes(writerErrors, []string{
 		"task_not_found", "invalid_status", "invalid_reason", "policy_invalid",
+		"destination_exists", "path_blocked",
 	})
 	reviewErrors = []string{
 		"invalid_arguments", "not_initialized", "incompatible_layout",
@@ -144,8 +147,10 @@ var (
 		"validation_failed", "git_state", "lock_held", "prompt_not_found",
 		"prompt_invalid", "policy_invalid", "invalid_digest",
 	})
-	loopExecutionPreflightErrors = mergeCodes(loopDryRunErrors, []string{"destination_exists", "path_blocked"})
-	loopPostflightErrors         = []string{
+	loopExecutionPreflightErrors = mergeCodes(loopDryRunErrors, []string{
+		"destination_exists", "path_blocked", "write_conflict", "rollback_failed",
+	})
+	loopPostflightErrors = []string{
 		"blocked_fail", "rework_fail", "completed_unverified",
 		"completed_audit_fail", "child_failed", "check_failed", "no_progress",
 		"invalid_postflight", "batch_partial", "batch_failed", "integration_failed", "adapter_failed",
@@ -242,13 +247,13 @@ var machineInventory = []MachineCommandEntry{
 	migrated("`next`", "next", []string{"NextResult"}, "never",
 		warns(warnsBootstrap, warnsSelection), errs(writerErrors, "destination_exists", "path_blocked")),
 	migrated("`start`", "start", []string{"StartResult"}, "never",
-		warns(warnsBootstrap), errs(lifecycleErrors)),
+		warns(warnsBootstrap), errs(lifecycleErrors, "destination_exists", "path_blocked")),
 	migrated("`complete`", "complete", []string{"CompleteResult"}, "never",
-		warns(warnsBootstrap), errs(lifecycleErrors)),
+		warns(warnsBootstrap), errs(lifecycleErrors, "destination_exists", "path_blocked")),
 	migrated("`block`", "block", []string{"BlockResult"}, "never",
-		warns(warnsBootstrap), errs(reasonedLifecycleErrors)),
+		warns(warnsBootstrap), errs(reasonedLifecycleErrors, "destination_exists", "path_blocked")),
 	migrated("`unblock`", "unblock", []string{"UnblockResult"}, "never",
-		warns(warnsBootstrap), errs(lifecycleErrors)),
+		warns(warnsBootstrap), errs(lifecycleErrors, "destination_exists", "path_blocked")),
 	migrated("`verify`", "verify", []string{"VerifyResult"}, "never",
 		warns(warnsBootstrap, []string{"verify_pass_before_complete"}),
 		errs(reasonedLifecycleErrors, "destination_exists", "path_blocked")),
@@ -258,7 +263,7 @@ var machineInventory = []MachineCommandEntry{
 		warns(warnsBootstrap, warnsSlug),
 		errs(lifecycleErrors, "source_changed", "destination_exists", "path_blocked")),
 	migrated("`task repoint`", "task repoint", []string{"TaskRepointResult"}, "never",
-		warns(warnsBootstrap), errs(lifecycleErrors, "path_blocked")),
+		warns(warnsBootstrap), errs(lifecycleErrors, "destination_exists", "path_blocked")),
 	migrated("`task release`", "task release", []string{"TaskReleaseResult"}, "never",
 		warns(warnsBootstrap), errs(taskReleaseErrors)),
 	migrated("`task show`", "task show", []string{"TaskShowResult"}, "never",
