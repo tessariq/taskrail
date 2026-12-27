@@ -155,6 +155,9 @@ func (s *Service) ApplyImportDraft(input ApplyDraftInput) (result ApplyDraftResu
 	if err != nil {
 		return ApplyDraftResult{}, err
 	}
+	if err := s.refuseExistingSpec(draft); err != nil {
+		return ApplyDraftResult{}, err
+	}
 	state, tasks, err := s.loadStateAndTasks()
 	if err != nil {
 		return ApplyDraftResult{}, err
@@ -320,15 +323,42 @@ type pendingSpec struct {
 }
 
 // importedSpecPath is the absolute path `import --apply` writes a draft's spec
-// to. Pre-flight and writeImportedSpec both derive it here so they can never
-// disagree on where the imported spec lands.
+// to. Every step of an apply derives it here so they can never disagree on where
+// the imported spec lands.
 func (s *Service) importedSpecPath(draft ImportDraft) string {
 	return filepath.Join(s.paths.SpecsDir, specStemFromSource(draft.Source)+".md")
 }
 
+// refuseExistingSpec keeps an import from replacing a spec, also one that an
+// earlier import wrote: the user may have edited it since (T-555). It runs before
+// the checks that resolve the draft against the headings it would write.
+//
+// A killed import can leave the spec without all of its tasks, so the refusal for
+// a draft with tasks also says how to create the missing ones.
+func (s *Service) refuseExistingSpec(draft ImportDraft) error {
+	if len(draft.SpecSections) == 0 {
+		return nil
+	}
+	specPath := s.importedSpecPath(draft)
+	// Lstat, because a directory or a dangling link occupies the path too. A path
+	// that cannot be inspected is reported by the input snapshot before any write.
+	if _, err := os.Lstat(specPath); err != nil {
+		return nil
+	}
+	next := "to import the draft, first move or delete that file; or change source in the draft to write another one"
+	if len(draft.Tasks) > 0 {
+		next += ", and each spec_ref that names the new spec with it; " +
+			"or remove spec_sections from the draft to create its tasks for the existing spec; " +
+			"if some of its tasks already exist, keep their files, take them out of the draft, " +
+			"and replace dependencies on their keys with their task IDs"
+	}
+	return WithMachineErrorCode(MachineCodeDestinationExists,
+		fmt.Errorf("spec file %s already exists, and import never replaces a spec; %s", s.paths.logicalManagedPath(specPath), next))
+}
+
 // buildPendingSpec derives the pending imported spec from a draft, or nil when
-// the draft writes no spec. Anchors are collected from the exact markdown
-// writeImportedSpec will render, so pre-flight and apply agree on what exists.
+// the draft writes no spec. Anchors are collected from the exact markdown the
+// apply publishes, so pre-flight and apply agree on what exists.
 func (s *Service) buildPendingSpec(draft ImportDraft) *pendingSpec {
 	if len(draft.SpecSections) == 0 {
 		return nil
@@ -376,12 +406,10 @@ func (s *Service) buildImportCandidate(draft ImportDraft, state *State, tasks []
 	if len(draft.SpecSections) > 0 {
 		specPath := s.importedSpecPath(draft)
 		logicalSpecPath := s.paths.logicalManagedPath(specPath)
-		if fileExists(specPath) && !isImportedSpec(specPath) {
-			return ApplyDraftResult{}, nil, nil, WithMachineErrorCode(MachineCodeDestinationExists,
-				fmt.Errorf("spec file %s already exists; refusing to overwrite", logicalSpecPath))
-		}
 		result.SpecPath = NullableString(logicalSpecPath)
-		published = append(published, managedCandidate(logicalSpecPath, specPath, []byte(renderImportedSpec(draft))))
+		candidate := managedCandidate(logicalSpecPath, specPath, []byte(renderImportedSpec(draft)))
+		candidate.NoClobber = true
+		published = append(published, candidate)
 	}
 
 	order, err := orderTaskDraftsByDeps(draft.Tasks)
@@ -426,8 +454,8 @@ func (s *Service) buildImportCandidate(draft ImportDraft, state *State, tasks []
 
 // validateSpecRefWithPending is the live spec_ref check CreateTask performs,
 // extended to resolve a reference to the pending imported spec against that
-// spec's about-to-be-written headings instead of the on-disk file (which may not
-// exist yet, or may be a stale orphan the apply will overwrite).
+// spec's about-to-be-written headings instead of the on-disk file, which does not
+// exist yet.
 func (s *Service) validateSpecRefWithPending(specRef string, pending *pendingSpec) (string, error) {
 	if strings.TrimSpace(specRef) == "" {
 		return "", errors.New("task spec_ref must not be empty")
@@ -551,41 +579,7 @@ func orderTaskDraftsByDeps(tasks []TaskDraft) ([]int, error) {
 	return order, nil
 }
 
-// importedSpecMarker tags every spec file `import --apply` writes. Its presence
-// distinguishes an orphan left by a prior import (safe to overwrite on retry)
-// from an authored spec (never clobbered).
 const importedSpecMarker = "Imported by `taskrail import --apply`. Review before adopting."
-
-// writeImportedSpec assembles the draft's spec sections into a new spec file. It
-// never clobbers an authored spec, mirroring the non-destructive Init contract,
-// but overwrites an orphan a prior import left at the same path so a corrected
-// re-apply can succeed (T-041).
-func (s *Service) writeImportedSpec(draft ImportDraft) (string, error) {
-	specPath := s.importedSpecPath(draft)
-	logicalSpecPath := s.paths.logicalManagedPath(specPath)
-	if fileExists(specPath) && !isImportedSpec(specPath) {
-		return "", WithMachineErrorCode(MachineCodeDestinationExists,
-			fmt.Errorf("spec file %s already exists; refusing to overwrite", logicalSpecPath))
-	}
-	if err := ensureDir(s.paths.RepoRoot, filepath.Dir(specPath)); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(specPath, []byte(renderImportedSpec(draft)), 0o644); err != nil {
-		return logicalSpecPath, fmt.Errorf("write imported spec %s: %w", logicalSpecPath, fsCause(err))
-	}
-	return logicalSpecPath, nil
-}
-
-// isImportedSpec reports whether the file at path was written by a prior
-// `import --apply` (carries importedSpecMarker). An unreadable file is treated as
-// not-imported so writeImportedSpec falls back to its refuse-to-overwrite guard.
-func isImportedSpec(path string) bool {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(data), importedSpecMarker)
-}
 
 // specStemFromSource derives a safe spec filename stem from the draft source,
 // preserving dots so version-like names stay intact. It falls back to a fixed

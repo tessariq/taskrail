@@ -36,6 +36,12 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `taskrail import --apply` of a v1 draft no longer replaces a spec that an earlier import
+  wrote. Before, a second import deleted hand edits in it and exited 0. Apply now refuses
+  with `destination_exists` if a file, directory, or link already has the name of the
+  spec, writes nothing, and says how to import the same source again.
+- `import --apply` and `spec add` can create a spec on a filesystem without hard links.
+  Before, `spec add` failed there.
 - `taskrail loop` no longer dies when the reader of its output goes away, as in
   `taskrail loop ... | head -1`, which left the lock and no result file. A child that can
   no longer write fails, and the loop then ends as after any other failed child.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tessariq/taskrail/internal/repolock"
@@ -172,6 +173,14 @@ func TestCommitRefusesWhenTheSnapshotWentStale(t *testing.T) {
 // a creator that arrives after the final observation but before rename must keep
 // its file rather than losing it to the transaction.
 func TestCommitNoClobberPreservesLateDestination(t *testing.T) {
+	t.Run("hard links", testNoClobberPreservesLateDestination)
+	t.Run("no hard links", func(t *testing.T) {
+		withoutHardLinks(t)
+		testNoClobberPreservesLateDestination(t)
+	})
+}
+
+func testNoClobberPreservesLateDestination(t *testing.T) {
 	repo := newRepository(t)
 	lock := acquire(t, repo, ownerCapability())
 	candidate := managed(repo, "specs/v0.2.0.md", "Taskrail scaffold")
@@ -194,6 +203,59 @@ func TestCommitNoClobberPreservesLateDestination(t *testing.T) {
 	}
 	snapshot := snapshotFor(t, txErr.Snapshots(), candidate.Reported)
 	wantDigest(t, snapshot.CurrentSHA256, "external spec", "late destination current")
+}
+
+// Some filesystems, such as exFAT, have no hard links. A new file must still be
+// publishable there, and only as a new file (T-555).
+func withoutHardLinks(t *testing.T) {
+	t.Helper()
+	linkFile = func(staged, physical string) error {
+		return &os.LinkError{Op: "link", Old: staged, New: physical, Err: errors.ErrUnsupported}
+	}
+	t.Cleanup(func() { linkFile = os.Link })
+}
+
+func TestCommitNoClobberPublishesWithoutHardLinks(t *testing.T) {
+	repo := newRepository(t)
+	lock := acquire(t, repo, ownerCapability())
+	candidate := managed(repo, "specs/v0.2.0.md", "Taskrail scaffold")
+	candidate.NoClobber = true
+	withoutHardLinks(t)
+
+	if _, err := Commit(context.Background(), lock, Request{Command: "complete", Published: []Candidate{candidate}}); err != nil {
+		t.Fatalf("commit without hard links: %v", err)
+	}
+	if got, _ := readManaged(t, repo, candidate.Reported); got != "Taskrail scaffold" {
+		t.Fatalf("published destination = %q, want candidate", got)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(candidate.Physical)); err != nil || len(entries) != 1 {
+		t.Fatalf("publication left staged files: %v (%v)", entries, err)
+	}
+}
+
+// The failed path is not marked as published, so rollback does not remove a claim
+// that publishNew left behind.
+func TestCommitNoClobberRemovesItsClaimWhenPublicationFails(t *testing.T) {
+	repo := newRepository(t)
+	lock := acquire(t, repo, ownerCapability())
+	candidate := managed(repo, "specs/v0.2.0.md", "Taskrail scaffold")
+	candidate.NoClobber = true
+	withoutHardLinks(t)
+	link := linkFile
+	linkFile = func(staged, physical string) error {
+		return errors.Join(link(staged, physical), os.Remove(staged))
+	}
+
+	_, err := Commit(context.Background(), lock, Request{Command: "complete", Published: []Candidate{candidate}})
+	if txErr := txError(t, err); txErr.Kind != KindRolledBack {
+		t.Fatalf("kind = %q, want %q", txErr.Kind, KindRolledBack)
+	}
+	if strings.Contains(err.Error(), repo.Root) {
+		t.Fatalf("error leaks the absolute repository path: %v", err)
+	}
+	if _, statErr := os.Lstat(candidate.Physical); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("failed publication left its claim behind: %v", statErr)
+	}
 }
 
 func TestCommitNoClobberCleanupFailureDoesNotUndoPublishedDestination(t *testing.T) {

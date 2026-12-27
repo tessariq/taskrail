@@ -21,12 +21,16 @@ var testHookAfterNoClobberLink func(string)
 
 // fsCause unwraps a filesystem error to its underlying cause so a reported
 // message names the path the caller already spelled rather than the absolute
-// physical location a *fs.PathError carries. Classification through errors.Is
-// and errors.As is unaffected.
+// physical location a *fs.PathError or *os.LinkError carries. Classification
+// through errors.Is and errors.As is unaffected.
 func fsCause(err error) error {
 	var pathErr *fs.PathError
 	if errors.As(err, &pathErr) {
 		return pathErr.Err
+	}
+	var linkErr *os.LinkError
+	if errors.As(err, &linkErr) {
+		return linkErr.Err
 	}
 	return err
 }
@@ -212,9 +216,9 @@ func sameState(a, b *fileState) bool {
 
 // writeFile replaces a path atomically: the bytes are complete and flushed in a
 // private sibling before the rename makes them visible, so a reader sees either
-// the whole previous file or the whole new one. reported is the portable
-// spelling every error names; the staged sibling's own name is an
-// implementation detail the caller never needs.
+// the whole previous file or the whole new one; publishNew has one exception.
+// reported is the portable spelling every error names; the staged sibling's own
+// name is an implementation detail the caller never needs.
 func writeFile(reported, physical string, content []byte, mode fs.FileMode, noClobber bool) error {
 	directory := filepath.Dir(physical)
 	file, err := os.CreateTemp(directory, "."+filepath.Base(physical)+".repotx-*")
@@ -227,20 +231,47 @@ func writeFile(reported, physical string, content []byte, mode fs.FileMode, noCl
 		return errors.Join(err, removeStaged())
 	}
 	if noClobber {
-		if err := os.Link(staged, physical); err != nil {
-			return errors.Join(fmt.Errorf("publish %s: %w", reported, fsCause(err)), removeStaged())
+		if err := publishNew(staged, physical); err != nil {
+			return errors.Join(fmt.Errorf("publish %s: %w", reported, err), removeStaged())
 		}
 		if testHookAfterNoClobberLink != nil {
 			testHookAfterNoClobberLink(staged)
 		}
-		// The destination is already atomically published. A best-effort cleanup
-		// failure leaves only a private staged hard link, not semantic state, and
-		// must not make Commit attempt rollback before marking publication.
+		// The destination is already published. A best-effort cleanup failure
+		// leaves at most a private staged hard link, not semantic state, and must
+		// not make Commit attempt rollback before marking publication.
 		_ = removeStaged()
 		return nil
 	}
 	if err := os.Rename(staged, physical); err != nil {
 		return errors.Join(fmt.Errorf("publish %s: %w", reported, fsCause(err)), removeStaged())
+	}
+	return nil
+}
+
+// linkFile is os.Link outside tests, which simulate a filesystem without hard links.
+var linkFile = os.Link
+
+// publishNew gives a staged file its final name only while nothing has that name.
+// A link failure other than "already exists" can mean a filesystem without hard
+// links, such as exFAT. The name is then claimed exclusively and the staged file
+// renamed over that claim, so a file that exists before the claim still wins.
+// Between the two steps the file is empty: a kill leaves it so, and bytes that
+// another process writes into it are lost.
+func publishNew(staged, physical string) error {
+	linkErr := fsCause(linkFile(staged, physical))
+	if linkErr == nil || errors.Is(linkErr, fs.ErrExist) {
+		return linkErr
+	}
+	claim, err := os.OpenFile(physical, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return errors.Join(linkErr, fsCause(err))
+	}
+	if err := errors.Join(fsCause(claim.Close()), fsCause(os.Rename(staged, physical))); err != nil {
+		if removeErr := os.Remove(physical); removeErr != nil {
+			err = errors.Join(err, fmt.Errorf("remove the empty file left there: %w", fsCause(removeErr)))
+		}
+		return errors.Join(linkErr, err)
 	}
 	return nil
 }

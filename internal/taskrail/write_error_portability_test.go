@@ -164,15 +164,6 @@ func TestWriteMarkerErrorOmitsAbsolutePath(t *testing.T) {
 	assertNoRootLeak(t, repo, writeMarker(repo, LayoutConfig{LayoutVersion: 1}))
 }
 
-func TestWriteImportedSpecErrorOmitsAbsolutePath(t *testing.T) {
-	t.Parallel()
-	repo := seedFixtureRepo(t)
-	svc := newTestService(t, repo, time.Date(2026, 6, 24, 12, 0, 0, 0, time.UTC))
-	requireReadOnlyDirBlocksWrites(t, svc.paths.SpecsDir)
-	_, err := svc.writeImportedSpec(ImportDraft{Source: "notes.md"})
-	assertPortablePermissionError(t, repo, err)
-}
-
 func TestAddSpecWriteErrorOmitsAbsolutePath(t *testing.T) {
 	t.Parallel()
 	repo := seedFixtureRepo(t)

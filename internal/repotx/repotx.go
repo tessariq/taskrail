@@ -58,6 +58,7 @@ type Candidate struct {
 	// NoClobber publishes only to a path that was absent in the snapshot. It is
 	// for publication points such as a newly versioned spec: a late creator must
 	// win rather than be overwritten by the transaction's atomic replacement.
+	// publishNew names the limit on filesystems without hard links.
 	NoClobber bool
 	// PublishPriority orders semantic publication without changing snapshot and
 	// diagnostic ordering. Lower priorities publish first and roll back last.

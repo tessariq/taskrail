@@ -46,6 +46,24 @@ failures roll back unchanged candidates and preserve external edits with common
 transaction evidence. Retry only after resolving the reported conflict or
 rollback evidence.
 
+Apply never replaces an existing spec, even one from an earlier import. If the
+file named after the draft's `source` exists, it refuses with
+`destination_exists` and writes nothing. Do not delete or move that spec on your
+own, because it can hold hand edits. Ask the user to choose:
+
+- a new version of the spec: the user moves or deletes the file, then you apply.
+  If `validate` then names a heading that the new version lacks, use `task repoint`
+  for an open task and restore the heading for a finished one
+- keep the spec: remove `spec_sections` from the draft and apply only its tasks;
+  each `spec_ref` must name a heading that the existing spec has
+- a different spec with the same name: change `source` in the draft and each
+  `spec_ref` that names the new spec, then apply
+
+If some of the draft's tasks already exist, for example after a killed apply,
+take their entries out of the draft first, because import would create them
+again. Replace a dependency on the `key` of one with the ID of the existing
+task. Never delete the task files.
+
 ## Rules
 
 - never hand-edit `planning/STATE.md` frontmatter

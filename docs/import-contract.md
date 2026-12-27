@@ -149,6 +149,10 @@ Apply-time (reused from T-027 `CreateTask`):
 - each dependency resolves to a real task id.
 - priority validity and id assignment.
 
+Before these checks, apply refuses with `destination_exists` if the spec file that
+`spec_sections` would create already exists. It never replaces a spec
+([import the same source again](commands.md#import-drafts)).
+
 V1 apply emits the same standard outcome-focused task scaffold as `task new`:
 non-empty Description, Acceptance, and Verification Notes sections followed by
 Implementation Notes. It does not publish the legacy `body` value and does not

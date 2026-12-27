@@ -199,83 +199,6 @@ func TestApplyImportDraftWritesSpecSections(t *testing.T) {
 	}
 }
 
-// A destination that cannot be snapshotted rejects the complete candidate before
-// publication. Import never reports an attempted spec as a partial success.
-func TestApplyImportDraftRefusesFailedSpecDestinationBeforePublication(t *testing.T) {
-	t.Parallel()
-	svc := applyFixture(t)
-
-	// A directory at the target path reliably makes os.WriteFile fail after the
-	// collision guard and parent-directory setup have passed.
-	target := filepath.Join(svc.paths.SpecsDir, "failed.md")
-	if err := os.Mkdir(target, 0o755); err != nil {
-		t.Fatalf("block imported spec write: %v", err)
-	}
-	draft := ImportDraft{
-		SchemaVersion: importDraftSchemaVersion,
-		Target:        "spec",
-		Source:        "failed.md",
-		SpecSections:  []SpecSectionDraft{{Heading: "Overview", Body: "x"}},
-	}
-	rel := writeDraftFile(t, svc.paths.RepoRoot, "planning/imports/failed-write.json", draft)
-
-	result, err := svc.ApplyImportDraft(ApplyDraftInput{DraftPath: rel})
-	if err == nil {
-		t.Fatal("expected imported spec write to fail")
-	}
-	if result.SpecPath != "" || len(result.Tasks) != 0 {
-		t.Fatalf("failed publication must not report partial output, got %+v", result)
-	}
-	if _, statErr := os.Stat(filepath.Join(svc.paths.RepoRoot, "specs", "failed.md")); statErr != nil {
-		t.Fatalf("blocked destination must remain untouched: %v", statErr)
-	}
-}
-
-// An empty file can survive a failed os.WriteFile after truncation. A retry may
-// refuse to overwrite it, but the error must name the residual path so the
-// operator knows exactly what to review or remove.
-func TestApplyImportDraftRetryAfterEmptySpecNamesResidualFile(t *testing.T) {
-	t.Parallel()
-	svc := applyFixture(t)
-
-	residual := filepath.Join(svc.paths.SpecsDir, "failed.md")
-	if err := os.WriteFile(residual, nil, 0o644); err != nil {
-		t.Fatalf("seed empty residual spec: %v", err)
-	}
-	draft := ImportDraft{
-		SchemaVersion: importDraftSchemaVersion,
-		Target:        "spec",
-		Source:        "failed.md",
-		SpecSections:  []SpecSectionDraft{{Heading: "Overview", Body: "retry"}},
-	}
-	rel := writeDraftFile(t, svc.paths.RepoRoot, "planning/imports/retry-empty.json", draft)
-
-	_, err := svc.ApplyImportDraft(ApplyDraftInput{DraftPath: rel})
-	if err == nil {
-		t.Fatal("retry must not silently overwrite an unmarked residual spec")
-	}
-	if !strings.Contains(err.Error(), "specs/failed.md") {
-		t.Fatalf("retry error must name the residual spec path, got %v", err)
-	}
-}
-
-func TestApplyImportDraftDoesNotClobberExistingSpec(t *testing.T) {
-	t.Parallel()
-	svc := applyFixture(t)
-
-	draft := ImportDraft{
-		SchemaVersion: importDraftSchemaVersion,
-		Target:        "spec",
-		Source:        "v0.1.0.md", // collides with the fixture's existing spec
-		SpecSections:  []SpecSectionDraft{{Heading: "Overview", Body: "x"}},
-	}
-	rel := writeDraftFile(t, svc.paths.RepoRoot, "planning/imports/spec.json", draft)
-
-	if _, err := svc.ApplyImportDraft(ApplyDraftInput{DraftPath: rel}); err == nil {
-		t.Fatal("apply must refuse to overwrite an existing spec file")
-	}
-}
-
 // A draft whose task fails a live-repo check must leave the repository
 // unchanged: two-phase validation (T-041) pre-flights every task's live checks
 // before any spec or task is written, so a failure writes nothing — no orphan
@@ -436,41 +359,40 @@ func TestApplyImportDraftRefusesSourceChangeBeforePublication(t *testing.T) {
 }
 
 func TestApplyImportDraftRefusesDestinationChangeBeforeTransactionSnapshot(t *testing.T) {
-	svc := applyFixture(t)
-	draft := ImportDraft{
-		SchemaVersion: importDraftSchemaVersion,
-		Target:        "spec",
-		Source:        "feature.md",
-		SpecSections:  []SpecSectionDraft{{Heading: "Overview", Body: "candidate"}},
-	}
-	rel := writeDraftFile(t, svc.paths.RepoRoot, "planning/imports/destination-race.json", draft)
-	called := false
-	testHookImportCandidateBuilt = func() {
-		called = true
-		if err := os.WriteFile(filepath.Join(svc.paths.SpecsDir, "feature.md"), []byte("# authored\n"), 0o644); err != nil {
-			t.Fatalf("create raced destination: %v", err)
-		}
-	}
-	t.Cleanup(func() { testHookImportCandidateBuilt = nil })
+	for name, install := range map[string]func(*Service, func()){
+		// The input snapshot records this file as the original content, so only a
+		// publication that never replaces a file protects it (T-555).
+		"before the input snapshot": func(svc *Service, race func()) {
+			now := svc.now()
+			svc.now = func() time.Time { race(); return now }
+		},
+		"after the input snapshot": func(_ *Service, race func()) { testHookImportCandidateBuilt = race },
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := applyFixture(t)
+			rel := writeDraftFile(t, svc.paths.RepoRoot, "planning/imports/destination-race.json", ImportDraft{
+				SchemaVersion: importDraftSchemaVersion,
+				Target:        "spec",
+				Source:        "feature.md",
+				SpecSections:  []SpecSectionDraft{{Heading: "Overview", Body: "candidate"}},
+			})
+			destination := filepath.Join(svc.paths.SpecsDir, "feature.md")
+			install(svc, func() { writeFile(t, destination, "# authored\n") })
+			t.Cleanup(func() { testHookImportCandidateBuilt = nil })
 
-	result, err := svc.ApplyImportDraft(ApplyDraftInput{DraftPath: rel})
-	if err == nil {
-		t.Fatal("expected destination race to refuse publication")
-	}
-	if !called {
-		t.Fatal("import did not compare candidate inputs before transaction snapshot")
-	}
-	if failure := MachineFailureFor(err); failure.Code != MachineCodeWriteConflict {
-		t.Fatalf("destination race code = %q, want %q", failure.Code, MachineCodeWriteConflict)
-	} else if len(failure.Snapshots) == 0 {
-		t.Fatal("destination race must retain transaction snapshots")
-	}
-	if result.SpecPath != "" || len(result.Tasks) != 0 {
-		t.Fatalf("destination race must not report publication, got %+v", result)
-	}
-	data, readErr := os.ReadFile(filepath.Join(svc.paths.SpecsDir, "feature.md"))
-	if readErr != nil || string(data) != "# authored\n" {
-		t.Fatalf("destination race overwrote authored bytes: %q, err=%v", data, readErr)
+			result, err := svc.ApplyImportDraft(ApplyDraftInput{DraftPath: rel})
+			if failure := MachineFailureFor(err); failure.Code != MachineCodeWriteConflict {
+				t.Fatalf("destination race code = %q, want %q (%v)", failure.Code, MachineCodeWriteConflict, err)
+			} else if len(failure.Snapshots) == 0 {
+				t.Fatal("destination race must retain transaction snapshots")
+			}
+			if result.SpecPath != "" || len(result.Tasks) != 0 {
+				t.Fatalf("destination race must not report publication, got %+v", result)
+			}
+			if got := readFileString(t, destination); got != "# authored\n" {
+				t.Fatalf("destination race overwrote authored bytes: %q", got)
+			}
+		})
 	}
 }
 
@@ -504,40 +426,65 @@ func TestApplyImportDraftResolvesSpecRefAgainstPendingImportedSpec(t *testing.T)
 	}
 }
 
-// Retry after a prior partial apply: an orphan spec written by a previous import
-// (carrying the import marker) must be overwritten so a corrected re-apply
-// succeeds. Authored specs (no marker) stay protected — see
-// TestApplyImportDraftDoesNotClobberExistingSpec.
-func TestApplyImportDraftOverwritesOrphanImportedSpec(t *testing.T) {
+// A spec that an earlier import wrote belongs to the user, like any other spec:
+// replacing it silently deleted hand edits (T-555).
+func TestApplyImportDraftNeverReplacesAnExistingSpec(t *testing.T) {
 	t.Parallel()
-	svc := applyFixture(t)
+	imported := "# feature.md\n\n" + importedSpecMarker + "\n\n## Overview\n\nx\n\n## Billing\n\nBy hand.\n"
+	billing := []TaskDraft{{Title: "Bill", SpecRef: "specs/feature.md#billing"}}
+	for name, tc := range map[string]struct {
+		existing string // empty: a directory
+		tasks    []TaskDraft
+		hint     string
+	}{
+		"imported and edited":           {existing: imported, hint: "move or delete"},
+		"authored":                      {existing: "# Authored\n", hint: "move or delete"},
+		"directory":                     {hint: "move or delete"},
+		"task names a heading it lacks": {existing: imported, tasks: billing, hint: "keep their files"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc := applyFixture(t)
+			destination := filepath.Join(svc.paths.SpecsDir, "feature.md")
+			if tc.existing == "" {
+				if err := os.Mkdir(destination, 0o755); err != nil {
+					t.Fatalf("seed directory: %v", err)
+				}
+			} else {
+				writeFile(t, destination, tc.existing)
+			}
+			rel := writeDraftFile(t, svc.paths.RepoRoot, "planning/imports/again.json", ImportDraft{
+				SchemaVersion: importDraftSchemaVersion,
+				Target:        "planning",
+				Source:        "feature.md",
+				SpecSections:  []SpecSectionDraft{{Heading: "Overview", Body: "x"}},
+				Tasks:         tc.tasks,
+			})
+			before := snapshotTree(t, svc.paths.RepoRoot)
 
-	// Simulate an orphan left by an earlier import: a spec at the target path
-	// carrying the import marker.
-	orphan := filepath.Join(svc.paths.RepoRoot, "specs", "feature.md")
-	if err := os.WriteFile(orphan, []byte("# feature.md\n\n"+importedSpecMarker+"\n\n## Stale\n\nold.\n"), 0o644); err != nil {
-		t.Fatalf("seed orphan spec: %v", err)
-	}
-
-	draft := ImportDraft{
-		SchemaVersion: importDraftSchemaVersion,
-		Target:        "spec",
-		Source:        "feature.md",
-		SpecSections:  []SpecSectionDraft{{Heading: "Overview", Body: "fresh."}},
-	}
-	rel := writeDraftFile(t, svc.paths.RepoRoot, "planning/imports/retry.json", draft)
-
-	result, err := svc.ApplyImportDraft(ApplyDraftInput{DraftPath: rel})
-	if err != nil {
-		t.Fatalf("apply must overwrite an orphan imported spec on retry: %v", err)
-	}
-	data, err := os.ReadFile(filepath.Join(svc.paths.RepoRoot, string(result.SpecPath)))
-	if err != nil {
-		t.Fatalf("read rewritten spec: %v", err)
-	}
-	spec := string(data)
-	if !strings.Contains(spec, "## Overview") || strings.Contains(spec, "## Stale") {
-		t.Fatalf("orphan spec must be replaced with the fresh sections, got:\n%s", spec)
+			_, err := svc.ApplyImportDraft(ApplyDraftInput{DraftPath: rel})
+			if code := MachineFailureFor(err).Code; code != MachineCodeDestinationExists {
+				t.Fatalf("code = %q, want %q (%v)", code, MachineCodeDestinationExists, err)
+			}
+			if !strings.Contains(err.Error(), "specs/feature.md") || !strings.Contains(err.Error(), tc.hint) {
+				t.Fatalf("refusal must name the file and the next step %q, got %v", tc.hint, err)
+			}
+			if !maps.Equal(before, snapshotTree(t, svc.paths.RepoRoot)) {
+				t.Fatal("refused import changed the repository")
+			}
+			if tc.tasks == nil {
+				return
+			}
+			rel = writeDraftFile(t, svc.paths.RepoRoot, "planning/imports/tasks.json", ImportDraft{
+				SchemaVersion: importDraftSchemaVersion, Target: "planning", Source: "feature.md", Tasks: tc.tasks,
+			})
+			if _, err := svc.ApplyImportDraft(ApplyDraftInput{DraftPath: rel}); err != nil {
+				t.Fatalf("without spec_sections, as the refusal says: %v", err)
+			}
+			if got := readFileString(t, destination); got != tc.existing {
+				t.Fatalf("import of the tasks changed the spec: %q", got)
+			}
+		})
 	}
 }
 

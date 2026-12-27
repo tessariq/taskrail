@@ -382,6 +382,13 @@ func TestLocalImportPreservesRacedSpecDestination(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo, "specs", "raced.md")); !os.IsNotExist(err) {
 		t.Fatalf("local import created committed raced destination: %v", err)
 	}
+
+	testHookImportCandidateBuilt = nil
+	_, err = svc.ApplyImportDraft(ApplyDraftInput{DraftPath: path})
+	if err == nil || MachineFailureFor(err).Code != MachineCodeDestinationExists ||
+		!strings.Contains(err.Error(), "specs/raced.md") || strings.Contains(err.Error(), localStorageRoot) {
+		t.Fatalf("repeated local import = %v, want destination_exists with the logical path", err)
+	}
 }
 
 func TestSharedReadersRefuseUnsupportedStorageCapability(t *testing.T) {

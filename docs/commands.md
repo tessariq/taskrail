@@ -771,6 +771,29 @@ publishes it as one transaction. A source or destination race refuses with
 and preserve any external edits with common transaction evidence. A successful
 result names only the spec and tasks that were committed.
 
+Apply never replaces an existing spec, even one that an earlier import wrote. The
+draft's `source` names the file: `notes/v0.2.0.md` becomes `specs/v0.2.0.md`. If
+that path exists and the draft has `spec_sections`, apply refuses with
+`destination_exists` and writes nothing. The preview and `--emit-prompt` do not check
+this. To import the same source again:
+
+- For a new version of the spec, move or delete the old file, then apply. Run
+  `taskrail validate` afterwards. If the new version lacks a heading that a task refers
+  to, use `task repoint` for an open task and restore the heading for a finished one.
+- To keep the spec and create only the tasks, remove `spec_sections` from the draft,
+  then apply. Each `spec_ref` must name a heading that the existing spec has.
+- If the existing file is a different spec, change `source` in the draft and each
+  `spec_ref` that names the new spec, then apply.
+
+If some of the draft's tasks already exist, take their entries out of the draft first,
+because import does not recognize them and would create them again. Where another entry
+depends on the `key` of one, put the ID of the existing task there. Keep the task files.
+
+A killed apply can leave only some of its tasks, with or without the spec, which can
+be empty. Run `lock status` and the command that it prints, compare `planning/tasks/`
+and the spec with the draft, delete an empty spec and any leftover `.*.repotx-*` file,
+and then import what is missing as described above.
+
 ### Reviewed decompositions
 
 A decomposition published with `review publish --type decomposition` is imported
