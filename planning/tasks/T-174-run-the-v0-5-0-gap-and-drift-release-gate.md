@@ -111,6 +111,7 @@ dependencies:
     - T-558-detect-an-ignored-marker-in-validate
     - T-510-remove-temporary-files-after-recovery
     - T-513-recover-half-published-files
+    - T-559-promote-beside-worktrees-without-plans
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
