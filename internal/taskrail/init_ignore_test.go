@@ -1,6 +1,7 @@
 package taskrail
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -423,6 +424,94 @@ func TestArtifactIgnoreDecisionAgreesWithGit(t *testing.T) {
 			}
 			if ignored, err := gitIgnoredExact(repo, tc.planning+"/artifacts/verify/report.json"); err != nil || ignored == tc.optedOut {
 				t.Fatalf("git ignores the artifacts = %v, %v", ignored, err)
+			}
+		})
+	}
+}
+
+// A committed init that Git ignores looks complete here and is broken in every clone, so
+// each committed write refuses first, and the step it names works (T-534).
+func TestCommittedInitRefusesIgnoredMarker(t *testing.T) {
+	t.Parallel()
+
+	const (
+		layout1  = "layout_version: 1\nspecs_dir: specs\nplanning_dir: planning\n"
+		forceAdd = "run git add -f .taskrail/config.yml"
+		narrow   = "remove or narrow that rule"
+		separate = "otherwise use a separate clone"
+	)
+	initWith := func(in InitInput) func(*Service) error {
+		return func(svc *Service) error { _, err := svc.Init(in); return err }
+	}
+	upgrade := InitInput{Apply: true, ConfirmQuiescent: true, DropContinuationNotes: true}
+	block, err := localExcludeCandidate(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, file, rules, marker string
+		run                       func(*Service) error
+		rule, step                string
+	}{
+		{"init beside the block of a local plan", ".git/info/exclude", string(block), "", initWith(InitInput{}), markerRelPath(), separate},
+		{"retrofit preview", gitignoreFile, "*.log\nconfig.yml\n", "", func(svc *Service) error {
+			_, err := svc.Retrofit(RetrofitInput{})
+			return err
+		}, "config.yml in line 2", narrow},
+		{"repair", gitignoreFile, ".taskrail\n", layout2Marker("committed", "specs", "planning"), initWith(InitInput{WithSkills: true, SkillVersion: "v9.9.9"}), ".taskrail", forceAdd},
+		{"upgrade preview", ".git/info/exclude", string(block), layout1, initWith(InitInput{}), markerRelPath(), forceAdd},
+		// Another worktree can add the block after the first check.
+		{"init under the lock", ".git/info/exclude", string(block), "", func(svc *Service) error {
+			_, err := svc.applyInitTransaction(InitInput{})
+			return err
+		}, markerRelPath(), separate},
+		{"retrofit under the lock", gitignoreFile, ".taskrail/\n", "", func(svc *Service) error {
+			_, err := svc.applyRetrofitTransaction(RetrofitInput{Apply: true})
+			return err
+		}, ".taskrail/", narrow},
+		{"upgrade under the lock", ".git/info/exclude", string(block), layout1, func(svc *Service) error {
+			_, err := svc.applyLayout2Upgrade(upgrade)
+			return err
+		}, markerRelPath(), forceAdd},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := realGitRepo(t)
+			writeFile(t, filepath.Join(repo, filepath.FromSlash(test.file)), test.rules)
+			if test.marker != "" {
+				seedFixtureTree(t, repo)
+				writeFile(t, markerPath(repo), test.marker)
+			}
+			before := snapshotTree(t, repo)
+			run := func() error {
+				svc, err := NewService(repo)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return test.run(svc)
+			}
+
+			err := run()
+			if err == nil || MachineFailureFor(err).Code != MachineCodePathBlocked {
+				t.Fatalf("ignored marker = %v, want %s", err, MachineCodePathBlocked)
+			}
+			for _, want := range []string{"the rule " + test.rule, filepath.Join(repo, filepath.FromSlash(test.file)), test.step} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("refusal %q lacks %q", err, want)
+				}
+			}
+			if !maps.Equal(snapshotTree(t, repo), before) {
+				t.Errorf("refusal changed the repository")
+			}
+
+			if test.step == forceAdd {
+				runGit(t, repo, "add", "-f", markerRelPath())
+			} else {
+				writeFile(t, filepath.Join(repo, filepath.FromSlash(test.file)), "*.yml\n!config.yml\n")
+			}
+			if err := run(); err != nil && strings.Contains(err.Error(), "Git ignores") {
+				t.Errorf("still refused after the named step: %v", err)
 			}
 		})
 	}

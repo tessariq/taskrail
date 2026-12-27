@@ -1,11 +1,16 @@
 ---
 id: T-534-refuse-a-committed-init-with-an-ignored-marker
 title: Refuse a committed init whose marker Git ignores
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-26T16:30:52Z"
+updated_at: "2026-12-27T00:56:33Z"
+completion_id: "00d05a4aa52e2b0bc6cc09fc6bd5ac42"
+last_verification_id: "16b79803a32b62c3e9b2e60631ca9b55"
+last_verification_result: pass
+last_verified_at: "2026-12-27T00:56:33Z"
+last_verified_completion_id: "00d05a4aa52e2b0bc6cc09fc6bd5ac42"
 ---
 
 # T-534-refuse-a-committed-init-with-an-ignored-marker Refuse a committed init whose marker Git ignores
@@ -40,3 +45,6 @@ Outcome: a committed init never reports success while Git ignores its marker.
 - Real CLI: run `init` beside a linked worktree with a local plan and after a deleted plan, commit with `git add -A`, clone, and run `validate` in the clone.
 
 ## Implementation Notes
+
+- 2026-12-27T00:56:33Z: init in committed storage, retrofit, and the layout 2 upgrade refuse, as preview and apply, while Git ignores an untracked .taskrail/config.yml, and name the rule, its file, and a step. init --local and implicit starts refuse while their new rules would hide uncommitted files of another worktree, also without an existing block. Limit: without a block, a worktree that Git cannot locate or read is not checked, because refusing would stop first local plans that work today; docs/commands.md says so. T-543 covers other plan files, skills, and local promote.
+- 2026-12-27T00:56:33Z: verification pass id 16b79803a32b62c3e9b2e60631ca9b55 previous none completion 00d05a4aa52e2b0bc6cc09fc6bd5ac42

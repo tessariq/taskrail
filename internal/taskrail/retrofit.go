@@ -61,6 +61,10 @@ func (s *Service) Retrofit(input RetrofitInput) (RetrofitResult, error) {
 			"repository is already Taskrail-managed (%s exists); use `taskrail init`", markerRelPath()))
 	}
 
+	if err := s.refuseIgnoredMarker(); err != nil {
+		return RetrofitResult{}, err
+	}
+
 	bootstrap, err := s.retrofitBootstrap(input.NotesPath)
 	if err != nil {
 		return RetrofitResult{}, err

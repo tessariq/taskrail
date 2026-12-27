@@ -127,50 +127,97 @@ func (p localExcludePlan) transaction(gitCommonDir string) (members []durabletx.
 	return []durabletx.Member{{Kind: durabletx.Git, Reported: reported, Path: rel, Content: p.candidate, PreSemantic: true}}, nil
 }
 
-// refuseHiddenFiles stops rules added to an existing block from hiding files that
-// another worktree has not committed yet, such as the marker or skills of a promoted
-// plan: its next commit would silently lack them.
+// refuseHiddenFiles stops the rules of a new plan from hiding files that another worktree
+// has not committed yet, such as the marker of a committed plan or its skills: its next
+// commit would silently lack them. Beside an existing block, a worktree that cannot be
+// checked also stops the start. Without one, only a file that was found does (T-534).
 func (s *Service) refuseHiddenFiles(plan localExcludePlan) error {
 	added := plan.addedRules()
-	if !plan.leftover() || len(added) == 0 {
+	if len(added) == 0 {
 		return nil
 	}
 	list, err := gitCommand(s.paths.WorktreeRoot, "worktree", "list", "--porcelain")
 	if err != nil {
+		if !plan.leftover() {
+			return nil
+		}
 		return fmt.Errorf("list Git worktrees: %w", err)
 	}
 	for i, entry := range strings.Split(strings.TrimSpace(list), "\n\n") {
-		if i == 0 && s.paths.GitDir == s.paths.GitCommonDir {
-			continue // the main worktree comes first, and is this one
-		}
 		lines := strings.Split(entry, "\n")
-		root := strings.TrimPrefix(lines[0], "worktree ")
-		if slices.Contains(lines, "bare") {
+		isMain := i == 0 // Git lists the main worktree first
+		isThis := isMain && s.paths.GitDir == s.paths.GitCommonDir
+		if isThis || slices.Contains(lines, "bare") {
 			continue
 		}
-		if !exists(filepath.Join(root, ".git")) {
-			step := "if it was moved, run git worktree repair with its new path; if it was deleted, run git worktree prune"
-			if i == 0 {
-				// The Git directory of a submodule, or a separate one, is listed instead.
-				step = "Git does not record where the main worktree is, so use a separate clone for this plan"
-			}
-			return WithMachineErrorCode(MachineCodePathBlocked,
-				fmt.Errorf("a local plan here could make Git ignore uncommitted Taskrail files of another worktree, and there is no worktree to check at %s; %s", root, step))
+		name, err := uncommittedMatch(strings.TrimPrefix(lines[0], "worktree "), isMain, plan.leftover(), added)
+		if err != nil && plan.leftover() {
+			return err
 		}
-		command := exec.Command("git", slices.Concat([]string{"-C", root, "ls-files", "--others", "--exclude-standard", "--"}, added)...)
-		// A hook exports these for its own worktree.
-		command.Env = slices.DeleteFunc(readOnlyGitEnvironment(), func(entry string) bool {
-			name, _, _ := strings.Cut(entry, "=")
-			return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}, name)
-		})
-		visible, err := command.Output()
-		if err != nil {
-			return fmt.Errorf("list untracked files of worktree %s: %w", root, err)
-		}
-		if name, _, _ := strings.Cut(string(visible), "\n"); name != "" {
+		if name != "" {
 			return WithMachineErrorCode(MachineCodePathBlocked,
-				fmt.Errorf("a local plan here would make Git ignore %s, which is not committed yet; commit it first", filepath.Join(root, filepath.FromSlash(name))))
+				fmt.Errorf("a local plan here would make Git ignore %s, which is not committed yet; commit it first, or move it away if it does not belong in a commit", name))
 		}
 	}
 	return nil
+}
+
+// uncommittedMatch returns a visible untracked file of a worktree that the rules would hide.
+func uncommittedMatch(root string, isMain, leftover bool, rules []string) (string, error) {
+	if isMain && !exists(filepath.Join(root, ".git")) {
+		// The Git directory of a submodule, or a separate one, is listed instead. Only the
+		// first records its worktree.
+		if top, err := worktreeGit(root, "rev-parse", "--show-toplevel").Output(); err == nil {
+			root = strings.TrimSpace(string(top))
+		}
+	}
+	if !exists(filepath.Join(root, ".git")) {
+		step := "if it was moved, run git worktree repair with its new path; if it was deleted, run git worktree prune"
+		if isMain {
+			step = "Git does not record where the main worktree is, so use a separate clone for this plan"
+		}
+		return "", WithMachineErrorCode(MachineCodePathBlocked,
+			fmt.Errorf("a local plan here could make Git ignore uncommitted Taskrail files of another worktree, and there is no worktree to check at %s; %s", root, step))
+	}
+	visible, err := worktreeGit(root, slices.Concat([]string{"ls-files", "-z", "--others", "--exclude-standard", "--"}, rules)...).Output()
+	if err != nil {
+		return "", fmt.Errorf("list untracked files of worktree %s: %w", root, err)
+	}
+	marker, _, err := readMarker(root)
+	hasLocalPlan := err == nil && marker.StorageMode == StorageLocal
+	for name := range strings.SplitSeq(string(visible), "\x00") {
+		if name == "" || strings.HasPrefix(name, localStorageRoot+"/") {
+			continue
+		}
+		// A local plan is never committed. Its skills can be: beside a block, a visible one is
+		// a skill that the user stopped excluding.
+		if hasLocalPlan && (name == markerRelPath() || !leftover && isStampedSkill(root, name)) {
+			continue
+		}
+		return filepath.Join(root, filepath.FromSlash(name)), nil
+	}
+	return "", nil
+}
+
+func isStampedSkill(root, name string) bool {
+	if !isSkillDestination(name) {
+		return false
+	}
+	data, err := readInitFile(filepath.Join(root, filepath.FromSlash(name)))
+	if err != nil {
+		return false
+	}
+	version, err := skillVersionOf(data)
+	return err == nil && version != ""
+}
+
+// worktreeGit runs Git for the worktree at root, also in a hook, which exports these
+// variables for its own worktree.
+func worktreeGit(root string, args ...string) *exec.Cmd {
+	command := exec.Command("git", slices.Concat([]string{"-C", root}, args)...)
+	command.Env = slices.DeleteFunc(readOnlyGitEnvironment(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}, name)
+	})
+	return command
 }

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-26T23:42:51Z"
+updated_at: "2026-12-27T00:56:33Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-533-start-a-local-plan-beside-a-leftover-exclusion at 2026-12-26T23:36:51Z id 5e2438992dff79008b266db02876f0a6
-last_verification_id: 5e2438992dff79008b266db02876f0a6
-last_verified_completion_id: b3e236a46ffd83fc8b92c1d04db0a9eb
+last_verification_result: pass for T-534-refuse-a-committed-init-with-an-ignored-marker at 2026-12-27T00:56:33Z id 16b79803a32b62c3e9b2e60631ca9b55
+last_verification_id: 16b79803a32b62c3e9b2e60631ca9b55
+last_verified_completion_id: 00d05a4aa52e2b0bc6cc09fc6bd5ac42
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-533-start-a-local-plan-beside-a-leftover-exclusion at 2026-12-26T23:36:51Z id 5e2438992dff79008b266db02876f0a6
+- pass for T-534-refuse-a-committed-init-with-an-ignored-marker at 2026-12-27T00:56:33Z id 16b79803a32b62c3e9b2e60631ca9b55
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 110
 - in_progress: 0
-- completed: 431
+- completed: 432
 - blocked: 0
 - cancelled: 0

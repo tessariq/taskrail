@@ -41,6 +41,10 @@ func (s *Service) applyInitTransaction(in InitInput) (result InitResult, err err
 		}
 	}()
 
+	// Another worktree can start a local plan until this command has the lock.
+	if err := s.refuseIgnoredMarker(); err != nil {
+		return InitResult{}, err
+	}
 	markerOriginal, cfg, hasMarker, err := s.readStableInitMarker()
 	if err != nil {
 		return InitResult{}, err
@@ -89,6 +93,10 @@ func (s *Service) applyRetrofitTransaction(input RetrofitInput) (result Retrofit
 		}
 	}()
 
+	// Another worktree can start a local plan until this command has the lock.
+	if err := s.refuseIgnoredMarker(); err != nil {
+		return RetrofitResult{}, err
+	}
 	markerOriginal, _, hasMarker, err := s.readStableInitMarker()
 	if err != nil {
 		return RetrofitResult{}, err

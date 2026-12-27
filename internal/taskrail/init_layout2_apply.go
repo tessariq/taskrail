@@ -68,6 +68,9 @@ func (s *Service) applyLayout2Upgrade(in InitInput) (result InitResult, err erro
 	if err := validateLayout2UpgradeApplyInputs(in, candidate); err != nil {
 		return InitResult{}, err
 	}
+	if err := s.refuseIgnoredMarker(); err != nil {
+		return InitResult{}, err
+	}
 	request, installed, err := s.migrationTransaction(in, candidate, transactionID)
 	if err != nil {
 		return InitResult{}, err

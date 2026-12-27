@@ -141,6 +141,7 @@ func TestInitLocalBesideLeftoverExclusion(t *testing.T) {
 			t.Helper()
 			writeFile(t, filepath.Join(main, ".claude", "skills", "autonomous-task", "SKILL.md"), "mine\n")
 		}, true, "commit it first"},
+		{"skill of a local plan that its user stopped excluding", writeStampedSkill, true, "commit it first"},
 		{"block has no effect", func(t *testing.T, main string) {
 			t.Helper()
 			appendLocalExclude(t, main, negated)
@@ -239,6 +240,75 @@ func TestInitLocalBesideLeftoverExclusion(t *testing.T) {
 	}
 }
 
+// Without a block, only a file that would really disappear stops the first local plan;
+// a worktree that cannot be checked does not (T-534).
+func TestFirstLocalPlanKeepsCommittedMarkerElsewhereVisible(t *testing.T) {
+	t.Parallel()
+
+	marker := func(mode string) func(*testing.T, string) {
+		return func(t *testing.T, main string) {
+			t.Helper()
+			writeFile(t, markerPath(main), layout2Marker(mode, "specs", "planning"))
+		}
+	}
+	for _, test := range []struct {
+		name    string
+		prepare func(t *testing.T, main string)
+		refused bool
+		skills  bool
+	}{
+		{"uncommitted marker", marker("committed"), true, false},
+		{"local plan whose block was removed", func(t *testing.T, main string) {
+			t.Helper()
+			marker("local")(t, main)
+			writeFile(t, filepath.Join(main, ".taskrail", "local", "planning", "STATE.md"), "state\n")
+		}, false, false},
+		{"local plan with skills whose block was removed", func(t *testing.T, main string) {
+			t.Helper()
+			skipDurableSkillPublication(t)
+			marker("local")(t, main)
+			writeStampedSkill(t, main)
+		}, false, true},
+		{"uncommitted marker in a submodule", func(t *testing.T, main string) {
+			t.Helper()
+			marker("committed")(t, main)
+			// What Git sets up for a submodule.
+			separate := filepath.Join(t.TempDir(), "separate")
+			runLocalGit(t, main, "init", "--quiet", "--separate-git-dir", separate)
+			runLocalGit(t, main, "config", "core.worktree", main)
+		}, true, false},
+		{"main worktree that Git does not locate", func(t *testing.T, main string) {
+			t.Helper()
+			runLocalGit(t, main, "init", "--quiet", "--separate-git-dir", filepath.Join(t.TempDir(), "separate"))
+		}, false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			main, linked := t.TempDir(), filepath.Join(t.TempDir(), "linked")
+			initLocalGitRepo(t, main)
+			requireRecoveryDirectoryDurability(t, main)
+			runLocalGit(t, main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--allow-empty", "-qm", "initial")
+			test.prepare(t, main)
+			runLocalGit(t, main, "worktree", "add", "--quiet", "--detach", linked)
+
+			svc, err := NewService(linked)
+			if err != nil {
+				t.Fatal(err)
+			}
+			advice := svc.RequireInitialized()
+			if advice == nil || strings.Contains(advice.Error(), "commit it first") != test.refused {
+				t.Errorf("advice = %v", advice)
+			}
+			_, err = svc.Init(InitInput{Local: true, WithSkills: test.skills, SkillVersion: "v9.9.9"})
+			refused := err != nil && strings.Contains(err.Error(), "commit it first")
+			if refused != test.refused || err != nil && !refused {
+				t.Errorf("init --local = %v, want refused %v", err, test.refused)
+			}
+		})
+	}
+}
+
 // A bare repository has no files to hide, and a Git hook exports the paths of its own
 // worktree, which say nothing about the files of the others.
 func TestInitLocalChecksOtherWorktreesFromHookInBareRepository(t *testing.T) {
@@ -286,6 +356,15 @@ func promoteLocalPlan(t *testing.T, repo string) {
 	if _, err := svc.LocalPromote(LocalPromoteInput{Apply: true}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func writeStampedSkill(t *testing.T, repo string) {
+	t.Helper()
+	skill, err := localSkillStampPackaged("autonomous-task/SKILL.md", "v9.9.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repo, ".claude", "skills", "autonomous-task", "SKILL.md"), string(skill))
 }
 
 func appendLocalExclude(t *testing.T, repo, lines string) {

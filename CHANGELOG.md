@@ -44,8 +44,13 @@ All notable user-visible changes to Taskrail will be documented in this file.
   there now say that there was a plan and name `init --local`, and the `local_initialized`
   warning says when a new, empty plan starts beside the entry of another one. A changed
   block, or an entry that Taskrail did not write, is still refused, and the message names
-  the file. After a promotion, or with `--with-skills`, a start is refused while its new
-  rules would make Git ignore uncommitted files of another worktree.
+  the file. A start is refused while its new rules would make Git ignore uncommitted files
+  of another worktree, such as the marker of a new committed plan.
+- `init` in committed storage, `retrofit`, and the layout 2 upgrade refuse while Git ignores
+  `.taskrail/config.yml` and does not track it. Before, they reported success, `git add -A`
+  left the marker out, and only a clone showed that the plan was broken. A usual cause is
+  the entry of a local plan in `.git/info/exclude`. The message names the rule, its file,
+  and the next step.
 - `taskrail lock status` prints the command that works. For the lock of a killed loop
   it printed a `recover` command that always failed; it now prints `lock clear`. It
   prints `recover` alone only when `recover` accepts the retained transaction, also

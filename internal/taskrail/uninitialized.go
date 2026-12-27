@@ -22,9 +22,11 @@ func (s *Service) RequireInitialized() error {
 		// Like a trace: init --local refuses here.
 		return nil
 	}
-	advice := s.initAdvice()
+	var advice string
 	if exclude.leftover() {
 		advice = s.leftoverAdvice(exclude)
+	} else {
+		advice = s.initAdvice(exclude)
 	}
 	return WithMachineErrorCode(MachineCodeNotInitialized, errors.New(advice))
 }
@@ -35,8 +37,8 @@ func leftoverPlan(excludePath string) string {
 	return excludePath + " still has the entry of a local plan: one in another worktree, or one that was promoted or deleted, for example by git clean -fdx"
 }
 
-// leftoverAdvice names only local init, because a full block makes Git ignore the
-// marker of a committed one (T-534).
+// leftoverAdvice names only local init, because a committed one refuses while a full
+// block makes Git ignore its marker (T-534).
 func (s *Service) leftoverAdvice(exclude localExcludePlan) string {
 	advice := "this worktree has no Taskrail plan, but " + leftoverPlan(exclude.path) + "; if a plan is missing here, restore .taskrail first; otherwise "
 	if err := s.refuseHiddenFiles(exclude); err != nil {
@@ -56,16 +58,25 @@ func (s *Service) unmarkedWithoutState() bool {
 	return s.paths.LayoutVersion != currentLayoutVersion && !exists(s.paths.ConfigFile) && pathAbsent(s.paths.StateFile)
 }
 
-// initAdvice cannot tell whether an existing directory is the project's own or
-// what is left of Taskrail, so it covers both.
-func (s *Service) initAdvice() string {
+// initAdvice names what stops either init, so that nobody follows it into a refusal. It
+// cannot tell whether an existing directory is the project's own or what is left of
+// Taskrail, so it covers both.
+func (s *Service) initAdvice(exclude localExcludePlan) string {
+	advice := "repository is not initialized; run taskrail init, or taskrail init --local for ignored local storage"
 	for _, dir := range []string{s.paths.PlanningDir, s.paths.SpecsDir} {
 		if exists(dir) {
-			return fmt.Sprintf("repository is not initialized, but it has a %s directory; if Taskrail created it, restore the missing files; otherwise run taskrail init to preview what Taskrail would add (taskrail init --local works only while %s and %s hold no files)",
+			advice = fmt.Sprintf("repository is not initialized, but it has a %s directory; if Taskrail created it, restore the missing files; otherwise run taskrail init to preview what Taskrail would add (taskrail init --local works only while %s and %s hold no files)",
 				s.paths.logicalManagedPath(dir), s.paths.LogicalSpecsDir, s.paths.LogicalPlanningDir)
+			break
 		}
 	}
-	return "repository is not initialized; run taskrail init, or taskrail init --local for ignored local storage"
+	if err := s.refuseIgnoredMarker(); err != nil {
+		advice += "; taskrail init does not work yet: " + err.Error()
+	}
+	if err := s.refuseHiddenFiles(exclude); err != nil {
+		advice += "; taskrail init --local does not work yet: " + err.Error()
+	}
+	return advice
 }
 
 // hasTaskrailTraces looks for Taskrail paths on disk, in the Git index, and in HEAD.

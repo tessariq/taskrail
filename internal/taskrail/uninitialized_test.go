@@ -44,6 +44,10 @@ func TestInitAdviceFollowsTaskrailTraces(t *testing.T) {
 		{"new", func(*testing.T, string) {}, fresh},
 		{"own specs", write("specs/api.md"), conditional},
 		{"own planning", write("planning/roadmap.md"), conditional},
+		{"marker ignored by a rule of the project", func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".gitignore"), ".taskrail/\n")
+		}, "taskrail init does not work yet: Git ignores .taskrail/config.yml"},
 		{"tasks left", write("planning/tasks/T-001.md"), damaged},
 		{"reviews left", write("planning/reviews/workflow/INDEX.json"), damaged},
 		{"prompt replacement left", write(".taskrail/prompts/v1/task-review.md"), damaged},

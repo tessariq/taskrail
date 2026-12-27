@@ -37,6 +37,9 @@ func (s *Service) Init(in InitInput) (InitResult, error) {
 	if err != nil {
 		return InitResult{}, err
 	}
+	if err := s.refuseIgnoredMarker(); err != nil {
+		return InitResult{}, err
+	}
 	// An upgradable current layout routes to the layout-2 upgrade flow, with one
 	// interim bridge: an explicit skill-install request cannot be a write-free
 	// preview, so it keeps the ordinary current-layout flow adopters already

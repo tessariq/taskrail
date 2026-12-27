@@ -92,13 +92,33 @@ repository: `init`, `retrofit`, `import` previews of an unreviewed source,
 If the project already has a `specs/` or `planning/` directory, the message says so.
 `taskrail init` then only previews what it would add, as it does for a `notes/`
 directory, and `--apply` writes it. `taskrail init --local` works only while `specs/` and
-`planning/` hold no files.
+`planning/` hold no files. If Git would ignore the marker, or a local plan would hide files
+of another worktree, the message says which command does not work yet. Beside an
+[entry of an earlier local plan](#an-entry-of-an-earlier-local-plan), other rules apply.
 
 A repository that lost files is not new. It counts as damaged if `.taskrail/`,
 `planning/STATE.md`, `planning/tasks/`, or `planning/reviews/` is on disk, in the Git
 index, or in the current commit. If both the marker and `STATE.md` are gone, these
 commands do not advise `init`, and most report the missing file. Restore the files;
 running `init` there could hide your work.
+
+### When Git ignores the marker
+
+A committed plan needs `.taskrail/config.yml` in the commit. If Git ignores that file, a
+commit lacks it, and only a clone shows that the plan is broken. `init` in committed
+storage, `retrofit`, and the layout 2 upgrade therefore refuse with `path_blocked`, also as
+a preview, and write nothing. The message names the rule and its file:
+
+- If `.taskrail/config.yml` exists, run `git add -f .taskrail/config.yml` in the root of the
+  worktree. Git keeps a tracked file, whatever its rules say.
+- If the rule is in `.git/info/exclude`, it is usually the
+  [entry of a local plan](#an-entry-of-an-earlier-local-plan), which all linked worktrees
+  share. Remove the block only if no worktree has ignored files of a local plan in
+  `.taskrail`, `.agents/skills`, or `.claude/skills`. Skills can remain after a plan was
+  deleted. Otherwise use a separate clone for the committed plan.
+- Remove or narrow a rule in a `.gitignore` or in your global ignore file.
+
+Where Git cannot answer, for example because it is not installed, `init` does not check.
 
 ### An entry of an earlier local plan
 
@@ -116,12 +136,16 @@ entry of another one was there.
 
 A new plan uses the block that is there and never adds a second one. Two cases extend it:
 promotion had reduced it to artifacts and runtime, or `--with-skills` needs more rules.
-Both are refused while the new rules would hide files that another worktree has neither
-staged nor committed, such as a promoted `.taskrail/config.yml`, or while Git lists a
-worktree that Taskrail cannot find, because it was moved or deleted, or because it is the
-main worktree of a submodule or of a repository with a separate Git directory.
-If Taskrail did not write the entry, or the block was changed, the start is refused, and
-the message names the file.
+Both are refused while Git lists a worktree that Taskrail cannot find, because it was moved
+or deleted, or because it is the main worktree of a repository with a separate Git
+directory. If Taskrail did not write the entry, or the block was changed, the start is
+refused, and the message names the file.
+
+With or without a block, a start is refused while its new rules would hide files that
+another worktree has neither staged nor committed, such as the `.taskrail/config.yml` of a
+committed plan. Commit them first. Without a block, a worktree that Taskrail cannot find or
+read does not stop the start and is not checked. If you moved a worktree, or use a separate
+Git directory, commit a new committed plan before you start a local one elsewhere.
 
 ## Machine output envelope
 

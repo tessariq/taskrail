@@ -23,7 +23,9 @@ the upgrade resolves before anything can apply:
 
 A blocking state refuses with actionable guidance instead of previewing: an
 `AUTONOMY.tsv` legacy entry at the configured planning path, an unsafe notes
-destination, or a divergent or conflicting skill copy.
+destination, or a divergent or conflicting skill copy. Preview and apply also
+refuse while Git [ignores the marker](commands.md#when-git-ignores-the-marker)
+and does not track it.
 
 ## Applying is gated
 
