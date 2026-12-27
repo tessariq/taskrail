@@ -102,6 +102,7 @@ dependencies:
     - T-534-refuse-a-committed-init-with-an-ignored-marker
     - T-536-keep-a-local-plan-usable-after-a-branch-switch
     - T-542-start-a-local-plan-in-a-nested-worktree
+    - T-545-publish-every-start-refusal-as-json
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
