@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-27T00:56:33Z"
+updated_at: "2026-12-27T02:49:39Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-534-refuse-a-committed-init-with-an-ignored-marker at 2026-12-27T00:56:33Z id 16b79803a32b62c3e9b2e60631ca9b55
-last_verification_id: 16b79803a32b62c3e9b2e60631ca9b55
-last_verified_completion_id: 00d05a4aa52e2b0bc6cc09fc6bd5ac42
+last_verification_result: pass for T-536-keep-a-local-plan-usable-after-a-branch-switch at 2026-12-27T02:49:39Z id b93c36af0f665ea2eb6625f93dc40b64
+last_verification_id: b93c36af0f665ea2eb6625f93dc40b64
+last_verified_completion_id: 2406f4ed764761ef8812abaa8e091a56
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-534-refuse-a-committed-init-with-an-ignored-marker at 2026-12-27T00:56:33Z id 16b79803a32b62c3e9b2e60631ca9b55
+- pass for T-536-keep-a-local-plan-usable-after-a-branch-switch at 2026-12-27T02:49:39Z id b93c36af0f665ea2eb6625f93dc40b64
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 110
+- todo: 111
 - in_progress: 0
-- completed: 432
+- completed: 433
 - blocked: 0
 - cancelled: 0

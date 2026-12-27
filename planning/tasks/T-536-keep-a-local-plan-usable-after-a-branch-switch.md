@@ -1,11 +1,16 @@
 ---
 id: T-536-keep-a-local-plan-usable-after-a-branch-switch
 title: Keep a local plan usable after a branch switch
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-26T17:21:33Z"
+updated_at: "2026-12-27T02:49:39Z"
+completion_id: "2406f4ed764761ef8812abaa8e091a56"
+last_verification_id: "b93c36af0f665ea2eb6625f93dc40b64"
+last_verification_result: pass
+last_verified_at: "2026-12-27T02:49:39Z"
+last_verified_completion_id: "2406f4ed764761ef8812abaa8e091a56"
 ---
 
 # T-536-keep-a-local-plan-usable-after-a-branch-switch Keep a local plan usable after a branch switch
@@ -39,3 +44,6 @@ refusal names steps that restore them.
 - Real CLI: a clone with a committed plan on main and none on an older branch; start a local plan on the older branch with one task, switch to main and back, and follow the printed steps on each branch.
 
 ## Implementation Notes
+
+- 2026-12-27T02:49:39Z: Refusals after a branch switch or merge name guarded steps that set the local plan aside or restore it, and an empty plan can no longer replace one that was set aside.
+- 2026-12-27T02:49:39Z: verification pass id b93c36af0f665ea2eb6625f93dc40b64 previous none completion 2406f4ed764761ef8812abaa8e091a56

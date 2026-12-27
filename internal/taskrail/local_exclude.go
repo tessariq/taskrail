@@ -40,13 +40,15 @@ func localExcludeCandidate(original []byte) ([]byte, error) {
 	if len(block) >= len(plan) && slices.Equal(block[:len(plan)], plan) && onlyPackagedSkills(block[len(plan):]) {
 		return original, nil
 	}
-	promoted := []string{path.Join(localStorageRoot, defaultPlanningDir, "artifacts") + "/", localStorageRoot + "/runtime/"}
-	skills := len(block) - len(promoted)
-	if skills < 0 || !slices.Equal(block[skills:], promoted) || !onlyPackagedSkills(block[:skills]) {
+	skills := len(block) - len(promotedExclusions)
+	if skills < 0 || !slices.Equal(block[skills:], promotedExclusions) || !onlyPackagedSkills(block[:skills]) {
 		return nil, errLocalExcludeForeign
 	}
 	return []byte(strings.Join(slices.Concat(raw[:begin+1], plan, block[:skills], raw[end:]), "\n")), nil
 }
+
+// promotedExclusions are what promotion leaves of the lines of a local plan.
+var promotedExclusions = []string{path.Join(localStorageRoot, defaultPlanningDir, "artifacts") + "/", localStorageRoot + "/runtime/"}
 
 var errLocalExcludeForeign = errors.New("it was changed, or Taskrail did not write it")
 

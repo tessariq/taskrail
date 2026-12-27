@@ -9,12 +9,18 @@ import (
 	"strings"
 )
 
-// RequireInitialized refuses a worktree without a plan and names the init commands
-// that work there. One with traces of a lost plan is damaged instead, and passes:
-// running init there could replace or hide work, and commands that read what is left
-// must keep working (T-508).
+// RequireInitialized refuses a worktree without a plan and names the init commands that
+// work there, or the steps that bring back a local plan that was set aside (T-536). One
+// with traces of a lost plan is damaged instead, and passes: running init there could
+// replace or hide work, and commands that read what is left must keep working (T-508).
 func (s *Service) RequireInitialized() error {
-	if !s.unmarkedWithoutState() || s.hasTaskrailTraces() {
+	if !s.unmarkedWithoutState() {
+		return nil
+	}
+	if steps := s.savedPlanSteps(); steps != "" {
+		return WithMachineErrorCode(MachineCodeNotInitialized, errors.New(steps))
+	}
+	if s.hasTaskrailTraces() {
 		return nil
 	}
 	exclude, err := s.planLocalExclude()
@@ -27,6 +33,10 @@ func (s *Service) RequireInitialized() error {
 		advice = s.leftoverAdvice(exclude)
 	} else {
 		advice = s.initAdvice(exclude)
+	}
+	if saved := s.savedPlans(); len(saved) != 0 {
+		// Files of the project stand in its way here, so there are no steps.
+		advice += fmt.Sprintf("; a local plan of this worktree is set aside in %q", saved)
 	}
 	return WithMachineErrorCode(MachineCodeNotInitialized, errors.New(advice))
 }

@@ -73,6 +73,9 @@ func (s *Service) RecoverTransaction(ctx context.Context, transactionID string, 
 	if len(requests) > 1 {
 		return RecoverResult{}, invalidArgumentsf("recover accepts at most one takeover request")
 	}
+	if err := s.refuseRecoveryAfterReplacedMarker(); err != nil {
+		return RecoverResult{}, err
+	}
 	if len(requests) == 1 && (requests[0].TakeOverLockID != "" || requests[0].ExpectSHA256 != "") {
 		return s.recoverWithTakeover(ctx, transactionID, apply, requests[0])
 	}

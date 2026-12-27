@@ -11,8 +11,15 @@ type Service struct {
 }
 
 func NewService(start string) (*Service, error) {
+	return newService(start, true)
+}
+
+// newService can name the steps for a mixed state although a lock is held, for
+// `lock status`, to which the refusal otherwise sends the user first.
+func newService(start string, lockFirst bool) (*Service, error) {
 	paths, err := DiscoverPaths(start)
 	if err != nil {
+		err = explainMixedState(err, lockFirst)
 		// A fenced migration marker with retained transaction state is an
 		// interrupted migration: the repository-wide recovery fence names the
 		// exact next action, so it outranks the marker's own refusal.

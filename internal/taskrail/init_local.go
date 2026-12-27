@@ -3,6 +3,7 @@ package taskrail
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/tessariq/taskrail/internal/durabletx"
 	"github.com/tessariq/taskrail/internal/repolock"
-	"gopkg.in/yaml.v3"
 )
 
 const localInitCommand = "init"
@@ -46,6 +46,9 @@ func (s *Service) initLocal(in InitInput) (InitResult, error) {
 		return InitResult{}, WithMachineErrorCode(MachineCodeDestinationExists,
 			fmt.Errorf("repository already has %s", markerRelPath()))
 	}
+	if steps := s.savedPlanSteps(); steps != "" {
+		return InitResult{}, WithMachineErrorCode(MachineCodeNotInitialized, errors.New(steps))
+	}
 	git, err := discoverGitWorktree(s.paths.RepoRoot)
 	if err != nil {
 		return InitResult{}, err
@@ -55,7 +58,7 @@ func (s *Service) initLocal(in InitInput) (InitResult, error) {
 	}
 	paths := pathsFromDiscovery(s.paths.RepoRoot, defaultLayoutConfig(), localStorage(), git)
 	if err := validateDiscoveredPaths(paths); err != nil {
-		return InitResult{}, WithMachineErrorCode(MachineCodePathBlocked, err)
+		return InitResult{}, explainMixedState(WithMachineErrorCode(MachineCodePathBlocked, err), true)
 	}
 	local := *s
 	local.paths = paths
@@ -190,11 +193,7 @@ func (s *Service) initLocalObserve(in InitInput, underLock bool) (initLocalObser
 // initLocalMembers builds the marker, origin, and layout members of the
 // local-init transaction, returning the marker bytes the result digests.
 func (s *Service) initLocalMembers() ([]durabletx.Member, []byte, error) {
-	marker := Layout2Config{
-		LayoutVersion: layout2Version, SpecsDir: defaultSpecsDir, PlanningDir: defaultPlanningDir,
-		StorageMode: StorageLocal, ImplementationReviewMaxRounds: defaultImplementationReviewMaxRounds,
-	}
-	markerBytes, err := yaml.Marshal(marker)
+	markerBytes, err := localMarkerBytes()
 	if err != nil {
 		return nil, nil, err
 	}

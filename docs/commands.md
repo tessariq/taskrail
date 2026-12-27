@@ -147,6 +147,62 @@ committed plan. Commit them first. Without a block, a worktree that Taskrail can
 read does not stop the start and is not checked. If you moved a worktree, or use a separate
 Git directory, commit a new committed plan before you start a local one elsewhere.
 
+### A local plan and a committed plan on different branches
+
+Git treats the ignored `.taskrail/config.yml` of a local plan as disposable. A switch to a
+branch with a committed plan, or a merge of one, replaces it without a warning, and a switch
+back removes it. The local plan itself stays in `.taskrail/local/`. A worktree can use only
+one of the two plans at a time, so commands refuse and print the steps for the current
+commit as one shell command. On Windows, run it in Git Bash.
+
+To use both plans without these steps, keep the worktree on a branch without the committed
+plan, and check out the other branch in its own worktree, for example with
+`git worktree add ../app-main main`.
+
+| Situation | What the steps do |
+|---|---|
+| The committed marker is beside a complete local plan | Move artifacts of the committed plan back if they were set aside and `planning/artifacts` does not exist, then move `.taskrail/local` to `taskrail-local-plan` in the Git directory of the worktree |
+| The marker is missing beside a complete local plan | Set artifacts of the committed plan aside if there are any, and create the local marker again |
+| The local plan was set aside, and the branch has no plan | The same, and move the plan back before the marker is created. Until then, `init --local` and implicit starts such as `next` refuse too, so that no empty plan takes its place |
+| Only untracked files in `planning/artifacts/` are beside a local plan | Move them to `taskrail-committed-artifacts` in the same Git directory. The message also has the command that moves them back |
+| A complete local plan was set aside, and other files are in `.taskrail/local`, for example because a move to another file system was interrupted. Beside the committed marker, those files are not a complete plan | None. The message names both places. Compare them, keep the complete plan where the message says, and move the other one to a free name in the Git directory |
+
+- The steps delete and overwrite nothing, and they stop if a destination exists. Follow the
+  new message after every switch. A name that is taken gets a number, such as
+  `taskrail-local-plan-2`.
+- `git rev-parse --git-dir` prints the Git directory of the worktree. `git add -A` and
+  `git clean` do not reach the files there. For a linked worktree, `git worktree remove`
+  deletes them, and so can `git worktree prune` and `git gc` after the worktree was moved or
+  deleted without Git. After a move, run `git worktree repair` first.
+- Git has already replaced the old marker, so the new one has the default
+  `implementation_review_max_rounds: 1`. If you had set another value, set it again.
+- To start a new local plan while one is set aside, first give each `taskrail-local-plan`
+  directory a name without that number scheme, such as `taskrail-local-plan-old`.
+- After a merge of the committed plan, the local plan can stay set aside. Its task files are
+  in `planning/tasks` there. To use it again, check out a commit from before the merge.
+- The steps leave installed skills and `.git/info/exclude` alone. Only if the entry of
+  local plans is gone from that file do they add it again before the plan comes back. If a
+  promotion narrowed that entry, the message says which lines to change first.
+- If a recovery is pending or the repository lock is held, that comes first, and the
+  message names `taskrail lock status`. Beside the committed plan, `recover` refuses,
+  because Git has since changed files there. Go back to the branch and worktree in which
+  the command was interrupted, and run `taskrail lock status` there.
+
+Every other mix is refused without steps. Examples are uncommitted specs or tasks of a
+committed plan beside a local one, and a local plan in directories other than `specs` and
+`planning`.
+
+If a path has characters that a command cannot show, do the moves of the table by hand. A
+restored local plan needs this `.taskrail/config.yml`:
+
+```yaml
+layout_version: 2
+specs_dir: specs
+planning_dir: planning
+storage_mode: local
+implementation_review_max_rounds: 1
+```
+
 ## Machine output envelope
 
 Every `--json` command — including the `start`, `complete`, and `block`

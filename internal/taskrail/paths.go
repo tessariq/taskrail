@@ -39,9 +39,15 @@ func DiscoverPaths(start string) (Paths, error) {
 // DiscoverRecoveryPaths resolves the repository for the shared recovery
 // boundary: the one reader a fenced migration marker must admit, because the
 // retained transaction it names is handed to exactly that command
-// (specs/v0.5.0.md#layout-compatibility-and-upgrade).
+// (specs/v0.5.0.md#layout-compatibility-and-upgrade). It also admits a local plan
+// whose marker Git replaced: `recover` refuses there, but `lock status` explains it (T-536).
 func DiscoverRecoveryPaths(start string) (Paths, error) {
-	return discoverPaths(start, true)
+	paths, err := discoverPaths(start, true)
+	var mixed *mixedStateError
+	if errors.As(err, &mixed) && (&Service{paths: mixed.paths}).markerReplaced() {
+		return mixed.paths, nil
+	}
+	return paths, err
 }
 
 func discoverPaths(start string, admitFence bool) (Paths, error) {
@@ -537,7 +543,7 @@ func pathsRejectCommittedBesideLocal(paths Paths, admitFencedCandidate bool) err
 			return err
 		}
 		if holds {
-			return fmt.Errorf("mixed committed/local Taskrail state at %s", committed)
+			return &mixedStateError{at: committed, paths: paths}
 		}
 	}
 	return nil
@@ -552,7 +558,7 @@ func pathsRejectLocalBesideCommitted(paths Paths) error {
 		return err
 	}
 	if exists(localRoot) && !isEmptyLocalInitScaffold(localRoot, paths.LogicalSpecsDir, paths.LogicalPlanningDir) && !isLocalPromotionRemnant(localRoot, paths.LogicalSpecsDir, paths.LogicalPlanningDir) {
-		return fmt.Errorf("mixed committed/local Taskrail state at %s", localRoot)
+		return &mixedStateError{at: localRoot, paths: paths}
 	}
 	for _, local := range []string{
 		filepath.Join(localRoot, filepath.FromSlash(paths.LogicalSpecsDir)),
@@ -563,7 +569,7 @@ func pathsRejectLocalBesideCommitted(paths Paths) error {
 			return err
 		}
 		if exists(local) && !isEmptyLocalInitScaffold(localRoot, paths.LogicalSpecsDir, paths.LogicalPlanningDir) && !isLocalPromotionRemnant(localRoot, paths.LogicalSpecsDir, paths.LogicalPlanningDir) {
-			return fmt.Errorf("mixed committed/local Taskrail state at %s", local)
+			return &mixedStateError{at: local, paths: paths}
 		}
 	}
 	return nil

@@ -51,6 +51,13 @@ All notable user-visible changes to Taskrail will be documented in this file.
   left the marker out, and only a clone showed that the plan was broken. A usual cause is
   the entry of a local plan in `.git/info/exclude`. The message names the rule, its file,
   and the next step.
+- A switch to a branch with a committed plan, or a merge of one, no longer leaves a local
+  plan and the committed one unusable without a way out. Git replaces the ignored
+  `.taskrail/config.yml` of the local plan, and every command then refused on both branches.
+  The refusal now names steps for each branch that restore the plan there and overwrite
+  nothing. While a local plan is set aside, `init --local` and implicit starts such as
+  `next` refuse instead of starting an empty one. `lock status` now works on the branch with
+  the committed plan too, and says where an interrupted command can be recovered.
 - `taskrail lock status` prints the command that works. For the lock of a killed loop
   it printed a `recover` command that always failed; it now prints `lock clear`. It
   prints `recover` alone only when `recover` accepts the retained transaction, also

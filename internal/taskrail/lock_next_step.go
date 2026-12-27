@@ -76,7 +76,7 @@ func (s *Service) abandonedNextStep(ctx context.Context, tree durablefs.TreeSnap
 	switch {
 	case !recoveryRetained(tree):
 		// `lock clear` refuses some repositories that `lock status` admits.
-		if _, err := NewService(s.paths.RepoRoot); err != nil {
+		if _, err := newService(s.paths.RepoRoot, false); err != nil {
 			return fmt.Sprintf("unknown: `lock clear` refuses: %v\nNo transaction is retained. Fix this first, then %s", err, clearStep)
 		}
 		return "No transaction is retained, so there is nothing to recover.\n" + clearStep
@@ -151,6 +151,9 @@ func (s *Service) unlockedNextStep(ctx context.Context, tree durablefs.TreeSnaps
 // previewRetained runs the checks of a `recover` preview without its lock, which
 // a read-only command must not take.
 func (s *Service) previewRetained(ctx context.Context, transactionID string) error {
+	if err := s.refuseRecoveryAfterReplacedMarker(); err != nil {
+		return err
+	}
 	ownership := recoveryPreviewOwnership{repository: s.paths.LockRepository(), transactionID: transactionID}
 	preview, err := s.runRecovery(ctx, ownership, transactionID, false)
 	if err != nil {
