@@ -114,6 +114,7 @@ dependencies:
     - T-559-promote-beside-worktrees-without-plans
     - T-572-refuse-an-unsupported-git-in-loops
     - T-570-end-a-loop-cleanly-when-its-terminal-closes
+    - T-576-enter-a-repository-through-any-name
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail

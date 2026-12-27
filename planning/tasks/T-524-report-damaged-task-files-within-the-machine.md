@@ -24,11 +24,10 @@ A task file with `id: ""` still reaches reports, although an ID is never empty:
 - `coverage` returns `""` in `linked_tasks` and `orphans[].task_id`, and `spec activate` also in `previous_spec_orphans[].task_id`.
 - `stats` returns `""` in `coverage.areas[].linked_tasks`, and `stats --active-spec` also in `spec_ref_issues[].task_id`.
 
-Three more cases have other causes:
+Two more cases have other causes:
 
 - `task loop allow`, `hold`, and `clear` return a `loop_policy` that does not exist, such as `odd`, in `prior.effective_policy` and `prior.persisted_policy`. With only `loop_reason` in the file, `prior.effective_policy` is `""`.
 - `status --json`, `next --json`, and other commands that load all tasks print no JSON document when the name of an unreadable task file is not valid UTF-8, because the error message contains that name.
-- `repair --apply` corrects a `schema_version` of 0 or 1, or a missing one, in `STATE.md`, but then reports `validation.valid: false` with `incompatible_layout` violations about the old file. `validate` passes directly afterwards.
 
 Impact: a consumer that decodes strictly cannot read these results, and `next`
 contradicts itself. After the failed `next --json`, `STATE.md` has changed although
@@ -47,7 +46,6 @@ decision on the contract: make an invalid `prior` policy `null` or refuse it.
 - `next` says the same in text and JSON.
 - `next` does not write when it reports a failure.
 - `task loop allow`, `hold`, and `clear` return only documented policies in `prior`.
-- After `repair --apply`, `validation` equals the result of `taskrail validate`.
 - `validate` and `task loop list` still list the file with the other violations.
 
 ## Verification Notes

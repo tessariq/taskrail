@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-27T18:41:49Z"
+updated_at: "2026-12-27T18:49:24Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
