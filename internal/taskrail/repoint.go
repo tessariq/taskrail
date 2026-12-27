@@ -98,6 +98,7 @@ func (s *Service) RepointTask(input RepointTaskInput) (result RepointTaskResult,
 		if !candidateIntroducesViolations(validation, baseline) {
 			validation = s.writtenValidation(&stateCandidate, previewTasks, validation)
 		}
+		validation = s.withIgnoredMarker(validation)
 		return RepointTaskResult{
 			TaskID:     taskID,
 			OldSpecRef: oldSpecRef,

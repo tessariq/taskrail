@@ -99,7 +99,7 @@ func (s *Service) TaskAuthor(input TaskAuthorInput) (result TaskAuthorResult, er
 	}
 	result = TaskAuthorResult{
 		TaskID: input.TaskID, TaskPath: target.Path, TaskSHA256Before: digestRaw(before),
-		TaskSHA256After: digestRaw(after), Diff: taskAuthorDiff(target.Path, before, after), Validation: validation,
+		TaskSHA256After: digestRaw(after), Diff: taskAuthorDiff(target.Path, before, after), Validation: s.withIgnoredMarker(validation),
 	}
 	if input.DryRun {
 		return result, nil

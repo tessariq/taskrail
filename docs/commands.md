@@ -138,7 +138,15 @@ a preview, and write nothing. The message names the rule and its file:
   deleted. Otherwise use a separate clone for the committed plan.
 - Remove or narrow a rule in a `.gitignore` or in your global ignore file.
 
-Where Git cannot answer, for example because it is not installed, `init` does not check.
+Git can also start to ignore the marker of an existing plan, for example when you undo the
+commit of the plan and commit again beside a local plan in another worktree. `validate` then
+fails with `repository_invalid` until you run the `git add -f` that it names. `task loop
+list` exits 1 with the same finding, and `loop` refuses to start until you also commit the
+file. Apart from those above, other commands still work, and every `validation` in their
+results has the finding. Only the preview of `local promote` in local storage cannot foresee
+it; the result of `--apply` has it.
+
+Where Git cannot answer, for example because it is not installed, no command checks this.
 
 ### An entry of an earlier local plan
 

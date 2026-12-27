@@ -145,7 +145,7 @@ func (s *Service) reviewedImportCandidate(input ReviewedImportInput) (reviewedIm
 			SchemaVersion: 2, Target: draft.Target, ReviewSessionID: reviewed.bundle.Manifest.SessionID,
 			DraftSHA256: input.ExpectSHA256, ReviewManifestPath: input.ReviewManifestPath, ReviewManifestSHA256: input.ExpectReviewSHA256,
 			Tasks: created.Tasks, Coverage: computeCoverage(reviewed.spec, state.Frontmatter.ActiveSpecPath, preview),
-			Validation: ValidationResult{Valid: true, Violations: Violations{}}, Warnings: created.Warnings,
+			Validation: s.withIgnoredMarker(ValidationResult{Valid: true, Violations: Violations{}}), Warnings: created.Warnings,
 		},
 		request: durabletx.Request{
 			Command: "import", Consumed: durableImportPaths(consumed), Members: durableImportMembers(published),

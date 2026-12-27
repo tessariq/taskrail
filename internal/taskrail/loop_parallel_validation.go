@@ -122,8 +122,10 @@ func validateParallelCandidateTree(service *Service) error {
 	return nil
 }
 
+// requireValidParallelRepository ignores the ignore rules of this machine: they can match the
+// marker, which is untracked in a candidate export, and a commit has it anyway.
 func requireValidParallelRepository(service *Service) error {
-	validation, err := service.Validate()
+	validation, err := service.validatePlan()
 	if err != nil {
 		return fmt.Errorf("validate integration repository: %w", err)
 	}

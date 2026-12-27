@@ -106,6 +106,7 @@ func (s *Service) ReleaseTask(input ReleaseTaskInput) (result ReleaseTaskResult,
 		return ReleaseTaskResult{}, err
 	}
 	if input.DryRun {
+		result.Validation = s.withIgnoredMarker(validation)
 		return result, nil
 	}
 

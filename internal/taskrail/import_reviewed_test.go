@@ -236,9 +236,22 @@ func TestReviewedImportRefusesAnInputChangedAfterItWasRead(t *testing.T) {
 }
 
 // A kill after every candidate reached disk leaves the retained transaction as
-// the only record that the import succeeded.
-func TestRecoverAcceptsInterruptedLocalReviewedImport(t *testing.T) {
-	svc, _ := localWriterFixture(t)
+// the only record that the import succeeded. Git may ignore the marker by then (T-558).
+func TestRecoverAcceptsInterruptedReviewedImport(t *testing.T) {
+	for _, mode := range []StorageMode{StorageCommitted, StorageLocal} {
+		t.Run(string(mode), func(t *testing.T) {
+			svc, git := workflowPublicationFixture(t, mode)
+			if mode == StorageCommitted {
+				writeFile(t, filepath.Join(svc.paths.GitCommonDir, "info", "exclude"), markerRelPath()+"\n")
+				git("rm", "-q", "--cached", markerRelPath())
+			}
+			requireInterruptedImportRecovery(t, svc, mode == StorageLocal)
+		})
+	}
+}
+
+func requireInterruptedImportRecovery(t *testing.T, svc *Service, valid bool) {
+	t.Helper()
 	candidate, err := svc.reviewedImportCandidate(seedPublishedDecomposition(t, svc))
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +286,7 @@ func TestRecoverAcceptsInterruptedLocalReviewedImport(t *testing.T) {
 	if err := svc.CheckRecovery(); err != nil {
 		t.Fatalf("recovery left the repository fenced: %v", err)
 	}
-	if validation, err := svc.Validate(); err != nil || !validation.Valid {
+	if validation, err := svc.Validate(); err != nil || validation.Valid != valid {
 		t.Fatalf("validate after recovery = %+v, %v", validation, err)
 	}
 }

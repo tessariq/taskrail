@@ -244,11 +244,17 @@ func TestParallelCandidateRejectsInvalidLeftoverReport(t *testing.T) {
 	}
 }
 
-// An uncommitted attributes file must not change the bytes being validated.
-func TestParallelCandidateIgnoresUnstagedAttributes(t *testing.T) {
+// An uncommitted attributes file must not change the bytes being validated. A personal
+// ignore rule must not reject the marker, which is untracked in the export (T-558).
+func TestParallelCandidateIgnoresLocalGitFiles(t *testing.T) {
 	root, _ := loopFixture(t)
+	ignore := filepath.Join(t.TempDir(), "ignore")
+	writeFile(t, ignore, ".taskrail/\n")
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "core.excludesFile")
+	t.Setenv("GIT_CONFIG_VALUE_0", ignore)
 	writeTask(t, root, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
-	runGit(t, root, "add", ".")
+	runGit(t, root, "add", "planning")
 	writeFile(t, filepath.Join(root, ".gitattributes"), "planning/tasks/*.md working-tree-encoding=UTF-16\n")
 	if err := validateParallelCandidateTree(newTestService(t, root, time.Now())); err != nil {
 		t.Fatalf("valid candidate tree rejected: %v", err)

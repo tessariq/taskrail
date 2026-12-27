@@ -208,12 +208,15 @@ func TestLocalPromoteWithSkillsCompletesPendingSkillState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init local with skills: %v", err)
 	}
+	// A rule of the user still hides the marker. Both steps work and report it (T-558).
+	exclude := filepath.Join(repo, ".git", "info", "exclude")
+	writeFile(t, exclude, readFileString(t, exclude)+"config.yml\n")
 	local, err := NewService(repo)
 	if err != nil {
 		t.Fatalf("discover local storage: %v", err)
 	}
-	if _, err := local.LocalPromote(LocalPromoteInput{Apply: true}); err != nil {
-		t.Fatalf("semantic promotion: %v", err)
+	if promoted, err := local.LocalPromote(LocalPromoteInput{Apply: true}); err != nil || promoted.Validation.Valid {
+		t.Fatalf("semantic promotion = %+v, %v; want a finding about the marker", promoted.Validation, err)
 	}
 	committed, err := NewService(repo)
 	if err != nil {
@@ -251,6 +254,9 @@ func TestLocalPromoteWithSkillsCompletesPendingSkillState(t *testing.T) {
 	applied, err := committed.LocalPromote(LocalPromoteInput{Apply: true, WithSkills: true})
 	if err != nil {
 		t.Fatalf("apply pending skill promotion: %v", err)
+	}
+	if validation, err := committed.Validate(); err != nil || validation.Valid || !reflect.DeepEqual(applied.Validation, validation) {
+		t.Fatalf("pending promotion reports %+v, but validate says %+v, %v", applied.Validation, validation, err)
 	}
 	if !applied.Applied || len(applied.RemovedExclusions) == 0 || len(applied.Writes) != 0 || len(applied.Preserved) != 0 {
 		t.Fatalf("pending applied result = %+v", applied)

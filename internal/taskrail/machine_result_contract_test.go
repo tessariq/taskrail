@@ -173,8 +173,19 @@ func TestEveryJSONResultMatchesTheContract(t *testing.T) {
 			contract.run(t, repo, "next")
 			git("add", ".")
 			git("commit", "-q", "--allow-empty", "-m", "next")
+			if mode == StorageCommitted {
+				// These commands work and report the finding while Git ignores the marker (T-558).
+				writeFile(t, filepath.Join(repo, ".git", "info", "exclude"), markerRelPath()+"\n")
+				git("rm", "-q", "--cached", markerRelPath())
+				git("commit", "-q", "-m", "without marker")
+				contract.refuse(t, repo, "validation_failed", "loop", "--dry-run")
+				requireViolations(t, "task loop list", contract.run(t, repo, "task", "loop", "list"), "repository_invalid "+markerRelPath())
+			}
 			contract.publish(t, svc)
 			contract.author(t, repo, root)
+			if mode == StorageCommitted {
+				git("add", "-f", markerRelPath())
+			}
 			git("add", ".")
 			git("commit", "-q", "--allow-empty", "-m", "populated")
 			contract.reports(t, repo, mode, false)

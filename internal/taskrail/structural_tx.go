@@ -95,7 +95,7 @@ func (s *Service) commitStructuralWriter(own repotx.Ownership, w structuralWrite
 	if _, err := repotx.Commit(context.Background(), own, request); err != nil {
 		return ValidationResult{}, writerTransactionError(err)
 	}
-	return s.writtenValidation(state, tasks, validation), nil
+	return s.withIgnoredMarker(s.writtenValidation(state, tasks, validation)), nil
 }
 
 func structuralConsumedPaths(paths Paths, tasks []*Task, published []repotx.Candidate, extra []repotx.Path) ([]repotx.Path, error) {

@@ -152,7 +152,7 @@ func (s *Service) RenameTask(input RenameTaskInput) (result RenameTaskResult, er
 	previewState.Frontmatter.UpdatedAt = now
 	previewState.Body = renderStateBody(previewState.Frontmatter, previewTasks)
 	if input.DryRun {
-		validation := s.validateInMemory(previewState, previewTasks)
+		validation := s.withIgnoredMarker(s.validateInMemory(previewState, previewTasks))
 		return renameTaskResult(oldID, newID, false, changes, validation, slug, slugSource), nil
 	}
 

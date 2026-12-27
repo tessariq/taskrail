@@ -36,6 +36,12 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `validate` no longer says valid while Git ignores the untracked `.taskrail/config.yml` of a
+  committed plan. This could happen after a commit was undone and made again beside a local
+  plan in another worktree: the new commit lacked the file, and only a clone showed it.
+  `validate` and the `validation` in results now report `repository_invalid` with the rule,
+  its file, and the `git add -f` to run. Commands that change the plan still work, but `loop`
+  refuses to start until the file is committed, and `task loop list` exits 1.
 - In a directory entered through a symlink, commands now use the repository that Git uses
   there and report its physical path. A leading `../` in a path argument of `loop` means
   what the shell means. Inside a bare repository or the Git directory of a submodule,

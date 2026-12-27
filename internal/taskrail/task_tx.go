@@ -206,7 +206,7 @@ func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, le
 	if _, err := repotx.Commit(context.Background(), own, request); err != nil {
 		return ValidationResult{}, writerTransactionError(err)
 	}
-	return s.writtenValidation(ledger.state, ledger.preview, validation), nil
+	return s.withIgnoredMarker(s.writtenValidation(ledger.state, ledger.preview, validation)), nil
 }
 
 func expectedTaskWriterDigest(ledger taskWriterLedger) map[string]string {

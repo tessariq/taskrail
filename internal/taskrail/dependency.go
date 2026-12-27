@@ -99,6 +99,7 @@ func (s *Service) EditDependency(input EditDependencyInput) (result DependencyRe
 		return DependencyResult{}, err
 	}
 	if input.DryRun {
+		*result.Validation = s.withIgnoredMarker(validation)
 		return result, nil
 	}
 

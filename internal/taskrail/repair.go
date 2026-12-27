@@ -65,7 +65,7 @@ func (s *Service) Repair(input RepairInput) (result RepairResult, err error) {
 		changes := repairCurrentTask(&corrected, tasks)
 		changes = append(changes, repairStatusSummary(&corrected, tasks)...)
 		newBody := renderStateBody(corrected, tasks)
-		validation := s.validateInMemory(state, tasks)
+		validation := s.withIgnoredMarker(s.validateInMemory(state, tasks))
 		return RepairResult{Changes: changes, BodyDiff: lineDiff(state.Body, newBody), Validation: &validation}, nil
 	})
 }

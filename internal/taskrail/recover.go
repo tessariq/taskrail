@@ -231,7 +231,7 @@ func (s *Service) recoveryValidator(transactionID string) func(string, []durable
 			if !isRecoveredImport(snapshots, s.reportedStatePath(), s.paths.logicalManagedPath(s.paths.TasksDir)) {
 				return errors.New("retained import transaction does not contain a state and task publication")
 			}
-			validation, err := s.Validate()
+			validation, err := s.validatePlan()
 			if err != nil {
 				return err
 			}

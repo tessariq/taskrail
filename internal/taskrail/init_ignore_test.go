@@ -483,6 +483,35 @@ func TestCommittedInitRefusesIgnoredMarker(t *testing.T) {
 				seedFixtureTree(t, repo)
 				writeFile(t, markerPath(repo), test.marker)
 			}
+			// validate reports a marker that is there, with the same rule and step (T-558).
+			requireFinding := func(want bool) {
+				svc, err := NewService(repo)
+				if err != nil {
+					t.Fatal(err)
+				}
+				validation, err := svc.Validate()
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got []string
+				for _, violation := range validation.Violations {
+					if violation.Code == MachineCodeRepositoryInvalid && violation.Path != nil && *violation.Path == markerRelPath() {
+						got = append(got, violation.Message)
+					}
+				}
+				if want != (len(got) == 1) || want && validation.Valid {
+					t.Fatalf("validate reports %q, want a finding about the marker: %t", got, want)
+				}
+				if !want {
+					return
+				}
+				for _, part := range []string{"the rule " + test.rule, filepath.Join(repo, filepath.FromSlash(test.file)), forceAdd + " in " + repo + ", and commit it"} {
+					if !strings.Contains(got[0], part) {
+						t.Errorf("finding %q lacks %q", got[0], part)
+					}
+				}
+			}
+			requireFinding(test.marker != "")
 			before := snapshotTree(t, repo)
 			run := func() error {
 				svc, err := NewService(repo)
@@ -510,6 +539,7 @@ func TestCommittedInitRefusesIgnoredMarker(t *testing.T) {
 			} else {
 				writeFile(t, filepath.Join(repo, filepath.FromSlash(test.file)), "*.yml\n!config.yml\n")
 			}
+			requireFinding(false)
 			if err := run(); err != nil && strings.Contains(err.Error(), "Git ignores") {
 				t.Errorf("still refused after the named step: %v", err)
 			}

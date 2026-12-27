@@ -53,6 +53,8 @@ func (s *Service) TaskLoopList() (TaskLoopListResult, error) {
 	if err != nil {
 		return TaskLoopListResult{}, err
 	}
+	// A loop refuses because of this finding too.
+	violations = s.withIgnoredMarker(ValidationResult{Violations: violations}).Violations
 	return buildTaskLoopListResult(s, state, tasks, violations, decodedInvalid), nil
 }
 

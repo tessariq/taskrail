@@ -11,6 +11,16 @@ import (
 )
 
 func (s *Service) Validate() (ValidationResult, error) {
+	result, err := s.validatePlan()
+	if err != nil {
+		return result, err
+	}
+	return s.withIgnoredMarker(result), nil
+}
+
+// validatePlan applies the rules about the files of the plan, without asking Git whether
+// it would commit the marker.
+func (s *Service) validatePlan() (ValidationResult, error) {
 	if err := s.paths.ensureStorageCapability(); err != nil {
 		return ValidationResult{}, err
 	}
@@ -62,11 +72,11 @@ func (s *Service) layoutViolations() Violations {
 	return violations
 }
 
-// validateInMemory applies the rules of Validate to the state and tasks the caller
+// validateInMemory applies the rules of validatePlan to the state and tasks the caller
 // supplies instead of what is on disk, so that a writer and its dry run report what
-// Validate will say about their candidate (T-556). Rules that read other files (spec
-// anchors, verification reports) still hit the real disk, so only the caller's
-// pending edit is hypothetical.
+// Validate will say about their candidate (T-556); withIgnoredMarker completes that
+// report. Rules that read other files (spec anchors, verification reports) still hit
+// the real disk, so only the caller's pending edit is hypothetical.
 func (s *Service) validateInMemory(state *State, tasks []*Task) ValidationResult {
 	violations := s.layoutViolations()
 	violations = append(violations, s.validateState(state)...)

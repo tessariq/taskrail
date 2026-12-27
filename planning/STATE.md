@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-27T18:49:24Z"
+updated_at: "2026-12-27T19:45:39Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-557-work-in-a-symlinked-directory at 2026-12-27T18:41:49Z id 1a0ea5876912a703aad6784e43694e62
-last_verification_id: 1a0ea5876912a703aad6784e43694e62
-last_verified_completion_id: 9e8f826138329efbf28c613fc37c0437
+last_verification_result: pass for T-558-detect-an-ignored-marker-in-validate at 2026-12-27T19:45:39Z id f6def06d99bf7770fd056ac8da135368
+last_verification_id: f6def06d99bf7770fd056ac8da135368
+last_verified_completion_id: ac80e12b40d064f7cdeee10f3bfd7172
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-557-work-in-a-symlinked-directory at 2026-12-27T18:41:49Z id 1a0ea5876912a703aad6784e43694e62
+- pass for T-558-detect-an-ignored-marker-in-validate at 2026-12-27T19:45:39Z id f6def06d99bf7770fd056ac8da135368
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 135
 - in_progress: 0
-- completed: 440
+- completed: 441
 - blocked: 0
 - cancelled: 0

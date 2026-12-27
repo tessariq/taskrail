@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -153,23 +154,9 @@ func appendArtifactsIgnore(original []byte, entry string) []byte {
 // (T-534). A tracked marker passes, because Git keeps it whatever the rules say. So does
 // one that Git gives no answer about, as init also works where Git cannot run.
 func (s *Service) refuseIgnoredMarker() error {
-	if s.paths.WorktreeRoot == "" || s.paths.Storage.Mode != StorageCommitted {
+	problem, source := s.markerIgnoreRule()
+	if problem == "" {
 		return nil
-	}
-	command := worktreeGit(s.paths.WorktreeRoot, "check-ignore", "--verbose", "--stdin", "-z")
-	command.Stdin = strings.NewReader(markerRelPath() + "\x00")
-	output, err := command.Output()
-	fields := strings.Split(string(output), "\x00") // source, line, rule, path, and an empty end
-	if err != nil || len(fields) != 5 {
-		return nil
-	}
-	source, line, rule := fields[0], fields[1], fields[2]
-	if strings.HasPrefix(rule, "!") {
-		return nil // Git also reports a rule that keeps the marker visible
-	}
-	file := filepath.FromSlash(source)
-	if !filepath.IsAbs(file) {
-		file = filepath.Join(s.paths.WorktreeRoot, file)
 	}
 	step := "remove or narrow that rule, then try again"
 	marker, _, markerErr := readMarker(s.paths.RepoRoot)
@@ -177,13 +164,57 @@ func (s *Service) refuseIgnoredMarker() error {
 	case markerErr == nil && marker.StorageMode == StorageLocal:
 		step = "a local plan was started here in the meantime, so check it with taskrail status"
 	case exists(markerPath(s.paths.RepoRoot)):
-		step = fmt.Sprintf("run git add -f %s in %s, then try again", markerRelPath(), s.paths.WorktreeRoot)
+		step = s.forceAddMarker() + ", then try again"
 	case strings.HasSuffix(source, "info/exclude"):
 		// All worktrees share this file, and the rule can hide the plan of another one, or the
 		// skills of a deleted plan.
 		step = fmt.Sprintf("if no worktree of this repository has ignored files of a local plan in .taskrail, .agents/skills, or .claude/skills, remove that rule, or the whole block from %q to %q if it is in one, then try again; otherwise use a separate clone for a committed plan, because those files need the rule",
 			localExcludeBegin, localExcludeEnd)
 	}
-	return WithMachineErrorCode(MachineCodePathBlocked,
-		fmt.Errorf("Git ignores %s because of the rule %s in line %s of %s, so a commit would lack it; %s", markerRelPath(), rule, line, file, step))
+	return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("%s; %s", problem, step))
+}
+
+// withIgnoredMarker adds to a verdict that Git ignores the marker of a committed plan, as
+// after a commit was redone beside a local plan in another worktree. A loop refuses because
+// of it, since it needs a valid plan. Writers, promotions, and recoveries only report it:
+// they worked in this state before, and the old exclude rules can hide the marker while a
+// promotion validates its result (T-558).
+func (s *Service) withIgnoredMarker(result ValidationResult) ValidationResult {
+	if !exists(markerPath(s.paths.RepoRoot)) {
+		return result // an older layout can have none
+	}
+	problem, _ := s.markerIgnoreRule()
+	if problem == "" {
+		return result
+	}
+	violation := newViolation(MachineCodeRepositoryInvalid, markerRelPath(), "%s; %s, and commit it", problem, s.forceAddMarker())
+	return ValidationResult{Violations: append(slices.Clone(result.Violations), violation)}
+}
+
+func (s *Service) forceAddMarker() string {
+	return fmt.Sprintf("run git add -f %s in %s", markerRelPath(), s.paths.WorktreeRoot)
+}
+
+// markerIgnoreRule says why Git ignores the untracked marker of a committed plan, and
+// returns the file of the rule as Git names it. Both are empty if Git does not say so.
+func (s *Service) markerIgnoreRule() (problem, source string) {
+	if s.paths.WorktreeRoot == "" || s.paths.Storage.Mode != StorageCommitted {
+		return "", ""
+	}
+	command := worktreeGit(s.paths.WorktreeRoot, "check-ignore", "--verbose", "--stdin", "-z")
+	command.Stdin = strings.NewReader(markerRelPath() + "\x00")
+	output, err := command.Output()
+	fields := strings.Split(string(output), "\x00") // source, line, rule, path, and an empty end
+	if err != nil || len(fields) != 5 {
+		return "", ""
+	}
+	source, line, rule := fields[0], fields[1], fields[2]
+	if strings.HasPrefix(rule, "!") {
+		return "", "" // Git also reports a rule that keeps the marker visible
+	}
+	file := filepath.FromSlash(source)
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(s.paths.WorktreeRoot, file)
+	}
+	return fmt.Sprintf("Git ignores %s because of the rule %s in line %s of %s, so a commit would lack it", markerRelPath(), rule, line, file), source
 }

@@ -115,6 +115,7 @@ func (s *Service) MutateTaskLoopPolicy(input LoopPolicyMutationInput) (result Lo
 		return result, invalidCandidate(MachineCodeValidationFailed, fmt.Sprintf("task loop %s candidate failed validation", input.Operation), validation)
 	}
 	if input.DryRun {
+		result.Validation = s.withIgnoredMarker(validation)
 		return result, nil
 	}
 

@@ -1,11 +1,16 @@
 ---
 id: T-558-detect-an-ignored-marker-in-validate
 title: Detect an ignored plan marker in validate
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-27T08:26:23Z"
+updated_at: "2026-12-27T19:45:39Z"
+completion_id: "ac80e12b40d064f7cdeee10f3bfd7172"
+last_verification_id: "f6def06d99bf7770fd056ac8da135368"
+last_verification_result: pass
+last_verified_at: "2026-12-27T19:45:39Z"
+last_verified_completion_id: "ac80e12b40d064f7cdeee10f3bfd7172"
 ---
 
 # T-558-detect-an-ignored-marker-in-validate Detect an ignored plan marker in validate
@@ -40,3 +45,6 @@ marker.
 - Real CLI: run the steps above, follow the printed step, clone, and run `validate` in the clone.
 
 ## Implementation Notes
+
+- 2026-12-27T19:45:38Z: validate, task loop list, and every validation in a result report repository_invalid while Git ignores the untracked marker of a committed plan, with the rule and the git add -f to run. Only loop refuses because of it; writers, promotion, and recovery decide by the plan alone. A parallel candidate export is not judged by personal ignore rules. Filed T-577.
+- 2026-12-27T19:45:39Z: verification pass id f6def06d99bf7770fd056ac8da135368 previous none completion ac80e12b40d064f7cdeee10f3bfd7172

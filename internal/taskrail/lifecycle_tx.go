@@ -326,7 +326,7 @@ func (s *Service) commitLifecycle(own repotx.Ownership, w writerCommand, ledger 
 	if _, err := repotx.Commit(context.Background(), own, request); err != nil {
 		return ValidationResult{}, writerTransactionError(err)
 	}
-	return s.writtenValidation(ledger.state, ledger.preview, validation), nil
+	return s.withIgnoredMarker(s.writtenValidation(ledger.state, ledger.preview, validation)), nil
 }
 
 func expectedLifecycleTaskDigest(ledger lifecycleLedger) map[string]string {
