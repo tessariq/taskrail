@@ -102,6 +102,23 @@ index, or in the current commit. If both the marker and `STATE.md` are gone, the
 commands do not advise `init`, and most report the missing file. Restore the files;
 running `init` there could hide your work.
 
+### Worktrees and repositories inside another one
+
+Inside a Git worktree, a command uses only a plan at its root, never one of an outer
+directory. This applies to a linked worktree in, for example, `.claude/worktrees/x`, to a
+submodule, and to any other repository inside a managed one. Without a plan there, commands
+behave as in a new repository. If the outer directory has a `.taskrail/config.yml`, the
+message to run `init` also names both directories. To use the outer plan, run the command in
+the outer worktree.
+
+Commands that initialize local storage implicitly, such as `next`, start a separate plan
+there. Their `local_initialized` warning then names both directories too. If you did not want
+the new plan, delete `.taskrail` in the inner worktree, never in the one with the outer plan:
+Git cannot restore a local plan. The
+[entry in the exclude file](#an-entry-of-an-earlier-local-plan) stays. A linked worktree
+shares that file and the lock with its repository; a submodule or a separate repository has
+its own.
+
 ### When Git ignores the marker
 
 A committed plan needs `.taskrail/config.yml` in the commit. If Git ignores that file, a

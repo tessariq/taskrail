@@ -59,7 +59,7 @@ func discoverPaths(start string, admitFence bool) (Paths, error) {
 	if err != nil {
 		return Paths{}, err
 	}
-	root, markerFound, err := discoverManagedRoot(start)
+	root, markerFound, err := discoverManagedRoot(start, git.WorktreeRoot)
 	if err != nil {
 		return Paths{}, err
 	}
@@ -113,7 +113,8 @@ func canonicalStart(start string) (string, error) {
 	return abs, nil
 }
 
-func discoverManagedRoot(start string) (string, bool, error) {
+// A search that ends at the worktree root never finds the plan of an outer worktree (T-542).
+func discoverManagedRoot(start, end string) (string, bool, error) {
 	for current := start; ; current = filepath.Dir(current) {
 		taskrailDir, found, err := exactChild(current, taskrailConfigDir)
 		if err != nil {
@@ -131,8 +132,7 @@ func discoverManagedRoot(start string) (string, bool, error) {
 				return current, true, nil
 			}
 		}
-		parent := filepath.Dir(current)
-		if parent == current {
+		if current == end || filepath.Dir(current) == current {
 			return "", false, nil
 		}
 	}

@@ -368,7 +368,7 @@ func (s *Service) LocalHeadDriftWarnings() ([]Warning, error) {
 		return nil, err
 	}
 	// The guard of LocalStatus: Git must answer, and an exported GIT_DIR must not
-	// name another repository, whose HEAD says nothing about this plan.
+	// name another repository, whose objects say nothing about this history.
 	if _, err := localExcludePath(s.paths); err != nil {
 		return nil, err
 	}

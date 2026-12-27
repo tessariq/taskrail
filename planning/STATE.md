@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-27T02:56:51Z"
+updated_at: "2026-12-27T04:45:24Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-536-keep-a-local-plan-usable-after-a-branch-switch at 2026-12-27T02:49:39Z id b93c36af0f665ea2eb6625f93dc40b64
-last_verification_id: b93c36af0f665ea2eb6625f93dc40b64
-last_verified_completion_id: 2406f4ed764761ef8812abaa8e091a56
+last_verification_result: pass for T-542-start-a-local-plan-in-a-nested-worktree at 2026-12-27T04:45:24Z id 482868a0c2a53a6226e68e800335ca59
+last_verification_id: 482868a0c2a53a6226e68e800335ca59
+last_verified_completion_id: cadd725d687da50307712215c4fdb44b
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-536-keep-a-local-plan-usable-after-a-branch-switch at 2026-12-27T02:49:39Z id b93c36af0f665ea2eb6625f93dc40b64
+- pass for T-542-start-a-local-plan-in-a-nested-worktree at 2026-12-27T04:45:24Z id 482868a0c2a53a6226e68e800335ca59
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 111
+- todo: 113
 - in_progress: 0
-- completed: 433
+- completed: 434
 - blocked: 0
 - cancelled: 0

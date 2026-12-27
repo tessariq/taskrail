@@ -1,11 +1,16 @@
 ---
 id: T-542-start-a-local-plan-in-a-nested-worktree
 title: Start a local plan in a worktree nested in another one
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-26T23:25:02Z"
+updated_at: "2026-12-27T04:45:24Z"
+completion_id: "cadd725d687da50307712215c4fdb44b"
+last_verification_id: "482868a0c2a53a6226e68e800335ca59"
+last_verification_result: pass
+last_verified_at: "2026-12-27T04:45:24Z"
+last_verified_completion_id: "cadd725d687da50307712215c4fdb44b"
 ---
 
 # T-542-start-a-local-plan-in-a-nested-worktree Start a local plan in a worktree nested in another one
@@ -39,3 +44,6 @@ names a step that works.
 - Real CLI: start a local plan, add a worktree in `.claude/worktrees/x`, then run `status`, `next`, `init --local`, and `validate` in both. Repeat with a promoted and committed plan and an older branch.
 
 ## Implementation Notes
+
+- 2026-12-27T04:45:24Z: The search for a plan ends at the root of the Git worktree, so a worktree, submodule, or repository inside a managed one can start its own plan. Messages name both directories. Starts also ask Git about the discovered worktree when a hook of another one exports its variables. T-546, T-547, and T-548 hold older cases that remain.
+- 2026-12-27T04:45:24Z: verification pass id 482868a0c2a53a6226e68e800335ca59 previous none completion cadd725d687da50307712215c4fdb44b

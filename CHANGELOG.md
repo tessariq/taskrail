@@ -46,6 +46,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
   block, or an entry that Taskrail did not write, is still refused, and the message names
   the file. A start is refused while its new rules would make Git ignore uncommitted files
   of another worktree, such as the marker of a new committed plan.
+- A worktree, submodule, or repository inside one with a plan, such as `.claude/worktrees/x`,
+  can start its own plan. Before, every command there refused. Messages name both directories.
+- `init --local` and implicit starts work in a worktree without a plan when a Git hook of
+  another worktree of the repository runs them, also if that one has a committed plan.
 - `init` in committed storage, `retrofit`, and the layout 2 upgrade refuse while Git ignores
   `.taskrail/config.yml` and does not track it. Before, they reported success, `git add -A`
   left the marker out, and only a clone showed that the plan was broken. A usual cause is

@@ -62,10 +62,16 @@ func (s *Service) BootstrapLocalIfUninitialized() ([]Warning, error) {
 	if err != nil || found {
 		return nil, err
 	}
-	message := "local storage was initialized"
+	message, outer := "local storage was initialized", s.outerPlanRoot()
+	if outer != "" {
+		message += " in " + s.paths.RepoRoot
+	}
 	// The user did not ask for a new plan here, so a deleted one must not go unnoticed.
 	if exclude, err := s.planLocalExclude(); err == nil && exclude.leftover() {
 		message += " with a new, empty plan; " + leftoverPlan(exclude.path)
+	}
+	if outer != "" {
+		message += "; the plan in " + outer + " is not used in " + s.paths.RepoRoot
 	}
 	if _, err := s.Init(InitInput{Local: true}); err != nil {
 		return nil, err

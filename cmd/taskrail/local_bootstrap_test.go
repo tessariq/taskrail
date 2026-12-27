@@ -26,8 +26,8 @@ func TestImplicitLocalBootstrapForNext(t *testing.T) {
 	if len(envelope.Warnings) != 1 || envelope.Warnings[0].Code != "local_initialized" {
 		t.Fatalf("warnings = %+v, want one local_initialized warning", envelope.Warnings)
 	}
-	if message := envelope.Warnings[0].Message; strings.Contains(message, "deleted") {
-		t.Errorf("first plan mentions an earlier one: %s", message)
+	if message := envelope.Warnings[0].Message; message != "local storage was initialized" {
+		t.Errorf("first plan mentions another one: %s", message)
 	}
 	if _, err := os.Stat(filepath.Join(repo, ".taskrail", "config.yml")); err != nil {
 		t.Fatalf("implicit bootstrap did not create local marker: %v", err)
@@ -40,6 +40,29 @@ func TestImplicitLocalBootstrapForNext(t *testing.T) {
 	_, stderr, err := runRootSplit(t, "next")
 	if err != nil || !strings.Contains(stderr, "new, empty plan") || !strings.Contains(stderr, "deleted") {
 		t.Fatalf("next after the plan was deleted: %v, stderr %q", err, stderr)
+	}
+
+	// Someone may expect the plan of the outer repository in a nested one (T-542).
+	nested := filepath.Join(repo, "vendor", "lib")
+	if output, err := exec.Command("git", "init", "--quiet", nested).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v (%s)", err, output)
+	}
+	t.Chdir(nested)
+	before := readFileCLI(t, filepath.Join(repo, ".git", "info", "exclude"))
+	for _, command := range []string{"status", "next"} {
+		_, stderr, err := runRootSplit(t, command)
+		if err != nil {
+			stderr += err.Error()
+		}
+		if (err != nil) != (command == "status") || !strings.Contains(stderr, nested) || !strings.Contains(stderr, "the plan in "+repo+" ") {
+			t.Errorf("%s in a nested repository: %v, stderr %q", command, err, stderr)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(nested, ".taskrail", "config.yml")); err != nil {
+		t.Error(err)
+	}
+	if after := readFileCLI(t, filepath.Join(repo, ".git", "info", "exclude")); after != before {
+		t.Errorf("start in a nested repository changed the outer exclusion:\n%s", after)
 	}
 }
 

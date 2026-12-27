@@ -455,10 +455,12 @@ func (s *Service) preflightLocalPaths(checkStorageRoot bool) error {
 		}
 	}
 	for _, path := range []string{localStorageRoot, markerRelPath()} {
-		if output, err := gitCommand(s.paths.WorktreeRoot, "ls-files", "--error-unmatch", "--", path); err == nil && strings.TrimSpace(output) != "" {
+		if output, err := worktreeGit(s.paths.WorktreeRoot, "ls-files", "--error-unmatch", "--", path).Output(); err == nil && len(output) != 0 {
 			return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("Git tracks local destination %s", path))
 		}
-		if _, err := gitCommand(s.paths.WorktreeRoot, "diff", "--cached", "--quiet", "--", path); err != nil {
+		if staged, err := gitStaged(s.paths.WorktreeRoot, path); err != nil {
+			return err
+		} else if staged {
 			return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("Git index contains local destination %s", path))
 		}
 	}
@@ -482,13 +484,13 @@ func (s *Service) verifyLocalIgnored() error {
 		filepath.ToSlash(relPath(s.paths.RepoRoot, s.paths.PlanningDir)),
 		filepath.ToSlash(relPath(s.paths.RepoRoot, s.paths.RuntimeDir)),
 	} {
-		if _, err := gitCommand(s.paths.WorktreeRoot, "check-ignore", "-q", "--no-index", path); err != nil {
+		if err := worktreeGit(s.paths.WorktreeRoot, "check-ignore", "-q", "--no-index", path).Run(); err != nil {
 			return fmt.Errorf("local destination %s is not effectively ignored", path)
 		}
-		if output, err := gitCommand(s.paths.WorktreeRoot, "ls-files", "--error-unmatch", "--", path); err == nil && strings.TrimSpace(output) != "" {
+		if output, err := worktreeGit(s.paths.WorktreeRoot, "ls-files", "--error-unmatch", "--", path).Output(); err == nil && len(output) != 0 {
 			return fmt.Errorf("local destination %s is tracked", path)
 		}
-		if _, err := gitCommand(s.paths.WorktreeRoot, "diff", "--cached", "--quiet", "--", path); err != nil {
+		if err := worktreeGit(s.paths.WorktreeRoot, "diff", "--cached", "--quiet", "--", path).Run(); err != nil {
 			return fmt.Errorf("local destination %s is staged", path)
 		}
 	}
@@ -501,8 +503,8 @@ func localOriginBytes(paths Paths, now func() time.Time) ([]byte, error) {
 }
 
 func gitNullable(root string, args ...string) *string {
-	output, err := gitCommand(root, args...)
-	value := strings.TrimSpace(output)
+	output, err := worktreeGit(root, args...).Output()
+	value := strings.TrimSpace(string(output))
 	if err != nil || value == "" {
 		return nil
 	}

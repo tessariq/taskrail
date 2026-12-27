@@ -168,7 +168,8 @@ func TestInitLocalBesideLeftoverExclusion(t *testing.T) {
 				t.Fatal(err)
 			}
 			test.prepare(t, main)
-			linked := filepath.Join(t.TempDir(), "linked")
+			// Inside the main worktree, where agent tools put them (T-542).
+			linked := filepath.Join(main, ".worktrees", "linked")
 			runLocalGit(t, main, "worktree", "add", "--quiet", "--detach", linked, "HEAD")
 			if _, err := os.Stat(markerPath(linked)); err == nil {
 				runLocalGit(t, linked, "checkout", "--quiet", "--detach", "HEAD~1")
@@ -313,15 +314,18 @@ func TestFirstLocalPlanKeepsCommittedMarkerElsewhereVisible(t *testing.T) {
 // worktree, which say nothing about the files of the others.
 func TestInitLocalChecksOtherWorktreesFromHookInBareRepository(t *testing.T) {
 	seed, project := t.TempDir(), t.TempDir()
-	common, one, two := filepath.Join(project, ".git"), filepath.Join(project, "one"), filepath.Join(project, "two")
+	common, one, two, three := filepath.Join(project, ".git"), filepath.Join(project, "one"), filepath.Join(project, "two"), filepath.Join(project, "three")
 	initLocalGitRepo(t, seed)
 	runLocalGit(t, seed, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--allow-empty", "-qm", "initial")
 	runLocalGit(t, project, "clone", "--quiet", "--bare", seed, common)
 	requireRecoveryDirectoryDurability(t, project)
-	for _, linked := range []string{one, two} {
+	for _, linked := range []string{one, two, three} {
 		runLocalGit(t, project, "worktree", "add", "--quiet", "--detach", linked)
 	}
+	head := gitOutput(t, three, "rev-parse", "HEAD")
+	runLocalGit(t, two, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--allow-empty", "-qm", "two")
 	writeFile(t, markerPath(two), "committed\n")
+	writeFile(t, filepath.Join(two, ".claude", "skills", "autonomous-task", "SKILL.md"), "committed\n")
 	runLocalGit(t, two, "add", ".")
 	writeFile(t, filepath.Join(common, "info", "exclude"),
 		localExcludeBegin+"\n.taskrail/local/planning/artifacts/\n.taskrail/local/runtime/\n"+localExcludeEnd+"\n")
@@ -331,6 +335,23 @@ func TestInitLocalChecksOtherWorktreesFromHookInBareRepository(t *testing.T) {
 
 	if _, err := newTestService(t, one, time.Now()).Init(InitInput{Local: true}); err != nil {
 		t.Fatal(err)
+	}
+
+	// A commit hook of a worktree with a new plan enters one without a plan (T-542).
+	gitDir = gitOutput(t, common, "--git-dir=worktrees/two", "rev-parse", "--absolute-git-dir")
+	t.Setenv("GIT_DIR", gitDir)
+	t.Setenv("GIT_INDEX_FILE", gitDir+"/index")
+	svc := newTestService(t, three, time.Now())
+	if err := svc.RequireInitialized(); err == nil || !strings.Contains(err.Error(), "run taskrail init --local") {
+		t.Errorf("advice in the hook of another worktree = %v", err)
+	}
+	// Publishing skills is slow, so the short lane starts without them.
+	if _, err := svc.Init(InitInput{Local: true, WithSkills: !testing.Short(), SkillVersion: "v9.9.9"}); err != nil {
+		t.Fatal(err)
+	}
+	local := newTestService(t, three, time.Now())
+	if origin, _, err := local.readLocalOrigin(); err != nil || origin.Head == nil || *origin.Head != head {
+		t.Errorf("origin = %+v, %v, want HEAD %s", origin, err, head)
 	}
 }
 

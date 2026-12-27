@@ -101,8 +101,17 @@ func TestInitAdviceFollowsTaskrailTraces(t *testing.T) {
 			_, statusErr := svc.Status()
 			_, importErr := svc.PreviewReviewedImport(ReviewedImportInput{}) // needs the current layout
 			for command, err := range map[string]error{"status": statusErr, "reviewed import": importErr} {
-				if err == nil || MachineFailureFor(err).Code != MachineCodeNotInitialized || !strings.Contains(err.Error(), test.want) {
+				if err == nil || MachineFailureFor(err).Code != MachineCodeNotInitialized || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "is not used in") {
 					t.Errorf("%s = %v, want not_initialized with %q", command, err, test.want)
+				}
+			}
+			if refusal := map[string]string{
+				"tracked marker deleted":                  "Git tracks local destination .taskrail/config.yml",
+				"committed marker removed from the index": "Git index contains local destination .taskrail/config.yml",
+				"unreadable index":                        "inspect Git index",
+			}[test.name]; refusal != "" {
+				if _, err := svc.Init(InitInput{Local: true}); err == nil || !strings.Contains(err.Error(), refusal) {
+					t.Errorf("init --local = %v, want a refusal with %q", err, refusal)
 				}
 			}
 		})

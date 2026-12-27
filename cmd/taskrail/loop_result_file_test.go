@@ -33,6 +33,7 @@ func TestLoopResultFileStaysOutsideRepositoryWhenDiscoveryFails(t *testing.T) {
 	for _, marker := range []string{
 		filepath.Join(worktree, ".taskrail"), filepath.Join(gitAbove, "sub", ".taskrail"),
 		filepath.Join(managed, ".taskrail"), filepath.Join(managed, "alias", ".Taskrail"),
+		filepath.Join(nested, ".Taskrail"), // discovery fails here before it could reach an outer plan (T-542)
 	} {
 		if err := os.MkdirAll(marker, 0o755); err != nil {
 			t.Fatal(err)

@@ -558,9 +558,9 @@ func localSkillExcludedBy(patterns []string, subtree string) bool {
 }
 
 func gitTracks(root, path string) (bool, error) {
-	output, err := gitCommand(root, "ls-files", "--error-unmatch", "--", path)
+	output, err := worktreeGit(root, "ls-files", "--error-unmatch", "--", path).Output()
 	if err == nil {
-		return strings.TrimSpace(output) != "", nil
+		return len(output) != 0, nil
 	}
 	if gitExitCode(err) == 1 {
 		return false, nil
@@ -579,7 +579,7 @@ func skillAdoptedByGit(root, dir string) (bool, error) {
 }
 
 func gitStaged(root, path string) (bool, error) {
-	_, err := gitCommand(root, "diff", "--cached", "--quiet", "--", path)
+	err := worktreeGit(root, "diff", "--cached", "--quiet", "--", path).Run()
 	if err == nil {
 		return false, nil
 	}

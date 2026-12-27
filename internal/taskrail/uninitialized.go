@@ -6,7 +6,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 // RequireInitialized refuses a worktree without a plan and names the init commands that
@@ -38,7 +37,17 @@ func (s *Service) RequireInitialized() error {
 		// Files of the project stand in its way here, so there are no steps.
 		advice += fmt.Sprintf("; a local plan of this worktree is set aside in %q", saved)
 	}
+	if outer := s.outerPlanRoot(); outer != "" {
+		advice += fmt.Sprintf("; the plan in %s is not used in %s, which is a Git worktree of its own", outer, s.paths.RepoRoot)
+	}
 	return WithMachineErrorCode(MachineCodeNotInitialized, errors.New(advice))
+}
+
+// outerPlanRoot finds a plan around this worktree, if it can. No command uses it here,
+// but the user of a submodule or another nested repository may expect that (T-542).
+func (s *Service) outerPlanRoot() string {
+	outer, _, _ := discoverManagedRoot(filepath.Dir(s.paths.RepoRoot), "")
+	return outer
 }
 
 // leftoverPlan explains a block without a plan. Nothing records whose plan it was, so
@@ -100,12 +109,12 @@ func (s *Service) hasTaskrailTraces() bool {
 			return true
 		}
 	}
-	// A hook can export the GIT_DIR of another worktree.
+	// With a damaged .git here, Git would search an outer repository instead.
 	git := []string{"--git-dir=" + s.paths.GitDir, "--work-tree=" + s.paths.RepoRoot}
 	list := append(slices.Clone(git), "ls-files")
 	if gitNullable(s.paths.RepoRoot, append(git, "rev-parse", "--verify", "--quiet", "HEAD")...) != nil {
 		list = append(list, "--with-tree=HEAD")
 	}
-	tracked, err := gitCommand(s.paths.RepoRoot, append(append(list, "--"), owned...)...)
-	return err != nil || strings.TrimSpace(tracked) != ""
+	tracked, err := worktreeGit(s.paths.RepoRoot, append(append(list, "--"), owned...)...).Output()
+	return err != nil || len(tracked) != 0
 }

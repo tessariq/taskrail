@@ -246,6 +246,40 @@ func TestDiscoverPathsSupportsNonGitCommittedAncestor(t *testing.T) {
 	}
 }
 
+// The plan of an outer worktree is never the plan of a worktree or repository inside it (T-542).
+func TestDiscoverPathsStopsAtNestedWorktree(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []string{"local", "committed"} {
+		outer := initGitRepo(t)
+		writeFile(t, markerPath(outer), layout2Marker(mode, "specs", "planning"))
+		linked, independent := filepath.Join(outer, ".claude", "worktrees", "x"), filepath.Join(outer, "lib")
+		linkedGitDir := filepath.Join(outer, ".git", "worktrees", "x")
+		writeFile(t, filepath.Join(linkedGitDir, "commondir"), "../..\n")
+		writeFile(t, filepath.Join(linked, ".git"), "gitdir: "+linkedGitDir+"\n")
+		if err := os.MkdirAll(filepath.Join(independent, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for nested, common := range map[string]string{
+			linked:      filepath.Join(outer, ".git"),
+			independent: filepath.Join(independent, ".git"),
+		} {
+			start := filepath.Join(nested, "sub", taskrailConfigDir, "empty")
+			if err := os.MkdirAll(start, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			paths, err := DiscoverPaths(start)
+			if err != nil {
+				t.Errorf("%s outer plan: %v", mode, err)
+				continue
+			}
+			if paths.ManagedRoot != nested || paths.LayoutVersion != legacyLayoutVersion || paths.LockRoot != filepath.Join(common, "taskrail") {
+				t.Errorf("%s outer plan: root %s, layout %d, lock %s", mode, paths.ManagedRoot, paths.LayoutVersion, paths.LockRoot)
+			}
+		}
+	}
+}
+
 func TestDiscoverPathsRejectsLocalWithoutGit(t *testing.T) {
 	repo := t.TempDir()
 	writeFile(t, filepath.Join(repo, ".taskrail", "config.yml"), layout2Marker("local", "specs", "planning"))
