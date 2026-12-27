@@ -234,7 +234,7 @@ func TestInitLocalBesideLeftoverExclusion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := mainSvc.LocalPromote(LocalPromoteInput{Apply: true}); err == nil || !strings.Contains(err.Error(), "linked worktrees") {
+			if _, err := mainSvc.LocalPromote(LocalPromoteInput{Apply: true}); err == nil || !strings.Contains(err.Error(), "local plan of another worktree") {
 				t.Errorf("promotion beside the plan of a linked worktree = %v", err)
 			}
 		})
@@ -277,6 +277,12 @@ func TestFirstLocalPlanKeepsCommittedMarkerElsewhereVisible(t *testing.T) {
 			separate := filepath.Join(t.TempDir(), "separate")
 			runLocalGit(t, main, "init", "--quiet", "--separate-git-dir", separate)
 			runLocalGit(t, main, "config", "core.worktree", main)
+		}, true, false},
+		{"uncommitted marker in a core.worktree without .git", func(t *testing.T, main string) {
+			t.Helper()
+			files := t.TempDir()
+			marker("committed")(t, files)
+			runLocalGit(t, main, "config", "core.worktree", files)
 		}, true, false},
 		{"main worktree that Git does not locate", func(t *testing.T, main string) {
 			t.Helper()

@@ -138,21 +138,18 @@ func (s *Service) refuseHiddenFiles(plan localExcludePlan) error {
 	if len(added) == 0 {
 		return nil
 	}
-	list, err := gitCommand(s.paths.WorktreeRoot, "worktree", "list", "--porcelain")
+	worktrees, err := s.otherWorktrees()
 	if err != nil {
 		if !plan.leftover() {
 			return nil
 		}
-		return fmt.Errorf("list Git worktrees: %w", err)
+		return err
 	}
-	for i, entry := range strings.Split(strings.TrimSpace(list), "\n\n") {
-		lines := strings.Split(entry, "\n")
-		isMain := i == 0 // Git lists the main worktree first
-		isThis := isMain && s.paths.GitDir == s.paths.GitCommonDir
-		if isThis || slices.Contains(lines, "bare") {
+	for _, worktree := range worktrees {
+		if worktree.bare {
 			continue
 		}
-		name, err := uncommittedMatch(strings.TrimPrefix(lines[0], "worktree "), isMain, plan.leftover(), added)
+		name, err := worktree.uncommittedMatch(plan.leftover(), added)
 		if err != nil && plan.leftover() {
 			return err
 		}
@@ -164,18 +161,54 @@ func (s *Service) refuseHiddenFiles(plan localExcludePlan) error {
 	return nil
 }
 
-// uncommittedMatch returns a visible untracked file of a worktree that the rules would hide.
-func uncommittedMatch(root string, isMain, leftover bool, rules []string) (string, error) {
-	if isMain && !exists(filepath.Join(root, ".git")) {
-		// The Git directory of a submodule, or a separate one, is listed instead. Only the
-		// first records its worktree.
-		if top, err := worktreeGit(root, "rev-parse", "--show-toplevel").Output(); err == nil {
-			root = strings.TrimSpace(string(top))
+// gitWorktree is one entry of `git worktree list`. Its root can be gone.
+type gitWorktree struct {
+	root                 string
+	isMain, bare, locked bool
+}
+
+// otherWorktrees leaves out this worktree if it is the main one. A linked worktree finds
+// itself in the list.
+func (s *Service) otherWorktrees() ([]gitWorktree, error) {
+	list, err := gitCommand(s.paths.WorktreeRoot, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, fmt.Errorf("list Git worktrees: %w", err)
+	}
+	var others []gitWorktree
+	for i, entry := range strings.Split(strings.TrimSpace(list), "\n\n") {
+		lines := strings.Split(entry, "\n")
+		isMain := i == 0 // Git lists the main worktree first
+		if isMain && s.paths.GitDir == s.paths.GitCommonDir {
+			continue
+		}
+		others = append(others, gitWorktree{
+			root: strings.TrimPrefix(lines[0], "worktree "), isMain: isMain, bare: slices.Contains(lines, "bare"),
+			locked: slices.ContainsFunc(lines, func(line string) bool { return line == "locked" || strings.HasPrefix(line, "locked ") }),
+		})
+	}
+	return others, nil
+}
+
+// locate returns the directory of the worktree and whether one is there.
+func (w gitWorktree) locate() (root string, found bool) {
+	root = w.root
+	if w.isMain {
+		// The Git directory of a submodule, or a separate one, is listed instead, or its parent
+		// if it is named .git. Only the first records its worktree.
+		top, err := worktreeGit(root, "rev-parse", "--show-toplevel").Output()
+		if recorded := strings.TrimSuffix(string(top), "\n"); err == nil && exists(filepath.Join(recorded, ".git")) {
+			root = recorded
 		}
 	}
-	if !exists(filepath.Join(root, ".git")) {
+	return root, exists(filepath.Join(root, ".git"))
+}
+
+// uncommittedMatch returns a visible untracked file of a worktree that the rules would hide.
+func (w gitWorktree) uncommittedMatch(leftover bool, rules []string) (string, error) {
+	root, found := w.locate()
+	if !found {
 		step := "if it was moved, run git worktree repair with its new path; if it was deleted, run git worktree prune"
-		if isMain {
+		if w.isMain {
 			step = "Git does not record where the main worktree is, so use a separate clone for this plan"
 		}
 		return "", WithMachineErrorCode(MachineCodePathBlocked,

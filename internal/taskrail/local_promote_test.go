@@ -208,6 +208,9 @@ func TestLocalPromoteWithSkillsCompletesPendingSkillState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init local with skills: %v", err)
 	}
+	runLocalGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--allow-empty", "-qm", "initial")
+	linked := filepath.Join(t.TempDir(), "linked")
+	runLocalGit(t, repo, "worktree", "add", "--quiet", "--detach", linked)
 	// A rule of the user still hides the marker. Both steps work and report it (T-558).
 	exclude := filepath.Join(repo, ".git", "info", "exclude")
 	writeFile(t, exclude, readFileString(t, exclude)+"config.yml\n")
@@ -233,6 +236,15 @@ func TestLocalPromoteWithSkillsCompletesPendingSkillState(t *testing.T) {
 	}
 	if _, err := committed.LocalPromote(LocalPromoteInput{}); err == nil {
 		t.Fatal("pending state accepted promotion without explicit skill consent")
+	}
+	// Another worktree shares the exclusions of its own copy (T-559).
+	copied := filepath.Join(linked, filepath.FromSlash(installed.Skills[0].Path))
+	writeFile(t, copied, "mine\n")
+	if _, err := committed.LocalPromote(LocalPromoteInput{Apply: true, WithSkills: true}); err == nil || !strings.Contains(err.Error(), copied) {
+		t.Fatalf("pending skill promotion = %v, want a refusal that names %s", err, copied)
+	}
+	if err := os.Remove(copied); err != nil {
+		t.Fatal(err)
 	}
 	preview, err := committed.LocalPromote(LocalPromoteInput{WithSkills: true})
 	if err != nil {

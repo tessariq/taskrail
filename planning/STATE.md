@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-27T19:45:39Z"
+updated_at: "2026-12-27T21:16:27Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-558-detect-an-ignored-marker-in-validate at 2026-12-27T19:45:39Z id f6def06d99bf7770fd056ac8da135368
-last_verification_id: f6def06d99bf7770fd056ac8da135368
-last_verified_completion_id: ac80e12b40d064f7cdeee10f3bfd7172
+last_verification_result: pass for T-559-promote-beside-worktrees-without-plans at 2026-12-27T21:16:27Z id 02af526f41dae393ed8f65b411a719bb
+last_verification_id: 02af526f41dae393ed8f65b411a719bb
+last_verified_completion_id: af55c4690f97d87025cd5a862d31b021
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-558-detect-an-ignored-marker-in-validate at 2026-12-27T19:45:39Z id f6def06d99bf7770fd056ac8da135368
+- pass for T-559-promote-beside-worktrees-without-plans at 2026-12-27T21:16:27Z id 02af526f41dae393ed8f65b411a719bb
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 135
 - in_progress: 0
-- completed: 441
+- completed: 442
 - blocked: 0
 - cancelled: 0

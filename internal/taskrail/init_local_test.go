@@ -844,6 +844,23 @@ func TestLocalStatusAndPathReportOneReadOnlyLocalContext(t *testing.T) {
 	if got := snapshotTree(t, repo); !reflect.DeepEqual(got, before) {
 		t.Fatal("local inspection changed fixture bytes")
 	}
+
+	for _, missing := range []string{svc.paths.StateFile, filepath.Join(svc.paths.SpecsDir, "README.md")} {
+		if err := os.Remove(missing); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, err = svc.LocalStatus()
+	if err != nil {
+		t.Fatalf("local status of an invalid plan: %v", err)
+	}
+	var affected []string
+	for _, violation := range status.Violations {
+		affected = append(affected, nullLast(violation.Path))
+	}
+	if status.PromotionReady || len(slices.Compact(slices.Clone(affected))) < 2 || !slices.IsSorted(affected) {
+		t.Fatalf("invalid plan: ready = %t, violations = %+v", status.PromotionReady, status.Violations)
+	}
 }
 
 func TestLocalInspectionRefusesMarkerChangedAfterDiscovery(t *testing.T) {

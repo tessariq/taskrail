@@ -214,12 +214,6 @@ func (s *Service) buildLocalPromotionCandidate(transactionID string, withSkills 
 	if validation, err := s.validatePlan(); err != nil || !validation.Valid {
 		return localPromotionCandidate{}, WithMachineFailure(MachineFailure{Code: MachineCodeValidationFailed, Violations: validation.Violations}, fmt.Errorf("local semantic state is not valid: %v %v", validation.Violations.Messages(), err))
 	}
-	if shared, err := localSkillSharedGitScope(s.paths); err != nil {
-		return localPromotionCandidate{}, err
-	} else if shared {
-		return localPromotionCandidate{}, WithMachineErrorCode(MachineCodeWriteConflict,
-			fmt.Errorf("local promotion refuses a shared Git exclusion scope with linked worktrees"))
-	}
 	skills, err := s.planGitAwarePromotionSkills()
 	if err != nil {
 		return localPromotionCandidate{}, err
@@ -235,8 +229,11 @@ func (s *Service) buildLocalPromotionCandidate(transactionID string, withSkills 
 	if err != nil {
 		return localPromotionCandidate{}, fmt.Errorf("read Git exclusion: %w", err)
 	}
-	excluded := s.localPromotionExcluded()
-	excludeFinal, removed := localPromotionExcludeCandidate(exclude, excluded, localPromotionSkillExclusions(skills, withSkills), true)
+	excluded, skillRules := s.localPromotionExcluded(), localPromotionSkillExclusions(skills, withSkills)
+	if err := s.refuseExposedFiles(append([]string{markerRelPath(), localStorageRoot + "/"}, skillRules...), excluded); err != nil {
+		return localPromotionCandidate{}, err
+	}
+	excludeFinal, removed := localPromotionExcludeCandidate(exclude, excluded, skillRules, true)
 	files, err := s.localPromotionFiles()
 	if err != nil {
 		return localPromotionCandidate{}, err
@@ -283,12 +280,6 @@ func (s *Service) buildPendingSkillPromotionCandidate(_ string) (localPromotionC
 	if validation, err := s.validatePlan(); err != nil || !validation.Valid {
 		return localPromotionCandidate{}, WithMachineFailure(MachineFailure{Code: MachineCodeValidationFailed, Violations: validation.Violations}, fmt.Errorf("committed pending skill state is not valid: %v %v", validation.Violations.Messages(), err))
 	}
-	if shared, err := localSkillSharedGitScope(s.paths); err != nil {
-		return localPromotionCandidate{}, err
-	} else if shared {
-		return localPromotionCandidate{}, WithMachineErrorCode(MachineCodeWriteConflict,
-			fmt.Errorf("local promotion refuses a shared Git exclusion scope with linked worktrees"))
-	}
 	skills, err := s.planGitAwarePromotionSkills()
 	if err != nil {
 		return localPromotionCandidate{}, err
@@ -305,6 +296,9 @@ func (s *Service) buildPendingSkillPromotionCandidate(_ string) (localPromotionC
 		return localPromotionCandidate{}, fmt.Errorf("read Git exclusion: %w", err)
 	}
 	removed := localPromotionSkillExclusions(skills, true)
+	if err := s.refuseExposedFiles(removed, nil); err != nil {
+		return localPromotionCandidate{}, err
+	}
 	excludeFinal, removed := localPromotionExcludeCandidate(exclude, nil, removed, false)
 	result := LocalPromoteResult{
 		SourceMode: string(StorageCommitted), TargetMode: string(StorageCommitted),
@@ -440,6 +434,17 @@ func promotionPlanningKind(rel string) (string, error) {
 }
 
 func (s *Service) validatePromotionDestinations(files []localPromotionFile) error {
+	// `local status` runs this too, and two Git calls per file are slow for a large plan.
+	indexed := false
+	for _, root := range []string{s.paths.LogicalSpecsDir, s.paths.LogicalPlanningDir, s.paths.LogicalPromptsDir} {
+		for _, inIndex := range []func(string, string) (bool, error){gitTracks, gitStaged} {
+			present, err := inIndex(s.paths.WorktreeRoot, root)
+			if err != nil {
+				return err
+			}
+			indexed = indexed || present
+		}
+	}
 	for _, file := range files {
 		target := filepath.Join(s.paths.RepoRoot, filepath.FromSlash(file.Destination))
 		if err := validateTargetPath(target); err != nil {
@@ -450,6 +455,9 @@ func (s *Service) validatePromotionDestinations(files []localPromotionFile) erro
 				return WithMachineErrorCode(MachineCodeDestinationExists, fmt.Errorf("promotion destination %s already exists", file.Destination))
 			}
 			return err
+		}
+		if !indexed {
+			continue
 		}
 		tracked, err := gitTracks(s.paths.WorktreeRoot, file.Destination)
 		if err != nil {

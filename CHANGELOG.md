@@ -36,6 +36,13 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `local promote` works in a repository with several worktrees. Before, it refused beside
+  any linked worktree and never worked in one. It now refuses only if Git would show files
+  of a local plan, or skills, in another worktree, or if a worktree cannot be checked,
+  for example because it was deleted but not pruned. The message names the worktree and a
+  step.
+- `local status` no longer reports `promotion_ready: true` when the preview of
+  `local promote` refuses. Its `violations` now include the reason.
 - `validate` no longer says valid while Git ignores the untracked `.taskrail/config.yml` of a
   committed plan. This could happen after a commit was undone and made again beside a local
   plan in another worktree: the new commit lacked the file, and only a clone showed it.

@@ -17,7 +17,7 @@ Taskrail commands intentionally use different write conventions based on risk:
 | Read-only | `validate`, `status`, `stats`, `coverage`, `task show`, `spec list/show/diff`, `prompt list/show`, `task loop list`, `loop --dry-run`, `review show`, `lock status` | Inspect only; never rewrite tracked planning state. |
 | Mode-dependent initialization | `init` | Fresh, unmarked-standard, and current-layout adoption/repair paths may write immediately; detected migration or retrofit paths preview unless `--apply` is supplied. Fresh/adopted writes, including `--with-skills`, publish as one locked normal transaction. `--with-skills --force` backs up an edited skill as `<file>.bak.<time>` before replacing it: beside the skill in committed storage, and under `skill-backups/` in the ignored local artifacts directory (`.taskrail/local/planning/artifacts/` by default) in local storage. Layout-creating outcomes also append a marked `.gitignore` block that keeps `planning/artifacts/` output out of Git status, preserving existing user rules; marker-only adoption writes nothing else. A repository at layout 1 reports the read-only layout 2 upgrade preview instead — that upgrade publishes the same `.gitignore` candidate inside its one durable migration transaction (see [migration.md](migration.md)). |
 | Preview by default | `retrofit`, `repair` | Report a candidate; `--apply` is the write opt-in. Retrofit apply publishes its complete scaffold under the repository lock, while its preview rechecks inputs without creating lock or transaction artifacts. |
-| Local semantic promotion | `local promote` | Previews ignored local specs, planning, prompts, exclusions, and installed-skill preservation with zero writes. `--apply` atomically publishes semantic bytes into committed paths, removes only their exact local sources and local-mode exclusions, and never creates a Git commit. In the same transaction it appends the marked `.gitignore` block that `init` writes, unless a rule there, or a line in an existing block, already names the artifacts directory; existing content, including uncommitted changes, stays. If that needs a write to a `.gitignore` that is a symbolic or hard link or not a regular file, preview and apply refuse. `--with-skills` separately makes only validated, unchanged managed skills visible by removing their exact exclusions. Skill backups made in local storage stay there, ignored. |
+| Local semantic promotion | `local promote` | Previews ignored local specs, planning, prompts, exclusions, and installed-skill preservation with zero writes. `--apply` atomically publishes semantic bytes into committed paths, removes only their exact local sources and local-mode exclusions, and never creates a Git commit. In the same transaction it appends the marked `.gitignore` block that `init` writes, unless a rule there, or a line in an existing block, already names the artifacts directory; existing content, including uncommitted changes, stays. If that needs a write to a `.gitignore` that is a symbolic or hard link or not a regular file, preview and apply refuse. `--with-skills` separately makes only validated, unchanged managed skills visible by removing their exact exclusions. Skill backups made in local storage stay there, ignored. [Files of another worktree](#when-another-worktree-stops-a-promotion) can stop it. |
 | Apply with preview option | `task rename`, `task repoint`, `task release`, `task author`, `task dependency add/remove` | Write by default; `--dry-run` validates the candidate first. |
 | Lifecycle/state writers | `next`, `start`, `complete`, `block`, `unblock`, `task release`, `verify`, `spec activate`, `task new` | Rewrite `STATE.md` and sometimes task files; inspect `git status` afterward. |
 | Operator lock recovery | `lock clear <lock-id> --expect-sha256 <digest>` | Removes only the unchanged mutation lock observed via `lock status`; refuses while the owner may still run on this host and never touches retained transaction data. Never rewrites tracked planning state. |
@@ -174,6 +174,40 @@ another worktree has neither staged nor committed, such as the `.taskrail/config
 committed plan. Commit them first. Without a block, a worktree that Taskrail cannot find or
 read does not stop the start and is not checked. If you moved a worktree, or use a separate
 Git directory, commit a new committed plan before you start a local one elsewhere.
+
+### When another worktree stops a promotion
+
+All worktrees of a repository share the exclusions that `local promote` removes. The preview
+and `--apply` therefore refuse, without a write, while Git would then show a file of a local
+plan in another worktree. The message names the worktree and a step:
+
+| Other worktree | What to do |
+|---|---|
+| It has a complete local plan | Run the command in the message. It moves the plan into the Git directory of that worktree, as after a [branch switch](#a-local-plan-and-a-committed-plan-on-different-branches). To use the plan there again, first commit the promoted one, then run `taskrail status` there and follow its messages until it works. One of them asks you to edit the exclude file. If you do not need the plan, delete the path that the message names instead |
+| It has other files of a local plan, or a damaged marker | Move the file away, or run `git add -f` on it if it belongs in a commit |
+| It has skills that Git would show, and you use `--with-skills` | Promote without `--with-skills`, or do the same with the skills |
+| It was deleted without `git worktree remove` | `git worktree prune`. If it is locked, run `git worktree unlock` first |
+| It was moved | `git worktree repair <new path>` |
+| Another repository is in its place | Move that repository away and run `git worktree prune`. If you promote in a copy of the whole repository, delete the record of that worktree in `.git/worktrees` of the copy instead |
+| It is on a drive that is not mounted | Mount the drive |
+| It is the main worktree of a repository with a separate Git directory | Promote there, or set `core.worktree` as the message says |
+| Git cannot read it | Fix the cause that the message shows |
+
+If Git cannot list the worktrees, promotion refuses too. These do not stop it: a worktree
+without a plan, a committed plan, also one that is not committed yet, artifacts that an
+earlier promotion left, and a local plan that was set aside. A later
+`local promote --with-skills` checks only skills.
+
+Git does not know every directory, so promotion cannot find a plan in these:
+
+- The main worktree, if its separate Git directory is itself named `.git`. Set
+  `core.worktree` to the path of the main worktree before you promote from a linked one. Do
+  the same if `core.bare` marks a repository with a separate Git directory as bare.
+- A copy of a worktree directory, or one that was moved by hand before its old path was used
+  again.
+
+`promotion_ready` in `local status` is `false` if the preview without `--with-skills` refuses,
+and also if Git does not hide the local plan here. `violations` then has the reason.
 
 ### A local plan and a committed plan on different branches
 

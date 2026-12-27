@@ -86,7 +86,7 @@ func renderLocalStatusText(r taskrail.LocalStatusResult) string {
 	if len(r.Violations) > 0 {
 		b.WriteString("violations:\n")
 		for _, violation := range r.Violations {
-			fmt.Fprintf(&b, "  - %s: %s\n", violation.Code, violation.Message)
+			fmt.Fprintf(&b, "  - %s: %s\n", violation.Code, terminalSafe(violation.Message))
 		}
 	}
 	return b.String()

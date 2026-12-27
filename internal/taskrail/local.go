@@ -79,6 +79,9 @@ func (s *Service) LocalStatus() (LocalStatusResult, error) {
 	if err != nil {
 		return LocalStatusResult{}, err
 	}
+	violations = sortedByContractKey(append(violations, s.promotionViolations()...), func(v LocalViolation) []string {
+		return []string{v.Code, nullLast(v.Path), v.Message}
+	})
 	result := LocalStatusResult{
 		Mode: string(StorageLocal), StorageRoot: s.paths.Storage.Root,
 		LogicalRoot: s.paths.ManagedRoot, WorktreeRoot: s.paths.WorktreeRoot,
@@ -95,6 +98,25 @@ func (s *Service) LocalStatus() (LocalStatusResult, error) {
 			fmt.Errorf("local inspection inputs changed before output"))
 	}
 	return result, nil
+}
+
+// promotionViolations asks the preview, so that a promotion which it refuses is never
+// reported as ready (T-541).
+func (s *Service) promotionViolations() []LocalViolation {
+	_, err := s.buildLocalPromotionCandidate("", false)
+	if err == nil {
+		return nil
+	}
+	failure := MachineFailureFor(err)
+	if len(failure.Violations) == 0 {
+		// The envelope refuses the raw bytes of a path that is not UTF-8.
+		return []LocalViolation{{Code: failure.Code, Message: strings.ToValidUTF8(err.Error(), "\uFFFD")}}
+	}
+	var violations []LocalViolation
+	for _, violation := range failure.Violations {
+		violations = append(violations, LocalViolation{Code: violation.Code, Message: violation.Message, Path: violation.Path})
+	}
+	return violations
 }
 
 // LocalPath reports the active local mapping. Its physical values are read from

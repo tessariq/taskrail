@@ -1,11 +1,16 @@
 ---
 id: T-559-promote-beside-worktrees-without-plans
 title: Promote beside linked worktrees without plans
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-27T08:26:25Z"
+updated_at: "2026-12-27T21:16:27Z"
+completion_id: "af55c4690f97d87025cd5a862d31b021"
+last_verification_id: "02af526f41dae393ed8f65b411a719bb"
+last_verification_result: pass
+last_verified_at: "2026-12-27T21:16:27Z"
+last_verified_completion_id: "af55c4690f97d87025cd5a862d31b021"
 ---
 
 # T-559-promote-beside-worktrees-without-plans Promote beside linked worktrees without plans
@@ -34,3 +39,6 @@ Outcome: promotion refuses only when it would affect the local plan of another w
 - Real CLI: promote with linked worktrees without a plan, with a plan, and with a deleted worktree that was not pruned.
 
 ## Implementation Notes
+
+- 2026-12-27T21:16:27Z: local promote refuses only while Git would show an untracked file of another worktree under the rules it removes, or while a worktree cannot be checked, and names the worktree and a step. The check runs under the repository lock; a plan that starts elsewhere during a recovery is refused by the pending recovery. local status asks the preview, which also covers T-541. Limits, stated in docs/commands.md: Git records nothing about a main worktree whose separate Git directory is named .git, or about a copied worktree directory. Filed T-578.
+- 2026-12-27T21:16:27Z: verification pass id 02af526f41dae393ed8f65b411a719bb previous none completion af55c4690f97d87025cd5a862d31b021

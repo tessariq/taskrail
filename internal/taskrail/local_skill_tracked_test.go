@@ -109,8 +109,9 @@ func TestLocalStatusClassifiesSkillCopiesByGitOwnership(t *testing.T) {
 					t.Fatalf("adopter-owned %s reported violation %+v", subtree, violation)
 				}
 			}
-			if !status.PromotionReady {
-				t.Fatalf("promotion ready = false, violations = %+v", status.Violations)
+			// Promotion refuses a copy whose removal from Git is not committed yet (T-541).
+			if _, err := svc.LocalPromote(LocalPromoteInput{}); status.PromotionReady != (err == nil) {
+				t.Fatalf("promotion ready = %t, violations = %+v, but preview = %v", status.PromotionReady, status.Violations, err)
 			}
 		})
 	}
