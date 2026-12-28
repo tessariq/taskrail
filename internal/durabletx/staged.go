@@ -9,7 +9,7 @@ import (
 	"github.com/tessariq/taskrail/internal/durablefs"
 )
 
-// sweepStaged removes the temporary files that killed publications of the
+// sweepStaged removes the temporary files that killed or failed publications of the
 // transaction left, or only checks them without apply. It covers every directory
 // that the transaction publishes into. It has to run before the fence clears,
 // because afterwards nothing leads back to these files (T-513).

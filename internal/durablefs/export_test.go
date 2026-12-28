@@ -1,6 +1,9 @@
 package durablefs
 
-import "os"
+import (
+	"errors"
+	"os"
+)
 
 // RequireDirectoryPublication is requireDirectoryPublication for the external tests.
 var RequireDirectoryPublication = requireDirectoryPublication
@@ -17,3 +20,15 @@ func OnStagedFile(step func()) {
 	testHookBeforeStageCAS = func(*os.Root, string) { step() }
 	testHookRemoveStage = func(parent *os.Root, name string) error { step(); return parent.Remove(name) }
 }
+
+// FailStageRemoval refuses the removal of the nth temporary file.
+func FailStageRemoval(n int) {
+	testHookRemoveStage = func(parent *os.Root, name string) error {
+		if n--; n == 0 {
+			return errors.New("injected removal failure")
+		}
+		return parent.Remove(name)
+	}
+}
+
+func ResetStageHooks() { testHookBarrier, testHookBeforeStageCAS, testHookRemoveStage = nil, nil, nil }

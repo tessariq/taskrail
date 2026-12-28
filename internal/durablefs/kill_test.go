@@ -88,6 +88,23 @@ func runKilled(t *testing.T, root, mode string, step int) (killed bool) {
 	return false
 }
 
+func newKillRoot(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "plan"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
 func readPlan(t *testing.T, root string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
@@ -117,18 +134,7 @@ func TestRecoveryFinishesAfterAKillWithAStagedFile(t *testing.T) {
 	candidate := map[string]string{"config.yml": "new marker", "plan/new.md": "new", "plan/state.md": "new state"}
 	outcomes := map[string]bool{}
 	for step := 1; ; step++ {
-		root, err := filepath.EvalSymlinks(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Mkdir(filepath.Join(root, "plan"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		for name, content := range original {
-			if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
+		root := newKillRoot(t, original)
 		if !runKilled(t, root, "run", step) {
 			t.Logf("%d kills", step-1)
 			break
@@ -154,5 +160,31 @@ func TestRecoveryFinishesAfterAKillWithAStagedFile(t *testing.T) {
 	}
 	if len(outcomes) != 2 {
 		t.Fatalf("the kills only led to %v", outcomes)
+	}
+}
+
+// Nothing leads back to a temporary file once the transaction is gone (T-585).
+func TestRollbackRemovesATemporaryFile(t *testing.T) {
+	durablefs.RequireDirectoryPublication(t)
+	t.Cleanup(durablefs.ResetStageHooks)
+	original := map[string]string{"config.yml": "old marker", "plan/old.md": "old", "plan/state.md": "old state"}
+	rolledBack := false
+	for step := 1; ; step++ {
+		root := newKillRoot(t, original)
+		durablefs.FailStageRemoval(step)
+		err := publishOrRecover(root, "run")
+		if err == nil {
+			break
+		}
+		if entries, _ := os.ReadDir(filepath.Join(root, ".taskrail", "runtime", "transactions")); len(entries) != 0 {
+			continue
+		}
+		rolledBack = true
+		if got := readPlan(t, root); !maps.Equal(got, original) {
+			t.Errorf("step %d left %q after %v", step, got, err)
+		}
+	}
+	if !rolledBack {
+		t.Fatal("no failure was rolled back")
 	}
 }

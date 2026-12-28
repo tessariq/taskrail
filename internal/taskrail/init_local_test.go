@@ -747,17 +747,21 @@ func TestInitLocalHasNoPretransactionScaffold(t *testing.T) {
 	repo := t.TempDir()
 	initLocalGitRepo(t, repo)
 	requireRecoveryDirectoryDurability(t, repo)
-	testHookLocalTransactionReady = func() error { return errors.New("injected before local transaction") }
+	// Another program can take the name of a directory that init is about to create.
+	foreign := filepath.Join(repo, ".claude")
+	testHookLocalTransactionReady = func() error {
+		return errors.Join(errors.New("injected before local transaction"), os.WriteFile(foreign, nil, 0o644))
+	}
 	t.Cleanup(func() { testHookLocalTransactionReady = nil })
 
-	_, err := newTestService(t, repo, time.Now()).Init(InitInput{Local: true})
+	_, err := newTestService(t, repo, time.Now()).Init(InitInput{Local: true, WithSkills: true, SkillVersion: "v9.9.9"})
 	if err == nil || !strings.Contains(err.Error(), "injected before local transaction") {
 		t.Fatalf("init local error = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(repo, ".taskrail")); !os.IsNotExist(err) {
 		t.Fatalf("failed local init retained scaffold: %v", err)
 	}
-	if output := gitOutput(t, repo, "status", "--porcelain"); output != "" {
+	if output := gitOutput(t, repo, "status", "--porcelain"); output != "?? .claude" {
 		t.Fatalf("failed local init changed Git status: %q", output)
 	}
 }

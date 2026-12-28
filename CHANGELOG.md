@@ -71,6 +71,15 @@ All notable user-visible changes to Taskrail will be documented in this file.
   `recover` now removes the temporary files that provably belong to the killed command. It
   keeps a finished one that was edited since, and says to move it. A repository that an older version
   left with "has 2 links" recovers too.
+- A failed `init --local`, or an implicit start such as `next`, no longer blocks the repository.
+  Before, a full disk or a refused rename could leave a recovery that `recover` refused, and
+  every plan command then reported it. A failure now leaves nothing behind, or the step that
+  `lock status` prints works. If an older version left a repository in this state, `lock status`
+  now names the files to set aside, and `init --local` then works again.
+- A failed `init --local --with-skills` removes the empty skill directories that it created. A
+  failed `init --local` no longer removes empty directories that were there before.
+- A command that `recover` covers no longer leaves a temporary `.taskrail-durable-*` file behind
+  when it fails and undoes its changes. Before, such a file could block the next command.
 - If a temporary `.taskrail-durable-*` file that an older version left blocks a command with
   "mixed committed/local Taskrail state" or "contains adopter-owned content", the message now
   names the file and says to move it out of the worktree.

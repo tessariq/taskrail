@@ -1,11 +1,16 @@
 ---
 id: T-585-recover-a-failed-local-start
 title: Recover a failed local start
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#local-planning-mode
 dependencies: []
-updated_at: "2026-12-28T04:04:06Z"
+updated_at: "2026-12-28T11:11:25Z"
+completion_id: "71ad81608ff3b4ed6fd3a3a605f5063c"
+last_verification_id: "5fd63164d1efc7f5049fe13fd2715a87"
+last_verification_result: pass
+last_verified_at: "2026-12-28T11:11:25Z"
+last_verified_completion_id: "71ad81608ff3b4ed6fd3a3a605f5063c"
 ---
 
 # T-585-recover-a-failed-local-start Recover a failed local start
@@ -43,3 +48,6 @@ Outcome: after a failed local start, either nothing is left or the printed recov
 - Make each `renameat` and `linkat` call fail once with `strace -e inject`, follow the printed steps, and run the command again. Repeat on a small file system that is almost full.
 
 ## Implementation Notes
+
+- 2026-12-28T11:11:24Z: A failed local start keeps the directories of a retained transaction and otherwise removes only the ones that it created. A rollback of any durable transaction removes its own temporary files. For a repository that an older build left stuck, lock status names the files to set aside.
+- 2026-12-28T11:11:25Z: verification pass id 5fd63164d1efc7f5049fe13fd2715a87 previous none completion 71ad81608ff3b4ed6fd3a3a605f5063c

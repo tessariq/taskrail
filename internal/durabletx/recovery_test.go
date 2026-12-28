@@ -586,3 +586,48 @@ func TestAcceptRecoveryRechecksWholeSetAfterValidation(t *testing.T) {
 		t.Fatalf("fence was cleared after validation race")
 	}
 }
+
+// Setting a transaction aside is only right when recovery can never finish it (T-585).
+func TestDirectoryGoneOnlyWithoutAWayToRecover(t *testing.T) {
+	const origin = ".taskrail/local/runtime/origin.json"
+	for name, test := range map[string]struct {
+		remove, publish string
+		want            bool
+	}{
+		"nothing is missing":                {},
+		"the storage root is missing":       {remove: ".taskrail/local", want: true},
+		"a plan directory is missing":       {remove: ".taskrail/local/planning", want: true},
+		"another directory is missing":      {remove: ".claude/skills"},
+		"a published file needs a recovery": {remove: ".taskrail/local/planning", publish: ".taskrail/local/specs/README.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newLocalRepository(t)
+			lock := acquire(t, repo, ownerCapability())
+			for _, dir := range []string{".taskrail/local/planning", ".taskrail/local/specs", ".claude/skills"} {
+				if err := os.MkdirAll(filepath.Join(repo.Root, dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			testHookAfterPhase = func(Phase) error { return errors.New("interrupted") }
+			t.Cleanup(func() { testHookAfterPhase = nil })
+			worktree := func(path string) Member {
+				return Member{Kind: Worktree, Reported: path, Path: path, Content: []byte("new")}
+			}
+			if _, err := Run(context.Background(), lock, repo, request("init", member("planning/NOTES.md", "new"),
+				member("specs/README.md", "new"), worktree(origin), worktree(".claude/skills/SKILL.md"))); err == nil {
+				t.Fatal("the transaction was not interrupted")
+			}
+			if test.remove != "" {
+				if err := os.RemoveAll(filepath.Join(repo.Root, test.remove)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.publish != "" {
+				seed(t, repo, test.publish, "new")
+			}
+			if got := DirectoryGone(repo, *lock.Owner().TransactionID, Worktree, origin); got != test.want {
+				t.Fatalf("DirectoryGone = %v, want %v", got, test.want)
+			}
+		})
+	}
+}

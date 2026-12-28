@@ -435,6 +435,9 @@ func (s *Service) mapRecoveryError(transactionID string, takeover *RecoverReques
 				Path:    &path,
 			})
 		}
+		if s.localStartGone(transactionID) {
+			err = fmt.Errorf("%w; %s", err, lockStatusHint)
+		}
 		return WithMachineFailure(failure, err)
 	}
 	retained, retainedErr := transactionRetained(s.paths, transactionID)

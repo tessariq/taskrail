@@ -709,6 +709,10 @@ func recoverRunFailure(store *store, id string, doc journal, entries []*transact
 	if err != nil || !allOriginal(entries, current) {
 		return failure(KindRollbackFailed, id, doc.Phase, evidenceFrom(entries, current), errors.Join(cause, err))
 	}
+	// A publication that could not remove its temporary file is one cause of a rollback (T-585).
+	if err := sweepStaged(store, id, entries, true); err != nil {
+		return failure(KindRecovery, id, doc.Phase, evidenceFrom(entries, current), errors.Join(cause, err))
+	}
 	if err := markComplete(store, id, doc.Command, action, entries); err != nil {
 		return failure(KindRecovery, id, doc.Phase, evidenceFrom(entries, current), errors.Join(cause, err))
 	}

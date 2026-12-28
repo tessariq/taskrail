@@ -323,6 +323,39 @@ func loadRetainedEntries(store *store, id string, saved manifest, readBytes bool
 	return entries, nil
 }
 
+// DirectoryGone reports whether the transaction creates the file at reported beneath this
+// same root, and a directory that it recorded above that file or above a new managed one
+// is missing now. Recovery refuses that, and nobody can bring back the same identity
+// (T-585). It is false while a new file is there, because that one still needs recovery.
+func DirectoryGone(repo repolock.Repository, transactionID string, kind PathKind, reported string) bool {
+	base, transactions := transactionsPath(repo)
+	store := &store{repo: repo, baseAbsolute: base, transactions: transactions}
+	_, entries, _, err := loadRetained(store, transactionID)
+	if err != nil {
+		return false
+	}
+	creates, gone := false, false
+	for _, entry := range entries {
+		// The Git exclude file belongs to the user, whatever the transaction added.
+		if entry.manifest.Original != nil || entry.manifest.Kind == Git {
+			continue
+		}
+		current, _, err := observe(store, entry.manifest.Kind, entry.manifest.Path)
+		recorded := entry.manifest.Ancestors
+		present := min(len(current.ancestors), len(recorded))
+		if err != nil || !identityPrefix(recorded[:present], current.ancestors) {
+			continue
+		}
+		if current.present {
+			return false
+		}
+		target := entry.manifest.Kind == kind && entry.manifest.Reported == reported
+		creates = creates || target
+		gone = gone || (target || entry.manifest.Kind == Managed) && present < len(recorded)
+	}
+	return creates && gone
+}
+
 func completionMatchesPhase(action Action, phase Phase) bool {
 	switch phase {
 	case PhaseValidating, PhaseRecoveryAccepting:

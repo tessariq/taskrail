@@ -476,6 +476,7 @@ retained and prints only a step that works. The errors `recovery_pending` and
 | `recover` refuses the lock's transaction | `unknown` with the reason. `recover` first, and `lock clear` only when nothing is retained any more |
 | It refuses because the transaction changed another linked worktree | Run `lock status` in that worktree |
 | `recover` refuses, and the worktree that the lock recorded is not found | `unknown` with one step each for a worktree that was moved here, moved elsewhere, or removed. Without the worktree, no command can finish the transaction |
+| `recover` refuses an unfinished `init --local` because directories of `.taskrail/local` are gone, as older versions could leave it | `unknown`. Move the files of that transaction away and keep them, then `init --local` again. If a lock is held, `lock clear` comes first |
 | Only a temporary file of the lock's transaction is retained | `recover`, on the same condition. It removes the file |
 | Only other `.taskrail-durable-*` files are retained | `unknown`. Move them away and keep them, then `lock clear` |
 | Something else is retained | `unknown`. Move only the lock file away, then run `lock status` again |
@@ -510,7 +511,8 @@ operator's explicit authorization.
 
 Commands that `recover` covers write each file under a temporary name first,
 `.taskrail-durable-` and 32 hex digits, in the directory of its destination.
-`recover --apply` removes the ones that a killed command left. The name proves which
+`recover --apply` removes the ones that a killed command left, and a command that fails and
+undoes its changes removes its own. The name proves which
 transaction wrote the file, and whether the file was finished and still has the same
 bytes. An unfinished file is removed whatever it holds. If a finished file has other
 bytes, `recover` refuses with `write_conflict`, keeps the file, and asks you to move it

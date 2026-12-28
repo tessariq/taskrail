@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tessariq/taskrail/internal/durablefs"
+	"github.com/tessariq/taskrail/internal/durabletx"
 	"github.com/tessariq/taskrail/internal/repolock"
 )
 
@@ -87,6 +88,9 @@ func (s *Service) abandonedNextStep(ctx context.Context, tree durablefs.TreeSnap
 		if err == nil {
 			return recoverStep
 		}
+		if s.localStartGone(transactionID) {
+			return s.localStartGoneStep(transactionID, clearStep+"\n4. "+localStartAgain)
+		}
 		// A repository that moved since still recovers here, so the recorded
 		// root only explains a refusal.
 		if !sameDirectory(owner.RepositoryRoot, s.paths.RepoRoot) {
@@ -139,6 +143,9 @@ func (s *Service) unlockedNextStep(ctx context.Context, tree durablefs.TreeSnaps
 	case len(transactions) != 0:
 		recoverStep := "recover: taskrail recover " + transactions[0]
 		if err := s.previewRetained(ctx, transactions[0], ""); err != nil {
+			if s.localStartGone(transactions[0]) {
+				return unlocked + "\n" + s.localStartGoneStep(transactions[0], localStartAgain)
+			}
 			return unlocked + "\n" + s.refusedRecovery(transactions[0], err) +
 				"1. Run `taskrail lock status` in the worktree where the command was interrupted. Only that worktree may accept it.\n" +
 				"2. If it is refused there too, fix what the message names, then " + recoverStep
@@ -180,6 +187,25 @@ func (s *Service) stagedFilesStep(names []string) string {
 		"1. Make sure that no Taskrail process is running in any linked worktree.\n"+
 		"2. Move these files to another place, and keep them until `taskrail validate` passes.",
 		transactionsPath(s.paths), strings.Join(names, ", "))
+}
+
+// localStartGone reports whether transactionID is an unfinished `init --local` of this
+// worktree whose storage directories are missing. Builds before T-585 removed them after a
+// failure, and `recover` refuses that. No plan can be here: only that command creates
+// the origin record, and it runs only where no plan is.
+func (s *Service) localStartGone(transactionID string) bool {
+	return !exists(s.paths.ConfigFile) && durabletx.DirectoryGone(s.paths.LockRepository(), transactionID, durabletx.Worktree, localStorageRoot+"/runtime/origin.json")
+}
+
+const localStartAgain = "Run `taskrail init --local` again."
+
+func (s *Service) localStartGoneStep(transactionID, thirdStep string) string {
+	return fmt.Sprintf("unknown: transaction %s of an unfinished `taskrail init --local` is retained, but directories of %s that `recover` needs are gone. Older versions of Taskrail could remove them after a failure.\n"+
+		"The transaction holds no plan, only a copy of the Git exclude file from before that command.\n"+
+		"1. Make sure that no Taskrail process is running in any linked worktree.\n"+
+		"2. Move only the entries of %s whose names start with %s to another place, and keep them until `taskrail validate` passes.\n"+
+		"3. %s",
+		transactionID, localStorageRoot, transactionsPath(s.paths), transactionID, thirdStep)
 }
 
 func (s *Service) keepTransactions() string {

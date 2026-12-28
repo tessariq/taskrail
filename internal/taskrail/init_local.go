@@ -93,18 +93,14 @@ func (s *Service) applyLocalInit(in InitInput) (result InitResult, err error) {
 	if err != nil {
 		return InitResult{}, err
 	}
-	// durabletx requires an existing managed root. These empty directories are
-	// removed on handled failure and safely discarded by the next local init if a
-	// process dies before the transaction journal is prepared.
-	if err := os.MkdirAll(s.paths.StorageRoot, 0o755); err != nil {
-		return InitResult{}, fmt.Errorf("create local storage root: %w", err)
-	}
-	committed := false
+	created := s.missingLocalInitDirectories(observed)
 	defer func() {
-		if !committed && err != nil {
-			s.cleanupEmptyLocalInitDirectories()
+		if err != nil {
+			s.removeUnusedLocalInitDirectories(created)
 		}
 	}()
+	// durabletx requires an existing managed root. The next local init accepts these
+	// empty directories if the process dies before the transaction is prepared.
 	if err := os.MkdirAll(s.paths.TasksDir, 0o755); err != nil {
 		return InitResult{}, fmt.Errorf("create local tasks directory: %w", err)
 	}
@@ -137,7 +133,6 @@ func (s *Service) applyLocalInit(in InitInput) (result InitResult, err error) {
 	}); err != nil {
 		return InitResult{}, s.mapMigrationFailure(transactionID, err)
 	}
-	committed = true
 	return s.initLocalResult(in, observed.skillPlan, markerBytes, installed)
 }
 
@@ -150,16 +145,12 @@ type initLocalObservation struct {
 }
 
 // initLocalObserve reads the local-init inputs and rejects unsafe ones.
-// underLock selects the stricter pass that runs under the writer lock: it
-// first discards empty directories a crashed run left behind, then also
-// checks the storage root and destinations.
+// underLock selects the stricter pass that runs under the writer lock and also
+// checks the storage root.
 func (s *Service) initLocalObserve(in InitInput, underLock bool) (initLocalObservation, error) {
 	exclude, err := s.planLocalExclude()
 	if err != nil {
 		return initLocalObservation{}, err
-	}
-	if underLock {
-		s.recoverEmptyLocalInitDirectories()
 	}
 	if err := s.preflightLocalPaths(underLock); err != nil {
 		return initLocalObservation{}, err
@@ -375,20 +366,34 @@ func localSkillExclusionReport(plan localSkillPlan) []InitSkillExclusion {
 	return report
 }
 
-func (s *Service) recoverEmptyLocalInitDirectories() {
-	s.cleanupEmptyLocalInitDirectories()
+// missingLocalInitDirectories lists the directories that local init is about to create,
+// children first, so that a failure never removes one that was there before.
+func (s *Service) missingLocalInitDirectories(observed initLocalObservation) []string {
+	wanted := []string{s.paths.TasksDir, s.paths.SpecsDir, s.paths.RuntimeDir, filepath.Dir(observed.exclude.path)}
+	for _, destination := range observed.skillPlan.Destinations {
+		wanted = append(wanted, filepath.Dir(filepath.Join(s.paths.RepoRoot, filepath.FromSlash(destination.Path))))
+	}
+	var missing []string
+	for _, dir := range wanted {
+		for ; !exists(dir) && !slices.Contains(missing, dir); dir = filepath.Dir(dir) {
+			missing = append(missing, dir)
+		}
+	}
+	slices.SortFunc(missing, func(a, b string) int { return len(b) - len(a) })
+	return missing
 }
 
-func (s *Service) cleanupEmptyLocalInitDirectories() {
-	for _, directory := range []string{
-		s.paths.TasksDir,
-		s.paths.PlanningDir,
-		s.paths.SpecsDir,
-		s.paths.RuntimeDir,
-		s.paths.StorageRoot,
-		filepath.Join(s.paths.RepoRoot, taskrailConfigDir),
-	} {
-		_ = os.Remove(directory)
+// removeUnusedLocalInitDirectories leaves a published plan and a retained transaction
+// alone: recovery recognizes the directories of a transaction by their identity (T-585).
+func (s *Service) removeUnusedLocalInitDirectories(created []string) {
+	if _, err := inspectRecovery(s.paths); err != nil || exists(s.paths.ConfigFile) {
+		return
+	}
+	for _, directory := range created {
+		// Another program can have put a file or a link there, which os.Remove would delete.
+		if info, err := os.Lstat(directory); err == nil && info.IsDir() {
+			_ = os.Remove(directory) // Fails for a directory that is not empty.
+		}
 	}
 }
 
@@ -438,24 +443,9 @@ func gitRelativePath(root, target string) string {
 }
 
 func (s *Service) preflightLocalPaths(checkStorageRoot bool) error {
-	if checkStorageRoot {
-		if entries, err := os.ReadDir(s.paths.StorageRoot); err == nil {
-			if len(entries) != 0 {
-				return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("local storage root %s already exists", localStorageRoot))
-			}
-		} else if !os.IsNotExist(err) {
-			return err
-		}
-	}
-	if checkStorageRoot {
-		for _, physical := range []string{s.paths.SpecsDir, s.paths.PlanningDir, filepath.Join(s.paths.RuntimeDir, "origin.json")} {
-			if _, err := os.Lstat(physical); !os.IsNotExist(err) {
-				if err == nil {
-					return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("local destination %s already exists", relPath(s.paths.RepoRoot, physical)))
-				}
-				return err
-			}
-		}
+	if checkStorageRoot && exists(s.paths.StorageRoot) &&
+		!isEmptyLocalInitScaffold(s.paths.StorageRoot, s.paths.LogicalSpecsDir, s.paths.LogicalPlanningDir) {
+		return WithMachineErrorCode(MachineCodePathBlocked, fmt.Errorf("local storage root %s already exists", localStorageRoot))
 	}
 	for _, path := range []string{localStorageRoot, markerRelPath()} {
 		if output, err := worktreeGit(s.paths.WorktreeRoot, "ls-files", "--error-unmatch", "--", path).Output(); err == nil && len(output) != 0 {
