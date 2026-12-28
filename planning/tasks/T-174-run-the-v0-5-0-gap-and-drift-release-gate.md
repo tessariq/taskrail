@@ -119,6 +119,7 @@ dependencies:
     - T-584-run-loops-with-rerere-enabled
     - T-585-recover-a-failed-local-start
     - T-586-tell-a-conflict-child-what-it-resolves
+    - T-592-reject-staged-conflict-markers
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
