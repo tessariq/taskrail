@@ -96,6 +96,7 @@ func TestMixedStateNamesStepsOnlyAfterAReplacedMarker(t *testing.T) {
 		{"marker removed beside committed files", []step{untrack, remove(marker), write("planning/tasks/T-001.md", "")}, ""},
 		{"local marker beside untracked artifacts", []step{untrack, localMarker, write("planning/artifacts/a", "")}, "run `test -z \"$(git -C"},
 		{"local marker beside committed files", []step{untrack, localMarker, write("specs/v1.md", "")}, ""},
+		{"local marker beside a leftover temporary file", []step{untrack, localMarker, write("planning/.taskrail-durable-0123456789abcdef0123456789abcdef", "")}, "planning/.taskrail-durable-0123456789abcdef0123456789abcdef\"]; make sure"},
 		{"local marker beside tracked artifacts", []step{untrack, localMarker, write("planning/artifacts/a", ""), git("add", "planning")}, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -118,6 +119,17 @@ func TestMixedStateNamesStepsOnlyAfterAReplacedMarker(t *testing.T) {
 				t.Errorf("refusal = %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+// An older build could leave a temporary file beside a skill (T-510).
+func TestUnexpectedSkillErrorExplainsOnlyALeftoverFile(t *testing.T) {
+	t.Parallel()
+	for name, explained := range map[string]bool{".taskrail-durable-0123456789abcdef0123456789abcdef": true, "notes.md": false} {
+		err := unexpectedSkillError(".agents/skills/a/" + name)
+		if !strings.Contains(err.Error(), name+" contains adopter-owned content") || strings.Contains(err.Error(), "outside this worktree") != explained {
+			t.Errorf("refusal = %v", err)
+		}
 	}
 }
 

@@ -1,11 +1,16 @@
 ---
 id: T-510-remove-temporary-files-after-recovery
 title: Remove temporary files after a recovered upgrade
-status: todo
+status: completed
 priority: low
 spec_ref: specs/v0.5.0.md#repository-discovery-locking-and-recovery
 dependencies: []
-updated_at: "2026-12-26T03:25:32Z"
+updated_at: "2026-12-28T00:52:22Z"
+completion_id: "4b660e48d7f85d6ea448bfc1a95cfcb2"
+last_verification_id: "d47b464db90d744cac9d2a7006424395"
+last_verification_result: pass
+last_verified_at: "2026-12-28T00:52:22Z"
+last_verified_completion_id: "4b660e48d7f85d6ea448bfc1a95cfcb2"
 ---
 
 # T-510-remove-temporary-files-after-recovery Remove temporary files after a recovered upgrade
@@ -42,3 +47,9 @@ Outcome: a completed recovery leaves no temporary files of its transaction.
 - Kill an upgrade at every publication step, recover, and compare the tree with the original.
 
 ## Implementation Notes
+
+- Recovery itself removes these files since T-513. This task adds the case that no recovery can
+  handle: a file that an older build left behind. Its name proves nothing, so it stays, and the
+  refusal that it causes names the file and a step.
+- 2026-12-28T00:52:22Z: Recovery removes its own temporary files since T-513. A refusal caused by a file that an older recovery left behind now names the file and a step.
+- 2026-12-28T00:52:22Z: verification pass id d47b464db90d744cac9d2a7006424395 previous none completion 4b660e48d7f85d6ea448bfc1a95cfcb2

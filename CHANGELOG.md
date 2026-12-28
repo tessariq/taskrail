@@ -43,6 +43,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   `recover` now removes the temporary files that provably belong to the killed command. It
   keeps a finished one that was edited since, and says to move it. A repository that an older version
   left with "has 2 links" recovers too.
+- If a temporary `.taskrail-durable-*` file that an older version left blocks a command with
+  "mixed committed/local Taskrail state" or "contains adopter-owned content", the message now
+  names the file and says to move it out of the worktree.
 - Closing the terminal or losing the SSH connection now ends `loop` like Ctrl-C on Linux and
   macOS. Before, the loop left the repository locked and wrote no result file. A loop started
   with `nohup` still runs to its end.

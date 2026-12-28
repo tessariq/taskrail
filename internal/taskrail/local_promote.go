@@ -493,7 +493,7 @@ func (s *Service) validatePromotionMarkerDestination() error {
 
 func (s *Service) validatePromotionSkills(plan localSkillPlan, withSkills bool) error {
 	if len(plan.Unexpected) != 0 {
-		return fmt.Errorf("local skill destination %s contains adopter-owned content", plan.Unexpected[0].Path)
+		return unexpectedSkillError(plan.Unexpected[0].Path)
 	}
 	for _, destination := range plan.Destinations {
 		if destination.Present && destination.Action == localSkillRefuse {

@@ -214,7 +214,7 @@ func localSkillStampPackaged(packagePath, version string) ([]byte, error) {
 
 func validateLocalSkillRefreshPlan(plan localSkillPlan) error {
 	if len(plan.Unexpected) != 0 {
-		return fmt.Errorf("local skill destination %s contains adopter-owned content", plan.Unexpected[0].Path)
+		return unexpectedSkillError(plan.Unexpected[0].Path)
 	}
 	for _, destination := range plan.Destinations {
 		if destination.Action != localSkillRefresh && destination.Action != localSkillPreserve {

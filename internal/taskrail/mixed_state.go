@@ -3,6 +3,7 @@ package taskrail
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -33,7 +34,8 @@ func (e *mixedStateError) Error() string {
 }
 
 // explainMixedState adds the steps that restore both plans, if Git caused the refusal.
-// Any other mix keeps its plain refusal.
+// Without such steps, it names temporary files that can be the cause. Any other mix keeps
+// its plain refusal.
 func explainMixedState(refusal error, lockFirst bool) error {
 	var mixed *mixedStateError
 	if !errors.As(refusal, &mixed) {
@@ -48,12 +50,36 @@ func explainMixedState(refusal error, lockFirst bool) error {
 	}
 	steps := s.mixedStateSteps()
 	if steps == "" {
+		steps = leftoverStep(stagedFilesBelow(mixed.at)...)
+	}
+	if steps == "" {
 		return refusal
 	}
 	if lockFirst {
 		steps = s.unlessLocked(steps)
 	}
 	return fmt.Errorf("%w; %s", refusal, steps)
+}
+
+// stagedFilesBelow lists the files under root that have the name of a temporary file.
+func stagedFilesBelow(root string) []string {
+	var found []string
+	_ = filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() && strings.HasPrefix(entry.Name(), stagedFilePrefix) {
+			found = append(found, filepath.ToSlash(name))
+		}
+		return nil
+	})
+	return found
+}
+
+// leftoverStep covers temporary files that a recovery by an older build left behind. Their
+// names prove nothing, so only the user can decide about them (T-510).
+func leftoverStep(files ...string) string {
+	if len(files) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("a killed Taskrail command can leave temporary files like %q; make sure that no Taskrail process is running, move them to a place outside this worktree, keep them until `taskrail validate` passes, and run the command again", files)
 }
 
 // unlessLocked holds the steps back while a command may still write the files they move.

@@ -512,6 +512,9 @@ bytes. An unfinished file is removed whatever it holds. If a finished file has o
 bytes, `recover` refuses with `write_conflict`, keeps the file, and asks you to move it
 away. Files whose name proves nothing stay where they are, with one exception: a second
 name of a file in the same directory, which is what older versions left between two steps.
+If such a file causes the refusal `mixed committed/local Taskrail state` or `contains
+adopter-owned content`, for example because an older version recovered the project, the
+message usually names it and says to move it out of the worktree.
 
 Recovery requires the repository mutation lock, acquired naming exactly the
 retained transaction: any holder — live or abandoned — refuses with `lock_held`

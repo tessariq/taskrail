@@ -522,6 +522,14 @@ func (s *Service) unexpectedLocalSkillFiles(subtree string, expected map[string]
 	return unexpected, nil
 }
 
+func unexpectedSkillError(destination string) error {
+	refusal := fmt.Errorf("local skill destination %s contains adopter-owned content", destination)
+	if strings.HasPrefix(path.Base(destination), stagedFilePrefix) {
+		return fmt.Errorf("%w; %s", refusal, leftoverStep(destination))
+	}
+	return refusal
+}
+
 func localSkillObservedEntryType(mode fs.FileMode) string {
 	switch {
 	case mode.IsRegular():

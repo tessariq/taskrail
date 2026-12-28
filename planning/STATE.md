@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-28T00:24:30Z"
+updated_at: "2026-12-28T00:52:22Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-513-recover-half-published-files at 2026-12-28T00:24:30Z id 34bd22d01b987cff80a02e97ba670a1c
-last_verification_id: 34bd22d01b987cff80a02e97ba670a1c
-last_verified_completion_id: bb9cf32bba23c03dca398fcea0bffa78
+last_verification_result: pass for T-510-remove-temporary-files-after-recovery at 2026-12-28T00:52:22Z id d47b464db90d744cac9d2a7006424395
+last_verification_id: d47b464db90d744cac9d2a7006424395
+last_verified_completion_id: 4b660e48d7f85d6ea448bfc1a95cfcb2
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-513-recover-half-published-files at 2026-12-28T00:24:30Z id 34bd22d01b987cff80a02e97ba670a1c
+- pass for T-510-remove-temporary-files-after-recovery at 2026-12-28T00:52:22Z id d47b464db90d744cac9d2a7006424395
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 133
 - in_progress: 0
-- completed: 445
+- completed: 446
 - blocked: 0
 - cancelled: 0
