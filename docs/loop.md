@@ -104,11 +104,34 @@ endings counts as unchanged, because Git attributes can convert it. Edits of
 `STATE.md` are never published, because Taskrail projects it again from the
 integration head.
 
+**A conflict child must not stage conflict markers of the replay.** `git add`
+accepts a file that still contains them. Taskrail therefore records the marker
+lines that Git wrote into the conflicted files, and looks for these lines in every
+file that the resolution changes. If it finds one, the candidate is
+`integration_failed`, and the reason names the file. This works for each conflict
+style, marker size, and line ending. A line with the same text does not count if
+the worker's commit or its parent has it in a file which that commit changes, or if
+the integration head has it in a file which the replay or the resolution changes.
+Documentation that already shows markers is therefore safe. The rule has these
+limits:
+
+- If one of those files already has a line such as `=======` under a heading, or
+  `<<<<<<< HEAD` in a tutorial, Taskrail does not notice when the child forgets only
+  that line, in any file. It does notice a forgotten `>>>>>>>` line, because Git
+  names the worker's commit there.
+- A child that adds a new line with the text of a marker that Git wrote is
+  rejected, for example a heading with the underline `=======`.
+- Taskrail does not find marker lines that the child changed, for example by
+  indenting them. It also misses markers in an encoding such as UTF-16
+  (`working-tree-encoding`) and in files that a Git filter such as Git LFS stores in
+  another form.
+- A custom merge driver can write markers that do not name the commit. If a file
+  already shows exactly the same lines, they are not found.
+
 The prompt of a conflict child names the task, its spec, the worker's commit, and
 the conflicted files, and says what gets the candidate rejected. Each file name is
 in double quotes on its own line, with backslash escapes, also for non-ASCII
-letters. Taskrail does not detect conflict markers that the child stages; only
-`--check` or your aggregate child can. The prompt also names the worker's verification reports by a path
+letters. The prompt also names the worker's verification reports by a path
 relative to the integration clone, such as
 `../worker-02/planning/artifacts/verify/<task-id>`, because Git normally ignores
 them. If the child runs in a sandbox, give it read-only access to that directory. `$TASKRAIL` is empty in

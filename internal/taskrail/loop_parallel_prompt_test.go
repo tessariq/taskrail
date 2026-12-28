@@ -53,7 +53,7 @@ func TestParallelIntegrationPromptTellsEachRoleItsContext(t *testing.T) {
 "{{TASK_ID}}"
 "\xff"`
 	builtin := render(conflict)
-	for _, want := range []string{"Task ID: T-001-ready\n", "planning/tasks/T-001-ready.md\n", "Spec version: v0.1.0\n", "specs/v0.1.0.md\n", "c0ffee\n", evidence + "\n", "\n" + files + "\n"} {
+	for _, want := range []string{"Task ID: T-001-ready\n", "planning/tasks/T-001-ready.md\n", "Spec version: v0.1.0\n", "specs/v0.1.0.md\n", "c0ffee\n", evidence + "\n", "\n" + files + "\n", "- stage a line with the text of a conflict marker"} {
 		if !strings.Contains(builtin, want) {
 			t.Errorf("conflict prompt lacks %q:\n%s", want, builtin)
 		}

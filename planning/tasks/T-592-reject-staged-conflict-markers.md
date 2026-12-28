@@ -1,11 +1,16 @@
 ---
 id: T-592-reject-staged-conflict-markers
 title: Reject conflict markers that a child stages
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#parallel-isolated-clone-batches
 dependencies: []
-updated_at: "2026-12-28T07:04:55Z"
+updated_at: "2026-12-28T08:40:48Z"
+completion_id: "b7af939368ee7a26cd0c5eca771e5b7d"
+last_verification_id: "38715d0e25c503011d27070c9ed0a856"
+last_verification_result: pass
+last_verified_at: "2026-12-28T08:40:48Z"
+last_verified_completion_id: "b7af939368ee7a26cd0c5eca771e5b7d"
 ---
 
 # T-592-reject-staged-conflict-markers Reject conflict markers that a child stages
@@ -36,3 +41,6 @@ Outcome: a batch does not publish conflict markers that the replay wrote and the
 - Real CLI with scripted children: stage a file without resolving it, resolve only one of two hunks, and resolve a file whose text legitimately shows markers.
 
 ## Implementation Notes
+
+- 2026-12-28T08:40:47Z: Before a conflict child starts, Taskrail records the marker lines that Git wrote into the conflicted files. After the rebuild it rejects a resolution that has one of them in any changed file and names the file. Lines that the candidate, its parent, or HEAD already has in a changed file do not count. docs/loop.md lists the limits.
+- 2026-12-28T08:40:48Z: verification pass id 38715d0e25c503011d27070c9ed0a856 previous none completion b7af939368ee7a26cd0c5eca771e5b7d

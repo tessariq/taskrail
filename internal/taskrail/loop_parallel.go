@@ -461,63 +461,6 @@ func (s *Service) checkParallelCandidate(ctx context.Context, snapshot LoopPrefl
 	return err
 }
 
-// loopParallelResolveReplayConflict hands a semantic cherry-pick conflict to an
-// integration child and accepts its resolution only when the bound head is
-// unchanged, no unmerged paths remain, and the planning inputs are staged, valid,
-// and as the replay produced them. Only the staged tree then moves on into a
-// rebuilt clone.
-func (s *Service) loopParallelResolveReplayConflict(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot, clone *parallelIntegrationClone, commit string, worker *ParallelWorker, replayErr error, replayOutput []byte, stdout, stderr io.Writer) (*ParallelIntegrationChild, error) {
-	root, head := clone.root, clone.head
-	service, prepareErr := prepareParallelSemanticConflict(root)
-	if prepareErr != nil {
-		return nil, fmt.Errorf("prepare semantic replay conflict: %w", prepareErr)
-	}
-	plan, planErr := readParallelReplayedPlan(service)
-	if planErr != nil {
-		return nil, planErr
-	}
-	binding, bindingErr := parallelConflictBinding(root, worker)
-	if bindingErr != nil {
-		return nil, bindingErr
-	}
-	unresolved := fmt.Errorf("replay candidate %s: %w: %s", commit, replayErr, strings.TrimSpace(string(replayOutput)))
-	if len(binding.conflictPaths) == 0 {
-		// Git failed before it merged, for example because of a merge driver, so
-		// the plan above lacks the worker's changes.
-		return nil, unresolved
-	}
-	child, childErr := s.runParallelIntegrationChild(ctx, invocation, snapshot, root, worker, binding, stdout, stderr)
-	if childErr != nil {
-		return child, childErr
-	}
-	currentHead, headErr := gitCommand(root, "rev-parse", "HEAD")
-	if headErr != nil {
-		return child, fmt.Errorf("read integration head after conflict child: %w", headErr)
-	}
-	if strings.TrimSpace(currentHead) != head {
-		return child, parallelRejection{fmt.Errorf("conflict child changed bound integration head %s", head)}
-	}
-	conflicts, conflictsErr := parallelConflictedFiles(root)
-	if child.Outcome != "pass" || len(conflicts) != 0 {
-		return child, parallelRejection{unresolved}
-	}
-	if conflictsErr != nil {
-		return child, conflictsErr
-	}
-	if err := plan.requireUnchanged(); err != nil {
-		return child, err
-	}
-	if _, err := prepareParallelCandidateCommit(root); err != nil {
-		return child, err
-	}
-	if err := clone.rebuildWithStagedTree(); err != nil {
-		return child, err
-	}
-	// Until the rebuild, a hook or replace ref of the child could still change or
-	// hide the plan.
-	return child, plan.requireUnchanged()
-}
-
 var errLoopGitConfigChanged = errors.New("Git configuration changed")
 
 // runParallelIntegrationChild returns no child when its prompt cannot be rendered

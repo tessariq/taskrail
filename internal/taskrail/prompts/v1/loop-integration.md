@@ -48,12 +48,19 @@ Keep what both sides deliver. Meet every acceptance criterion of the task, and
 never remove a test just to make the checks pass. Edit only product, test, and
 documentation files, and only as far as this conflict needs. Do not bring in work
 of other workers that is not in HEAD. Run the affected tests, then stage the
-resolution with `git add` and do not commit it. Taskrail does not look for conflict
-markers, so never stage a file that still contains them.
+resolution with `git add` and do not commit it. `git add` also accepts a file that
+still contains conflict markers. So first remove every marker line that Git wrote:
+the lines that start with `<<<<<<<`, `|||||||`, or `>>>>>>>`, and the line of only
+`=======` between the two sides. A repository can set another length for them.
 
 Taskrail rejects the candidate if you:
 
 - leave a conflicted file unmerged in the index, or exit with a nonzero status
+- stage a line with the text of a conflict marker that Git wrote in this replay, in
+  any file and even if you wrote the line yourself. A line is allowed, such as an
+  example in documentation, if the candidate or its parent has it in a file that the
+  candidate changes, or HEAD has it in a file that this replay or you change. For a
+  new heading, use an underline of another length than Git's `=======`
 - commit, or move HEAD in another way
 - add, change, rename, or delete a task or other planning file, a spec, a
   replacement prompt, or `.taskrail/config.yml`

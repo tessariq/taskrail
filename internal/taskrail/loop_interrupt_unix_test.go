@@ -473,6 +473,7 @@ func TestParallelInterruptKeepsConflictResultRejected(t *testing.T) {
 echo edited >>planning/tasks/T-002-ready.md; git add planning; tree=$(git write-tree)
 git replace "$tree:planning/tasks" "$tasks"; git read-tree "$tree"; git checkout-index --force --all`, "changed: planning/tasks/T-002-ready.md"},
 		{"unmerged path", ":", "replay candidate"},
+		{"staged markers", "git add first.txt", "conflict markers that Git wrote during the replay: first.txt"},
 		{"moved head", resolve + "git -c user.name=Test -c user.email=test@example.com commit --quiet -m moved", "changed bound integration head"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

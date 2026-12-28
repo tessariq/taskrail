@@ -36,6 +36,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- Parallel `loop` rejects a candidate as `integration_failed` if the child that resolves its
+  conflict stages conflict markers that Git wrote, and names the file. Before, `git add` on an
+  unresolved file was enough for `batch_pass`, and the branch got the markers unless a check
+  noticed. Documentation that already shows such markers is accepted.
 - Parallel `loop` tells the child that resolves a conflict which task, spec, commit, and files
   it works on, where the worker's verification reports are, and which changes get the candidate
   rejected. Before, the prompt contained none of this. File names are now quoted, one per line.
