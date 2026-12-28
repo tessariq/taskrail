@@ -70,12 +70,8 @@ func TestValidateWorkflowFileEvidenceResolvesPublishedReviewWithoutAliases(t *te
 	}
 
 	aliasRoot := filepath.Join(repo, "planning", "reviews", "spec")
-	if err := os.MkdirAll(filepath.Dir(aliasRoot), 0o755); err != nil {
-		t.Fatalf("mkdir reviews: %v", err)
-	}
-	if err := os.Symlink(filepath.Join(repo, "planning", "artifacts"), aliasRoot); err != nil {
-		t.Fatalf("symlink review root: %v", err)
-	}
+	writeFile(t, filepath.Join(repo, "planning", "artifacts", "proposal.json"), "proposal\n")
+	linkDirectory(t, aliasRoot, filepath.Join(repo, "planning", "artifacts"))
 	err := ValidateWorkflowFileEvidence(workflowFileReport(head, "planning/reviews/spec/proposal.json", reviewDigestA), context)
 	if err == nil || !strings.Contains(err.Error(), "regular published review") {
 		t.Fatalf("review alias error = %v, want no-follow refusal", err)

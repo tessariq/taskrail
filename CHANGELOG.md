@@ -43,6 +43,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   link that later commands do not accept, such as a linked `specs/README.md`. It names the link
   and the step that helps. Before, it reported success, and then `next`, `start`, and `task new`
   refused. `validate` now reports such a link in a layout 2 plan, and so do dry runs.
+- On a local Windows drive, commands that change a plan refuse a file behind a junction that leads
+  out of the repository, such as a `planning/tasks` junction to another folder. Before, they
+  followed it and wrote there.
 - `taskrail init` with skills behind a link, such as a linked `.claude/skills`, refuses before any
   write and prints steps that keep the link. Before, it failed halfway or blocked the upgrade.
 - `taskrail init` finishes a first `init` that failed or was killed, and works where empty

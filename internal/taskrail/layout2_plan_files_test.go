@@ -1,12 +1,15 @@
 package taskrail
 
 import (
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/tessariq/taskrail/internal/repotx"
 )
 
 // requireUpgradeRefusal checks that preview and apply both refuse with wants, and that
@@ -119,6 +122,30 @@ func TestLinkedPlanFiles(t *testing.T) {
 			}
 			applyUpgrade(t, repo)
 		})
+	}
+}
+
+// Go does not follow a Windows junction where it follows a symlink, so a writer took this
+// directory for one of the repository, and wrote there.
+func TestWriterRefusesATasksDirectoryOutside(t *testing.T) {
+	t.Parallel()
+	repo, outside := seedLayout1Repo(t), filepath.Join(t.TempDir(), "tasks")
+	markCurrentLayout(t, repo)
+	writeTask(t, repo, "T-001-example", "Example", "todo", "high", "specs/v0.1.0.md#summary", nil)
+	tasks := filepath.Join(repo, "planning", "tasks")
+	if err := os.Rename(tasks, outside); err != nil {
+		t.Fatal(err)
+	}
+	linkDirectory(t, tasks, outside)
+	before := treeDigest(t, outside)
+
+	_, err := layout1Service(t, repo).CreateTask(CreateTaskInput{Title: "New", Slug: "new", SpecRef: "specs/v0.1.0.md#summary"})
+	var refusal *repotx.Error
+	if !errors.As(err, &refusal) || refusal.Kind != repotx.KindOutsideRepository {
+		t.Errorf("task new = %v, want a refusal of the directory outside", err)
+	}
+	if treeDigest(t, outside) != before {
+		t.Error("task new wrote outside the repository")
 	}
 }
 

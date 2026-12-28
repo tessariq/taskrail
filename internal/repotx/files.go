@@ -39,7 +39,7 @@ func fsCause(err error) error {
 // compares real directories against it, so a symlinked component cannot make a
 // path that passed the lexical containment check land somewhere else.
 func resolveRoot(root string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(root)
+	resolved, err := EvalLinks(root)
 	if err != nil {
 		return "", failure(KindOutsideRepository, nil,
 			fmt.Errorf("resolve repository root %s: %w", root, err))
@@ -53,6 +53,27 @@ func inside(root, path string) bool {
 		return false
 	}
 	return relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+// contains reports whether a path without links is in root. The names decide it unless
+// the drives differ on Windows: a path behind a junction starts with the drive of its
+// volume, while root keeps a drive letter made by subst or for a network share.
+func contains(root, resolved string) bool {
+	if strings.EqualFold(filepath.VolumeName(root), filepath.VolumeName(resolved)) {
+		return inside(root, resolved)
+	}
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return false
+	}
+	for current := resolved; ; current = filepath.Dir(current) {
+		if info, err := os.Stat(current); err == nil && os.SameFile(info, rootInfo) {
+			return true
+		}
+		if filepath.Dir(current) == current {
+			return false
+		}
+	}
 }
 
 // publishTo creates the candidate's parent directory and then proves the real
@@ -99,7 +120,7 @@ func proveContained(root string, p Path, directory string) error {
 	if err != nil {
 		return err
 	}
-	if !inside(root, resolved) {
+	if !contains(root, resolved) {
 		return failure(KindOutsideRepository, nil, fmt.Errorf(
 			"%s path %q resolves through %s, outside repository %s",
 			p.Kind, p.Reported, resolved, root))
@@ -112,7 +133,7 @@ func proveContained(root string, p Path, directory string) error {
 // directory that has not been created yet.
 func existingAncestor(reported, path string) (string, error) {
 	for current := path; ; {
-		resolved, err := filepath.EvalSymlinks(current)
+		resolved, err := EvalLinks(current)
 		if err == nil {
 			return resolved, nil
 		}
@@ -134,7 +155,7 @@ func existingAncestor(reported, path string) (string, error) {
 func resolvePath(reported, path string) (string, error) {
 	clean := filepath.Clean(path)
 	for current := clean; ; current = filepath.Dir(current) {
-		resolved, err := filepath.EvalSymlinks(current)
+		resolved, err := EvalLinks(current)
 		if err == nil {
 			suffix, relErr := filepath.Rel(current, clean)
 			if relErr != nil {
@@ -182,7 +203,7 @@ func readState(path Path) (*fileState, error) {
 }
 
 // Inspect returns the error with which a transaction refuses what is at path, so that a
-// caller can report it earlier. root must have its symlinks resolved.
+// caller can report it earlier. root must have its links resolved.
 func Inspect(root string, path Path) error {
 	if err := containedPath(root, path); err != nil {
 		return err

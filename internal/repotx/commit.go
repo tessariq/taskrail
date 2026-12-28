@@ -151,14 +151,15 @@ func containedPath(root string, path Path) error {
 	}
 	resolved, err := resolvePath(path.Reported, path.Physical)
 	if err != nil {
-		// Defer unreadable paths that are lexically contained to snapshotting,
-		// which reports complete transaction evidence for the failure.
-		if inside(root, path.Physical) {
+		// Nothing can be read through such a path. Leave it to snapshotting, which
+		// reports complete transaction evidence, and to publication, which proves the
+		// directory again. A file that can be read needs the proof here.
+		if _, statErr := os.Stat(path.Physical); statErr != nil && inside(root, path.Physical) {
 			return nil
 		}
 		return err
 	}
-	if !inside(root, resolved) {
+	if !contains(root, resolved) {
 		return failure(KindOutsideRepository, nil, fmt.Errorf(
 			"%s path %q resolves to %s, outside repository %s",
 			path.Kind, path.Reported, resolved, root))

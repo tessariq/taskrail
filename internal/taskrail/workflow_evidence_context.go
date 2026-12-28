@@ -108,7 +108,8 @@ func readPublishedReview(context WorkflowEvidenceContext, logicalPath string) ([
 		if err != nil {
 			return nil, fmt.Errorf("resolve regular published review: %w", fsCause(err))
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
+		// A Windows junction is no symlink for Go, but no directory either.
+		if info.Mode()&os.ModeSymlink != 0 || (current != physical && !info.IsDir()) {
 			return nil, fmt.Errorf("path does not resolve to a regular published review")
 		}
 	}

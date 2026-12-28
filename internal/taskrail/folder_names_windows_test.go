@@ -59,7 +59,7 @@ func TestDiscoverPathsThroughAJunction(t *testing.T) {
 	}
 	makeJunction(t, filepath.Join(repo, ".taskrail", "local"), outside)
 	for _, start := range []string{repo, root} {
-		if paths, err := DiscoverPaths(start); err == nil || !strings.Contains(err.Error(), filepath.Join(repo, ".taskrail", "local")) {
+		if paths, err := DiscoverPaths(start); err == nil || !strings.Contains(err.Error(), ".taskrail/local is a link to ") {
 			t.Errorf("junction inside the repository from %s: %+v, %v", start, paths, err)
 		}
 	}
