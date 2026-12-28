@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-28T01:58:52Z"
+updated_at: "2026-12-28T02:16:13Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-572-refuse-an-unsupported-git-in-loops at 2026-12-28T01:58:52Z id fe0ba1c2ffe332542d2b64479d48e908
-last_verification_id: fe0ba1c2ffe332542d2b64479d48e908
-last_verified_completion_id: a9cad46fbcaeba0d85ca027cd739c0fc
+last_verification_result: pass for T-541-report-promotion-blocked-by-linked-worktrees at 2026-12-28T02:16:13Z id cae3f6841016dac4482ebff52e3ad827
+last_verification_id: cae3f6841016dac4482ebff52e3ad827
+last_verified_completion_id: 42e2f2760652860786204a7835dd441e
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-572-refuse-an-unsupported-git-in-loops at 2026-12-28T01:58:52Z id fe0ba1c2ffe332542d2b64479d48e908
+- pass for T-541-report-promotion-blocked-by-linked-worktrees at 2026-12-28T02:16:13Z id cae3f6841016dac4482ebff52e3ad827
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 134
+- todo: 133
 - in_progress: 0
-- completed: 447
+- completed: 448
 - blocked: 0
 - cancelled: 0
