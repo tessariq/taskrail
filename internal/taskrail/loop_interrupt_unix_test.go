@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -467,6 +468,10 @@ func TestParallelInterruptKeepsConflictResultRejected(t *testing.T) {
 	const resolve = "git checkout --quiet --theirs -- first.txt && git add first.txt\n"
 	for _, tc := range []struct{ name, child, want string }{
 		{"unstaged planning edit", resolve + "echo edited >>planning/tasks/T-002-ready.md", "not staged"},
+		// The replace ref shows the original tasks until the clone is rebuilt.
+		{"hidden planning edit", resolve + `tasks=$(git rev-parse HEAD:planning/tasks)
+echo edited >>planning/tasks/T-002-ready.md; git add planning; tree=$(git write-tree)
+git replace "$tree:planning/tasks" "$tasks"; git read-tree "$tree"; git checkout-index --force --all`, "changed: planning/tasks/T-002-ready.md"},
 		{"unmerged path", ":", "replay candidate"},
 		{"moved head", resolve + "git -c user.name=Test -c user.email=test@example.com commit --quiet -m moved", "changed bound integration head"},
 	} {
@@ -483,6 +488,21 @@ func TestParallelInterruptKeepsConflictResultRejected(t *testing.T) {
 				t.Errorf("worker = %s %+v, want %q; interrupt = %+v", worker.Outcome, worker.Violations, tc.want, batch.interrupt)
 			}
 		})
+	}
+}
+
+// T-583: when Git fails before it merges, the index lacks the worker's changes,
+// so a child could only resolve something that loses them.
+func TestParallelReplayFailureWithoutConflictStartsNoChild(t *testing.T) {
+	shimGit(t, "cherry-pick", "echo broken driver >&2; exit 1")
+
+	batch, _ := integrateParallelFixtures(t, context.Background(), LoopInvocation{MaxIterations: 1, Child: []string{"true"}},
+		[]parallelFixture{{"T-001-ready", map[string]string{"first.txt": "first"}}})
+
+	worker := batch.Workers[0]
+	started := slices.ContainsFunc(batch.Integration.Children, func(child ParallelIntegrationChild) bool { return child.Role == "conflict_resolution" })
+	if worker.Outcome != "integration_failed" || len(worker.Violations) != 1 || !strings.Contains(worker.Violations[0].Message, "broken driver") || started {
+		t.Errorf("worker = %s %+v, children = %+v, want Git's error and no conflict child", worker.Outcome, worker.Violations, batch.Integration.Children)
 	}
 }
 

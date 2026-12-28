@@ -96,7 +96,8 @@ keeps the integration workspace and reports unpublished tasks as pending.
 `--keep-workspaces never` removes it and warns that unpublished work may be lost.
 Every replayed candidate must pass repository validation before its integration
 commit. Conflict-resolution children must also leave HEAD unchanged, resolve
-every unmerged path, and stage their planning, spec, and config changes.
+every unmerged path, and leave planning files, specs, prompts, and config as the
+replay produced them, except for `STATE.md`, which Taskrail projects again.
 Otherwise that candidate is rejected and rolled back to the prior integration
 head; earlier and later independent successes can still publish.
 

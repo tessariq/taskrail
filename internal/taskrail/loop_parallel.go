@@ -458,16 +458,28 @@ func (s *Service) checkParallelCandidate(ctx context.Context, snapshot LoopPrefl
 
 // loopParallelResolveReplayConflict hands a semantic cherry-pick conflict to an
 // integration child and accepts its resolution only when the bound head is
-// unchanged, no unmerged paths remain, and the planning inputs it left are valid
-// and staged. Only the staged tree then moves on into a rebuilt clone.
+// unchanged, no unmerged paths remain, and the planning inputs are staged, valid,
+// and as the replay produced them. Only the staged tree then moves on into a
+// rebuilt clone.
 func (s *Service) loopParallelResolveReplayConflict(ctx context.Context, invocation LoopInvocation, snapshot LoopPreflightSnapshot, clone *parallelIntegrationClone, commit string, worker *ParallelWorker, replayErr error, replayOutput []byte, stdout, stderr io.Writer) (*ParallelIntegrationChild, error) {
 	root, head := clone.root, clone.head
-	if prepareErr := prepareParallelSemanticConflict(root); prepareErr != nil {
+	service, prepareErr := prepareParallelSemanticConflict(root)
+	if prepareErr != nil {
 		return nil, fmt.Errorf("prepare semantic replay conflict: %w", prepareErr)
+	}
+	plan, planErr := readParallelReplayedPlan(service)
+	if planErr != nil {
+		return nil, planErr
 	}
 	binding, bindingErr := parallelConflictBinding(root, worker)
 	if bindingErr != nil {
 		return nil, bindingErr
+	}
+	unresolved := fmt.Errorf("replay candidate %s: %w: %s", commit, replayErr, strings.TrimSpace(string(replayOutput)))
+	if binding.conflictPaths == "" {
+		// Git failed before it merged, for example because of a merge driver, so
+		// the plan above lacks the worker's changes.
+		return nil, unresolved
 	}
 	child, childErr := s.runParallelIntegrationChild(ctx, invocation, snapshot, root, worker, binding, stdout, stderr)
 	if childErr != nil {
@@ -480,17 +492,24 @@ func (s *Service) loopParallelResolveReplayConflict(ctx context.Context, invocat
 	if strings.TrimSpace(currentHead) != head {
 		return child, parallelRejection{fmt.Errorf("conflict child changed bound integration head %s", head)}
 	}
-	unresolved := fmt.Errorf("replay candidate %s: %w: %s", commit, replayErr, strings.TrimSpace(string(replayOutput)))
 	if child.Outcome != "pass" || parallelUnmergedPaths(root) != "" {
 		return child, parallelRejection{unresolved}
 	}
 	if parallelUnmerged(root) {
 		return child, unresolved
 	}
+	if err := plan.requireUnchanged(); err != nil {
+		return child, err
+	}
 	if _, err := prepareParallelCandidateCommit(root); err != nil {
 		return child, err
 	}
-	return child, clone.rebuildWithStagedTree()
+	if err := clone.rebuildWithStagedTree(); err != nil {
+		return child, err
+	}
+	// Until the rebuild, a hook or replace ref of the child could still change or
+	// hide the plan.
+	return child, plan.requireUnchanged()
 }
 
 var errLoopGitConfigChanged = errors.New("Git configuration changed")
@@ -696,54 +715,6 @@ func parallelChildPassed(execution loopChildExecution) bool {
 func parallelUnmerged(root string) bool {
 	output, err := exec.Command("git", "-C", root, "diff", "--name-only", "--diff-filter=U").Output()
 	return err != nil || strings.TrimSpace(string(output)) != ""
-}
-
-func prepareParallelSemanticConflict(root string) error {
-	service, err := NewService(root)
-	if err != nil {
-		return err
-	}
-	state := service.reportedStatePath()
-	output, err := exec.Command("git", "-C", root, "diff", "--name-only", "--diff-filter=U").Output()
-	if err != nil {
-		return err
-	}
-	for _, path := range strings.Fields(string(output)) {
-		if path != state {
-			continue
-		}
-		if output, err := exec.Command("git", "-C", root, "checkout", "--ours", "--", state).CombinedOutput(); err != nil {
-			return fmt.Errorf("restore aggregate state: %w: %s", err, strings.TrimSpace(string(output)))
-		}
-		if output, err := exec.Command("git", "-C", root, "add", "--", state).CombinedOutput(); err != nil {
-			return fmt.Errorf("stage aggregate state: %w: %s", err, strings.TrimSpace(string(output)))
-		}
-	}
-	return nil
-}
-
-// repairParallelStateConflict accepts only the generated aggregate projection;
-// task and product conflicts remain semantic candidate failures.
-func repairParallelStateConflict(root string) error {
-	service, err := NewService(root)
-	if err != nil {
-		return err
-	}
-	state := service.reportedStatePath()
-	output, err := exec.Command("git", "-C", root, "diff", "--name-only", "--diff-filter=U").Output()
-	if err != nil || strings.TrimSpace(string(output)) != state {
-		return fmt.Errorf("conflict is not limited to generated state")
-	}
-	if output, err := exec.Command("git", "-C", root, "checkout", "--ours", "--", state).CombinedOutput(); err != nil {
-		return fmt.Errorf("restore aggregate state: %w: %s", err, strings.TrimSpace(string(output)))
-	}
-	if output, err := exec.Command("git", "-C", root, "add", "--", state).CombinedOutput(); err != nil {
-		return fmt.Errorf("stage aggregate state: %w: %s", err, strings.TrimSpace(string(output)))
-	}
-	if output, err := exec.Command("git", "-C", root, "cherry-pick", "--quit").CombinedOutput(); err != nil {
-		return fmt.Errorf("clear replay state: %w: %s", err, strings.TrimSpace(string(output)))
-	}
-	return nil
 }
 
 func parallelWorktreeDigest(root string) (string, error) {

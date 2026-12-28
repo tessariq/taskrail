@@ -36,6 +36,16 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- Parallel `loop` rejects a candidate as `integration_failed` if the child that resolves its
+  conflict loses or changes anything in the plan, and names the file. Before, the batch could
+  report a task as integrated although it was still `todo`, or publish a lifted hold or an
+  edited task, spec, prompt, or config. The child's edits of `STATE.md` are never published.
+- Parallel `loop` rejects a candidate if Git fails to replay it without leaving a conflict,
+  for example because a merge driver crashed. Before, the batch could report its task as
+  integrated although it was still `todo`.
+- Parallel `loop` resolves a conflict in `STATE.md` itself if the name of the planning
+  directory contains a space or a non-ASCII letter. Before, it could hand that conflict to
+  the child, and the candidate failed unless the child resolved it.
 - `loop` and `loop --dry-run` refuse with `unsupported` if the installed Git is too old for
   the loop. Before, a parallel loop with Git older than 2.29 could run its tasks and then fail
   to publish them. Parallel loops need Git 2.29, sequential loops with `--check` 2.15, and

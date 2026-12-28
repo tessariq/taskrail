@@ -1,11 +1,16 @@
 ---
 id: T-583-reject-plan-edits-of-a-conflict-child
 title: Reject plan edits of a conflict child
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#parallel-isolated-clone-batches
 dependencies: []
-updated_at: "2026-12-28T04:04:02Z"
+updated_at: "2026-12-28T06:16:27Z"
+completion_id: "bcda8b9ff0e0fd275434d9692419a8be"
+last_verification_id: "d328adc8b1524e686f1417a5365897c1"
+last_verification_result: pass
+last_verified_at: "2026-12-28T06:16:27Z"
+last_verified_completion_id: "bcda8b9ff0e0fd275434d9692419a8be"
 ---
 
 # T-583-reject-plan-edits-of-a-conflict-child Reject plan edits of a conflict child
@@ -45,3 +50,6 @@ the worker delivered and no others.
 - Real CLI with scripted children: resolve one conflict correctly, restore `planning/`, lift a hold, weaken the acceptance criteria, edit the spec, and edit the config. Then run a second loop.
 
 ## Implementation Notes
+
+- 2026-12-28T06:16:27Z: A conflict child's resolution must leave the plan as the replay produced it, checked before and after the clone is rebuilt. A replay that fails without a conflict starts no child.
+- 2026-12-28T06:16:27Z: verification pass id d328adc8b1524e686f1417a5365897c1 previous none completion bcda8b9ff0e0fd275434d9692419a8be

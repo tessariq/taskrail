@@ -86,12 +86,28 @@ can proceed. Before each integration commit, Taskrail also runs repository
 validation on the exact tree it is about to commit, including one resolved by a
 conflict child. No planning file, spec, or Taskrail config change may be left
 unstaged, and ignored files there count too; untracked files under
-`planning/artifacts/` may stay unstaged but must still pass validation. A
+`planning/artifacts/` may stay untracked but must still pass validation. A
 candidate that fails either rule is `integration_failed`. The integration commit
 must then have exactly that validated tree and the author, committer, and message
 of the worker's commit, apart from blank lines around the message. Your own
 global Git hooks still run, and a candidate whose commit they change is
 `integration_failed` too.
+
+**A conflict child must not change the plan.** It may resolve only product, test,
+and documentation files. Taskrail records how Git merged the planning files,
+specs, replacement prompts, and `.taskrail/config.yml` before the child starts,
+and compares what the child staged with that. If a file was added, changed,
+renamed, deleted, or got another mode, the candidate is `integration_failed`, and
+the reason names the file. This includes files under `planning/artifacts/` if your
+repository does not ignore them. A text file that differs only in LF or CRLF line
+endings counts as unchanged, because Git attributes can convert it. Edits of
+`STATE.md` are never published, because Taskrail projects it again from the
+integration head.
+
+If the replay conflicts in the plan itself, other than in `STATE.md`, or Git fails
+before it can merge, Taskrail rejects the candidate without starting a child.
+Workers can each create follow-up tasks without a conflict, because Taskrail gives
+these tasks different numbers.
 
 Taskrail recreates the integration clone, including its `.git` directory, from a
 private copy in which no child or check runs. It does so before each candidate,

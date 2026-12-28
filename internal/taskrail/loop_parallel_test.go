@@ -781,7 +781,9 @@ func writeParallelConflictLeftovers(conflictMode string) error {
 		return os.WriteFile(filepath.Join("planning", "AUTONOMY.tsv"), []byte("legacy\n"), 0o600)
 	case "resolve":
 		artifacts := filepath.Join("planning", "artifacts")
-		return errors.Join(os.MkdirAll(artifacts, 0o700), os.WriteFile(filepath.Join(artifacts, "local.tsv"), []byte("local\n"), 0o600))
+		// Losing STATE.md is harmless, because Taskrail projects it again.
+		return errors.Join(exec.Command("git", "rm", "--quiet", "--force", "planning/STATE.md").Run(),
+			os.MkdirAll(artifacts, 0o700), os.WriteFile(filepath.Join(artifacts, "local.tsv"), []byte("local\n"), 0o600))
 	case "unstaged":
 		// The flag hides this edit from Git status and from a plain reset.
 		hidden := filepath.Join("planning", "tasks", "T-003-ready.md")
