@@ -36,6 +36,22 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `taskrail init` finishes a first `init` that failed or was killed, and works where empty
+  `planning`, `planning/tasks`, or `specs` directories exist. Before, it reported
+  `adopted existing layout`, wrote only a layout 1 marker, and left an invalid project that no
+  printed step repaired. For projects already in that state,
+  `taskrail init --apply --confirm-quiescent` now creates the missing starter files. In a
+  layout 1 project in use, it creates a missing `specs/README.md`.
+- `taskrail init` and `taskrail retrofit` refuse before any write, and name the reason, if the
+  project would lack files of its layout or its `STATE.md` belongs to another layout. Before,
+  they reported success and `validate` failed. `retrofit` leaves an older plan to `init`.
+- `taskrail init` restores a layout 2 marker, not a layout 1 marker, for a layout 2 plan whose
+  `.taskrail/config.yml` was deleted.
+- `taskrail init` with a custom `specs_dir` in `.taskrail/config.yml` creates a `STATE.md` that
+  points to the starter spec in that directory. Before, the project was invalid, and one from
+  v0.4.0 could not be upgraded. The upgrade now corrects the path.
+- The layout 2 upgrade works in a clone of a project without tasks. Before, it failed because Git
+  does not keep the empty `planning/tasks` directory.
 - `loop` works with `rerere.enabled=true` in your Git configuration. Before, every parallel
   loop ended as `batch_failed`, and a sequential loop could end as `invalid_postflight`
   after its commit, usually the first one in a repository. Parallel `loop` does not use
@@ -109,8 +125,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
   verification report was damaged, or the last verified task was deleted, `repair`, `spec
   activate`, `review publish`, and most commands that change a task said `valid`. They
   still work, and their JSON results now list the same violations as `validate`. The
-  upgrade to layout 2 also reports a finding that it does not fix, such as a missing
-  `specs/README.md`.
+  upgrade to layout 2 also reports a finding that it does not fix, such as an active spec
+  outside `specs/`.
 - Commands that correct an old `schema_version` or a leftover `continuation_notes` in
   `STATE.md`, such as `repair --apply`, no longer report the corrected finding.
 - `recover --apply` no longer reports an invalid repository after it undid an interrupted

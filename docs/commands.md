@@ -18,7 +18,7 @@ Taskrail commands intentionally use different write conventions based on risk:
 | Class | Current examples | Effect |
 |---|---|---|
 | Read-only | `validate`, `status`, `stats`, `coverage`, `task show`, `spec list/show/diff`, `prompt list/show`, `task loop list`, `loop --dry-run`, `review show`, `lock status` | Inspect only; never rewrite tracked planning state. |
-| Mode-dependent initialization | `init` | Fresh, unmarked-standard, and current-layout adoption/repair paths may write immediately; detected migration or retrofit paths preview unless `--apply` is supplied. Fresh/adopted writes, including `--with-skills`, publish as one locked normal transaction. `--with-skills --force` backs up an edited skill as `<file>.bak.<time>` before replacing it: beside the skill in committed storage, and under `skill-backups/` in the ignored local artifacts directory (`.taskrail/local/planning/artifacts/` by default) in local storage. Layout-creating outcomes also append a marked `.gitignore` block that keeps `planning/artifacts/` output out of Git status, preserving existing user rules; marker-only adoption writes nothing else. A repository at layout 1 reports the read-only layout 2 upgrade preview instead — that upgrade publishes the same `.gitignore` candidate inside its one durable migration transaction (see [migration.md](migration.md)). |
+| Mode-dependent initialization | `init` | Fresh, unmarked-standard, and current-layout adoption/repair paths may write immediately; detected migration or retrofit paths preview unless `--apply` is supplied. Fresh/adopted writes, including `--with-skills`, publish as one locked normal transaction. Without a marker, the files decide what `init` does, see [unmarked repositories](#init-without-a-marker). `--with-skills --force` backs up an edited skill as `<file>.bak.<time>` before replacing it: beside the skill in committed storage, and under `skill-backups/` in the ignored local artifacts directory (`.taskrail/local/planning/artifacts/` by default) in local storage. Layout-creating outcomes also append a marked `.gitignore` block that keeps `planning/artifacts/` output out of Git status, preserving existing user rules; marker-only adoption writes nothing else. `init` refuses before any write if the result would lack files of its layout or have a `STATE.md` of another one. A repository at layout 1 reports the read-only layout 2 upgrade preview instead — that upgrade publishes the same `.gitignore` candidate inside its one durable migration transaction (see [migration.md](migration.md)). |
 | Preview by default | `retrofit`, `repair` | Report a candidate; `--apply` is the write opt-in. Retrofit apply publishes its complete scaffold under the repository lock, while its preview rechecks inputs without creating lock or transaction artifacts. |
 | Local semantic promotion | `local promote` | Previews ignored local specs, planning, prompts, exclusions, and installed-skill preservation with zero writes. `--apply` atomically publishes semantic bytes into committed paths, removes only their exact local sources and local-mode exclusions, and never creates a Git commit. In the same transaction it appends the marked `.gitignore` block that `init` writes, unless a rule there, or a line in an existing block, already names the artifacts directory; existing content, including uncommitted changes, stays. If that needs a write to a `.gitignore` that is a symbolic or hard link or not a regular file, preview and apply refuse. `--with-skills` separately makes only validated, unchanged managed skills visible by removing their exact exclusions. Skill backups made in local storage stay there, ignored. [Files of another worktree](#when-another-worktree-stops-a-promotion) can stop it. |
 | Apply with preview option | `task rename`, `task repoint`, `task release`, `task author`, `task dependency add/remove` | Write by default; `--dry-run` validates the candidate first. |
@@ -95,9 +95,9 @@ Taskrail they fail with `not_initialized`, write nothing, and name `taskrail ini
 repository: `init`, `retrofit`, `import` previews of an unreviewed source,
 `prompt list/show`, `lock status/clear`, and `recover`.
 
-If the project already has a `specs/` or `planning/` directory, the message says so.
+If the project already has files in `specs/` or `planning/`, the message says so.
 `taskrail init` then only previews what it would add, as it does for a `notes/`
-directory, and `--apply` writes it. `taskrail init --local` works only while `specs/` and
+directory with files, and `--apply` writes it. `taskrail init --local` works only while `specs/` and
 `planning/` hold no files. If Git would ignore the marker, or a local plan would hide files
 of another worktree, the message says which command does not work yet. Beside an
 [entry of an earlier local plan](#an-entry-of-an-earlier-local-plan), other rules apply.
@@ -107,6 +107,25 @@ A repository that lost files is not new. It counts as damaged if `.taskrail/`,
 index, or in the current commit. If both the marker and `STATE.md` are gone, these
 commands do not advise `init`, and most report the missing file. Restore the files;
 running `init` there could hide your work.
+
+### Init without a marker
+
+`taskrail init` writes `.taskrail/config.yml` last. Without that marker, the files in
+`specs/`, `planning/`, and `notes/` decide:
+
+| Files | What `init` does |
+|---|---|
+| None, or a `planning/` directory and only unchanged starter files of a first `init` that failed or was killed | Keeps them and creates the rest |
+| A `STATE.md` of layout 1, or one with recorded work, its active spec, and `specs/README.md` | Adopts the plan: writes only a marker, with the layout that `STATE.md` has |
+| Files of the project, but no plan | Previews what it would add |
+| Tasks without `STATE.md`, a `STATE.md` that is not Taskrail's, or a plan without its active spec or `specs/README.md` | Refuses, writes nothing, and names the reason |
+
+An adopted plan gets the default settings. If the plan had others, such as a custom
+`specs_dir` or `planning_dir`, restore the marker from Git before you run `init`: it does
+not look for a plan in other directories.
+
+After a kill, the next `init` first refuses because of the lock. Follow
+[`lock status`](#inspecting-and-clearing-stale-locks), then run `init` again.
 
 ### Worktrees and repositories inside another one
 

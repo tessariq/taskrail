@@ -83,7 +83,7 @@ func (s *Service) unmarkedWithoutState() bool {
 func (s *Service) initAdvice(exclude localExcludePlan) string {
 	advice := "repository is not initialized; run taskrail init, or taskrail init --local for ignored local storage"
 	for _, dir := range []string{s.paths.PlanningDir, s.paths.SpecsDir} {
-		if exists(dir) {
+		if s.holdsUserFiles(dir) {
 			advice = fmt.Sprintf("repository is not initialized, but it has a %s directory; if Taskrail created it, restore the missing files; otherwise run taskrail init to preview what Taskrail would add (taskrail init --local works only while %s and %s hold no files)",
 				s.paths.logicalManagedPath(dir), s.paths.LogicalSpecsDir, s.paths.LogicalPlanningDir)
 			break

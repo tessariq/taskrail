@@ -20,8 +20,8 @@ func newInitCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Initialize or upgrade Taskrail structure in the current repository",
-		Long: "Initialize Taskrail in an empty repository, adopt an existing unmarked " +
-			"layout, migrate an older layout to the current version, or retrofit a " +
+		Long: "Initialize Taskrail in an empty repository, finish an interrupted first " +
+			"init, adopt an existing unmarked layout, migrate an older layout to the current version, or retrofit a " +
 			"non-standard repository (one with a specs/, planning/, or notes/ " +
 			"directory) by proposing a mapping. Migration and retrofit default to a " +
 			"dry run; pass --apply to write the changes. Retrofit scaffolds the " +

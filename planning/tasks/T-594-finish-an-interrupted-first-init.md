@@ -1,11 +1,16 @@
 ---
 id: T-594-finish-an-interrupted-first-init
 title: Finish an interrupted first init
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#layout-compatibility-and-upgrade
 dependencies: []
-updated_at: "2026-12-28T13:41:32Z"
+updated_at: "2026-12-28T15:43:34Z"
+completion_id: "61c1190b9bd88b16bef86709b5cb89c0"
+last_verification_id: "23276f5ee7e72f5fc41fee05940e4a5e"
+last_verification_result: pass
+last_verified_at: "2026-12-28T15:43:34Z"
+last_verified_completion_id: "61c1190b9bd88b16bef86709b5cb89c0"
 ---
 
 # T-594-finish-an-interrupted-first-init Finish an interrupted first init
@@ -46,3 +51,6 @@ Outcome: `taskrail init` never reports success for a project that `validate` cal
 - Real CLI: the three ways above; kill `init` at every rename and link with `strace -e inject`; repeat with `--json`.
 
 ## Implementation Notes
+
+- 2026-12-28T15:43:34Z: Without a marker, init finishes its own leftovers, adopts a plan at the layout of its STATE.md, and refuses before any write if files of the layout are missing. The layout 2 upgrade completes projects that earlier builds left with only a marker.
+- 2026-12-28T15:43:34Z: verification pass id 23276f5ee7e72f5fc41fee05940e4a5e previous none completion 61c1190b9bd88b16bef86709b5cb89c0

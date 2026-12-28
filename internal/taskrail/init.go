@@ -111,14 +111,9 @@ type initPlan struct {
 }
 
 // planInit classifies the repository. A marker pinning an older layout migrates
-// and a current one is an idempotent no-op; without a marker, an existing
-// v0.1.0 layout is adopted (marker only, nothing else touched), a non-standard
-// repository with candidate directories proposes a retrofit, and an empty one
-// gets a fresh layout. A newer marker version never reaches here — readMarker
-// already refused it through the shared layout-version guard.
-//
-// Fresh creation and adoption apply unconditionally, as they always have: there
-// is nothing pre-existing for a dry run to protect.
+// and a current one is an idempotent no-op; planUnmarked decides without a marker.
+// A newer marker version never reaches here — readMarker already refused it
+// through the shared layout-version guard.
 func (s *Service) planInit(cfg LayoutConfig, hasMarker bool, apply bool) (initPlan, error) {
 	if hasMarker {
 		if cfg.LayoutVersion != legacyLayoutVersion && cfg.LayoutVersion != layout2Version {
@@ -145,42 +140,7 @@ func (s *Service) planInit(cfg LayoutConfig, hasMarker bool, apply bool) (initPl
 		})
 	}
 
-	// An absent marker records no prior layout version, which the contract
-	// reports as version 0 rather than as the version init is moving to.
-	if s.layoutExists() {
-		// Adoption marks an existing v0.1.0 tree without touching a byte of it.
-		// Its state file is still schema 1, so the marker it publishes must stay
-		// legacy; the durable layout-2 upgrade raises both together afterwards.
-		return withMarkerBytes(initPlan{
-			outcome:      InitAdopted,
-			marker:       defaultLayoutConfig(),
-			configAction: configActionCreate,
-			writesMarker: true,
-			applied:      true,
-		})
-	}
-	if mapping := s.detectRetrofit(); len(mapping) > 0 {
-		return withMarkerBytes(initPlan{
-			outcome:       pickOutcome(apply, InitRetrofitApplied, InitRetrofitPreview),
-			marker:        currentLayoutConfig(),
-			configAction:  configActionCreate,
-			createsLayout: true,
-			scaffolds:     apply,
-			writesMarker:  apply,
-			validates:     apply,
-			applied:       apply,
-			mapping:       mapping,
-		})
-	}
-	return withMarkerBytes(initPlan{
-		outcome:       InitCreated,
-		marker:        currentLayoutConfig(),
-		configAction:  configActionCreate,
-		createsLayout: true,
-		scaffolds:     true,
-		writesMarker:  true,
-		applied:       true,
-	})
+	return s.planUnmarked(apply)
 }
 
 // withMarkerBytes renders the plan's marker once and records the version it
@@ -268,9 +228,9 @@ func markerDigest(data []byte) (string, error) {
 
 // layoutFile is one file the current layout contains: its managed logical path,
 // the physical location the active storage context puts it at, the kind of
-// content it holds, and — for the two spec files init seeds from a template — its
-// starter body. One table keeps the writer and the two reporters from drifting
-// apart as the layout grows.
+// content it holds, and, unless init renders it like the state file, its starter
+// body. One table keeps the writer and the two reporters from drifting apart as the
+// layout grows.
 type layoutFile struct {
 	logical  string
 	physical string
@@ -294,9 +254,8 @@ func (s *Service) layoutFiles() []layoutFile {
 			kind:     writeKindSpec,
 			starter:  starterSpecV010,
 		},
-		// The state file and the notes sidecar have content the init writers
-		// build themselves (starterState at the plan's schema, starterNotes),
-		// so they carry no starter here.
+		// The init writers build the state at the plan's schema (starterState), so it
+		// carries no starter here.
 		{
 			logical:  path.Join(s.paths.LogicalPlanningDir, "STATE.md"),
 			physical: s.paths.StateFile,
@@ -306,6 +265,7 @@ func (s *Service) layoutFiles() []layoutFile {
 			logical:  s.logicalNotesPath(),
 			physical: notesPath(s.paths.PlanningDir),
 			kind:     writeKindNote,
+			starter:  starterNotes,
 		},
 	}
 }
@@ -429,16 +389,18 @@ func (s *Service) continuationNotes() []string {
 	return append([]string{}, state.Frontmatter.ContinuationNotes...)
 }
 
+type retrofitCandidate struct {
+	dir    string
+	role   string
+	target string
+}
+
 // retrofitCandidates lists the source directory names a non-standard repository
 // might already use, in priority order, and the Taskrail directory (target) and
 // role each would fill. Detection is deliberately conservative: it only
 // recognizes this small, well-known set rather than guessing from arbitrary
 // directory names.
-var retrofitCandidates = []struct {
-	dir    string
-	role   string
-	target string
-}{
+var retrofitCandidates = []retrofitCandidate{
 	{defaultSpecsDir, "specs", defaultSpecsDir},
 	{defaultPlanningDir, "planning", defaultPlanningDir},
 	{"notes", "planning", defaultPlanningDir},
@@ -463,12 +425,6 @@ func (s *Service) detectRetrofit() []RetrofitMapping {
 		claimed[c.role] = true
 	}
 	return mapping
-}
-
-// layoutExists reports whether the repository already carries a v0.1.0 layout,
-// used to tell legacy adoption apart from a fresh empty-repo init.
-func (s *Service) layoutExists() bool {
-	return fileExists(s.paths.StateFile) || dirExists(s.paths.TasksDir)
 }
 
 func markerRelPath() string {

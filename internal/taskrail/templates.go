@@ -2,14 +2,15 @@ package taskrail
 
 import (
 	"fmt"
+	"path"
 	"strings"
 	"time"
 )
 
 // starterState renders the fresh state a newly initialized repository publishes.
 // schema is the layout's implied state schema, so a fresh layout-2 repository
-// writes schema 2 directly and seeds no continuation prose.
-func starterState(now time.Time, schema int) *State {
+// writes schema 2 directly and seeds no continuation prose. specsDir is the logical one.
+func starterState(now time.Time, schema int, specsDir string) *State {
 	notes := []string{}
 	if schema >= stateSchemaVersionLayout2 {
 		notes = nil
@@ -18,7 +19,7 @@ func starterState(now time.Time, schema int) *State {
 		SchemaVersion:          schema,
 		UpdatedAt:              timestamp(now),
 		ActiveSpecVersion:      "v0.1.0",
-		ActiveSpecPath:         "specs/v0.1.0.md",
+		ActiveSpecPath:         path.Join(specsDir, "v0.1.0.md"),
 		CurrentTask:            "",
 		CurrentTaskTitle:       "",
 		StatusSummary:          statusSummaryIdle,

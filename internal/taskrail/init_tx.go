@@ -114,13 +114,7 @@ func (s *Service) applyRetrofitTransaction(input RetrofitInput) (result Retrofit
 	if err != nil {
 		return RetrofitResult{}, err
 	}
-	// Retrofit publishes the same strict marker a fresh init does, so it renders
-	// through withMarkerBytes rather than carrying an unrendered plan: those
-	// bytes are also what fixes the layout the scaffolded state is written at.
-	plan, err := withMarkerBytes(initPlan{
-		marker: currentLayoutConfig(), createsLayout: true, scaffolds: true,
-		writesMarker: true, validates: true, applied: true,
-	})
+	plan, err := retrofitPlan()
 	if err != nil {
 		return RetrofitResult{}, err
 	}
@@ -178,11 +172,9 @@ func (s *Service) buildInitTransaction(plan initPlan, in InitInput, markerOrigin
 		switch {
 		case file.starter != nil:
 			content = []byte(file.starter())
-		case file.kind == writeKindNote:
-			content = []byte(starterNotes())
 		case file.kind == writeKindState:
 			schema := stateSchemaForLayout(plan.toVersion)
-			state := starterState(s.now(), schema)
+			state := starterState(s.now(), schema, s.paths.LogicalSpecsDir)
 			marshalled, err := marshalStateAtSchema(schema, state)
 			if err != nil {
 				return tx, err
@@ -228,7 +220,7 @@ func (s *Service) buildInitTransaction(plan initPlan, in InitInput, markerOrigin
 			return tx, err
 		}
 	}
-	if err := s.validateInitTransactionCandidate(&tx, plan.marker); err != nil {
+	if err := s.validateInitTransactionCandidate(&tx, plan.marker, s.refuseLayoutGaps); err != nil {
 		return tx, err
 	}
 	slices.SortFunc(tx.published, func(a, b repotx.Candidate) int { return strings.Compare(a.Reported, b.Reported) })

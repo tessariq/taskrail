@@ -75,6 +75,13 @@ func (s *Service) applyLayout2Upgrade(in InitInput) (result InitResult, err erro
 	if err != nil {
 		return InitResult{}, err
 	}
+	// durabletx requires existing directories. Empty ones that a failure leaves behind
+	// do not get in the way of the next init.
+	for _, dir := range []string{s.paths.SpecsDir, s.paths.TasksDir} {
+		if err := ensureDir(s.paths.RepoRoot, dir); err != nil {
+			return InitResult{}, err
+		}
+	}
 	if _, err = durabletx.Run(ctx, lock, s.paths.LockRepository(), request); err != nil {
 		return InitResult{}, s.mapMigrationFailure(transactionID, err)
 	}
@@ -152,6 +159,16 @@ func (s *Service) migrationTransaction(in InitInput, candidate *Layout2Migration
 	for _, skill := range skillMembers {
 		members = append(members, skill)
 		expected[skill.Reported] = digestBytes(skill.Content)
+	}
+	if candidate.StateAbsent {
+		originals[candidate.StatePath] = ""
+	}
+	for logical, content := range candidate.SpecBytes {
+		members = append(members, durabletx.Member{
+			Kind: durabletx.Managed, Reported: logical, Path: logical, Content: content,
+		})
+		expected[logical] = digestBytes(content)
+		originals[logical] = ""
 	}
 	// The artifact-ignore candidate joins the migration's one durable write
 	// set, so it publishes, rolls back, and recovers with the layout it serves

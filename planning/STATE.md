@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-28T13:41:39Z"
+updated_at: "2026-12-28T15:43:34Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-585-recover-a-failed-local-start at 2026-12-28T11:11:25Z id 5fd63164d1efc7f5049fe13fd2715a87
-last_verification_id: 5fd63164d1efc7f5049fe13fd2715a87
-last_verified_completion_id: 71ad81608ff3b4ed6fd3a3a605f5063c
+last_verification_result: pass for T-594-finish-an-interrupted-first-init at 2026-12-28T15:43:34Z id 23276f5ee7e72f5fc41fee05940e4a5e
+last_verification_id: 23276f5ee7e72f5fc41fee05940e4a5e
+last_verified_completion_id: 61c1190b9bd88b16bef86709b5cb89c0
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-585-recover-a-failed-local-start at 2026-12-28T11:11:25Z id 5fd63164d1efc7f5049fe13fd2715a87
+- pass for T-594-finish-an-interrupted-first-init at 2026-12-28T15:43:34Z id 23276f5ee7e72f5fc41fee05940e4a5e
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 144
 - in_progress: 0
-- completed: 454
+- completed: 455
 - blocked: 0
 - cancelled: 0

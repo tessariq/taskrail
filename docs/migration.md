@@ -21,6 +21,12 @@ the upgrade resolves before anything can apply:
 - each installed skill's classification — parity mirrors stay marker-free;
   stamped copies normalize through a forced refresh.
 
+Earlier builds could leave a project with only the layout 1 marker after a failed or
+killed first `init`, with or without an unused `STATE.md`. The upgrade also creates
+the starter files that such a project lacks, and the preview lists them. In a project
+in use it creates only a missing `specs/README.md`. A missing `STATE.md` beside tasks
+or a missing active spec is lost work, so the upgrade names it and refuses.
+
 A blocking state refuses with actionable guidance instead of previewing: an
 `AUTONOMY.tsv` legacy entry at the configured planning path, an unsafe notes
 destination, or a divergent or conflicting skill copy. Preview and apply also
@@ -36,7 +42,7 @@ and does not track it.
 - exactly one of `--extract-continuation-notes` or `--drop-continuation-notes`
   when decoded notes exist, and neither when they do not;
 - the combined `--with-skills --force` whenever stamped skill copies require
-  normalization. The upgrade first saves each edited copy beside the skill as
+  normalization, next to `--confirm-quiescent`. The upgrade first saves each edited copy beside the skill as
   `<file>.bak.<time>`; the preview marks these copies, and the apply lists the
   backups. Under `--json`, the preview does not mark them, and the apply lists each
   backup in `writes` with kind `skill`. A copy counts as edited unless it matches

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -62,11 +63,15 @@ type MigrationSkillCandidate struct {
 }
 
 type Layout2MigrationCandidate struct {
-	Marker               Layout2Config
-	MarkerPath           string
-	MarkerBytes          []byte
-	StatePath            string
-	StateBytes           []byte
+	Marker      Layout2Config
+	MarkerPath  string
+	MarkerBytes []byte
+	StatePath   string
+	StateBytes  []byte
+	// StateAbsent and SpecBytes describe what a first init of an earlier build
+	// left out, which the upgrade writes too (T-594).
+	StateAbsent          bool
+	SpecBytes            map[string][]byte
 	TaskBytes            map[string][]byte
 	ContinuationNotes    []string
 	SourceStateSchema    int
@@ -359,15 +364,15 @@ func buildLayout2MigrationCandidate(root string) (*Layout2MigrationCandidate, er
 		return nil, err
 	}
 
-	decodedState, err := layout2ReadSourceState(root, paths)
-	if err != nil {
-		return nil, err
-	}
-
 	tasks, taskBytes, err := readMigrationTasks(paths)
 	if err != nil {
 		return nil, err
 	}
+	source, err := layout2ReadSourceState(root, paths, len(tasks) != 0)
+	if err != nil {
+		return nil, err
+	}
+	decodedState := source.state
 	if err := validateMigrationStateTaskLinks(decodedState.Frontmatter, tasks); err != nil {
 		return nil, err
 	}
@@ -384,20 +389,25 @@ func buildLayout2MigrationCandidate(root string) (*Layout2MigrationCandidate, er
 	candidate := &Layout2MigrationCandidate{
 		Marker:     Layout2Config{LayoutVersion: 2, SpecsDir: sourceMarker.SpecsDir, PlanningDir: sourceMarker.PlanningDir, StorageMode: StorageCommitted, ImplementationReviewMaxRounds: defaultImplementationReviewMaxRounds},
 		MarkerPath: markerRelPath(), StatePath: path.Join(paths.LogicalPlanningDir, "STATE.md"),
+		StateAbsent: source.absent, SpecBytes: source.specs,
 		TaskBytes: taskBytes, ContinuationNotes: slices.Clone(decodedState.ContinuationNotes),
 		SourceStateSchema: decodedState.SourceSchema,
 		NotesPath:         path.Join(paths.LogicalPlanningDir, notesFileName), NotesPresent: notesPresent,
 	}
 	// The durable transaction publishes the fenced marker first and restores
-	// its original last, which the engine secures by ordering; a configured
-	// planning directory that sorts before the marker path cannot uphold that
+	// its original last, which the engine secures by ordering; a published file in
+	// a configured directory that sorts before the marker path cannot uphold that
 	// order, so both the preview and the apply refuse it symmetrically here.
-	for _, published := range []string{candidate.StatePath, candidate.NotesPath} {
-		if published < candidate.MarkerPath {
+	published := append(slices.Collect(maps.Keys(candidate.SpecBytes)), candidate.StatePath, candidate.NotesPath)
+	if first := slices.Min(published); first < candidate.MarkerPath {
+		if candidate.SpecBytes[first] != nil {
 			return nil, WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf(
-				"configured planning directory %s sorts before the marker path %s; the durable migration cannot fence it",
-				sourceMarker.PlanningDir, candidate.MarkerPath))
+				"the upgrade cannot create files in %s, which sorts before the marker path %s; create %s yourself, then run it again",
+				sourceMarker.SpecsDir, candidate.MarkerPath, strings.Join(slices.Sorted(maps.Keys(candidate.SpecBytes)), " and ")))
 		}
+		return nil, WithMachineErrorCode(MachineCodeRepositoryInvalid, fmt.Errorf(
+			"configured planning directory %s sorts before the marker path %s; the durable migration cannot fence it",
+			sourceMarker.PlanningDir, candidate.MarkerPath))
 	}
 	if !notesPresent && len(decodedState.ContinuationNotes) > 0 {
 		candidate.NotesExtractionBytes, err = notesExtractionCandidate(root, paths.PlanningDir, decodedState.ContinuationNotes)
@@ -431,80 +441,6 @@ func buildLayout2MigrationCandidate(root string) (*Layout2MigrationCandidate, er
 		return nil, fmt.Errorf("validate state candidate: %w", err)
 	}
 	return candidate, nil
-}
-
-// layout2ReadSourceMarker reads the layout-1 marker a migration starts from and
-// refuses configured directories that escape the repository root.
-func layout2ReadSourceMarker(root string) (Layout2Config, error) {
-	markerData, err := os.ReadFile(markerPath(root))
-	if err != nil {
-		return Layout2Config{}, fmt.Errorf("read layout marker: %w", fsCause(err))
-	}
-	sourceMarker, err := decodeLayoutMarkerStrict(markerData)
-	if err != nil {
-		return Layout2Config{}, err
-	}
-	if sourceMarker.LayoutVersion != 1 {
-		return Layout2Config{}, fmt.Errorf("layout 2 migration candidate requires layout 1 input")
-	}
-	for field, dir := range map[string]string{"specs_dir": sourceMarker.SpecsDir, "planning_dir": sourceMarker.PlanningDir} {
-		if err := ensureWithinRoot(root, field, dir); err != nil {
-			return Layout2Config{}, err
-		}
-	}
-	return sourceMarker, nil
-}
-
-// layout2ReadSourceState reads the source state and requires its active spec to
-// exist inside the repository root.
-func layout2ReadSourceState(root string, paths Paths) (decodedMigrationState, error) {
-	stateData, err := os.ReadFile(paths.StateFile)
-	if err != nil {
-		return decodedMigrationState{}, fmt.Errorf("read state %s: %w", relPath(root, paths.StateFile), fsCause(err))
-	}
-	decodedState, _, err := decodeStateStrict(stateData)
-	if err != nil {
-		return decodedMigrationState{}, err
-	}
-	if err := ensureWithinRoot(root, "active_spec_path", filepath.FromSlash(decodedState.Frontmatter.ActiveSpecPath)); err != nil {
-		return decodedMigrationState{}, err
-	}
-	if !fileExists(filepath.Join(root, filepath.FromSlash(decodedState.Frontmatter.ActiveSpecPath))) {
-		return decodedMigrationState{}, fmt.Errorf("state active_spec_path does not exist: %s", decodedState.Frontmatter.ActiveSpecPath)
-	}
-	return decodedState, nil
-}
-
-func readMigrationTasks(paths Paths) ([]*Task, map[string][]byte, error) {
-	entries, err := os.ReadDir(paths.TasksDir)
-	if err != nil {
-		return nil, nil, fmt.Errorf("read tasks: %w", fsCause(err))
-	}
-	var tasks []*Task
-	bytesByPath := make(map[string][]byte)
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".md" {
-			continue
-		}
-		physical := filepath.Join(paths.TasksDir, entry.Name())
-		data, err := os.ReadFile(physical)
-		if err != nil {
-			return nil, nil, fmt.Errorf("read task %s: %w", entry.Name(), fsCause(err))
-		}
-		task, err := decodeMigrationTaskStrict(data)
-		if err != nil {
-			return nil, nil, fmt.Errorf("parse task %s: %w", entry.Name(), err)
-		}
-		if entry.Name() != task.Frontmatter.ID+".md" {
-			return nil, nil, fmt.Errorf("task filename %s does not match id %s", entry.Name(), task.Frontmatter.ID)
-		}
-		task.Filename = physical
-		tasks = append(tasks, task)
-		logical := path.Join(paths.LogicalPlanningDir, "tasks", entry.Name())
-		bytesByPath[logical] = slices.Clone(data)
-	}
-	slices.SortFunc(tasks, func(a, b *Task) int { return strings.Compare(a.Frontmatter.ID, b.Frontmatter.ID) })
-	return tasks, bytesByPath, nil
 }
 
 func validateMigrationStateTaskLinks(state stateV2Frontmatter, tasks []*Task) error {

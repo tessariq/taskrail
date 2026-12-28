@@ -242,9 +242,10 @@ func (c *resultContract) initialize(t *testing.T, mode StorageMode) {
 	c.run(t, retrofit, "retrofit", "--apply")
 	if mode == StorageCommitted {
 		old := seedLayout1GitRepo(t)
-		if err := os.Remove(filepath.Join(old, "specs", "README.md")); err != nil {
-			t.Fatal(err)
-		}
+		// The upgrade keeps this finding, so its preview has it too.
+		writeFile(t, filepath.Join(old, "docs", "v0.1.0.md"), "# Spec\n\n## Summary\n")
+		state := filepath.Join(old, "planning", "STATE.md")
+		writeFile(t, state, strings.ReplaceAll(readFileString(t, state), "specs/v0.1.0.md", "docs/v0.1.0.md"))
 		c.run(t, old, "init")
 		c.run(t, old, "init", "--apply", "--confirm-quiescent", "--drop-continuation-notes")
 	}

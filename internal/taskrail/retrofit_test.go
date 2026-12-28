@@ -1,6 +1,7 @@
 package taskrail
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -132,34 +133,28 @@ func TestRetrofitAppliesThroughSymlinks(t *testing.T) {
 	}
 }
 
-func TestRetrofitApplyNeverClobbersExistingState(t *testing.T) {
+// A layout 2 marker beside either state was a dead end (T-594).
+func TestRetrofitRefusesAStateItCannotKeep(t *testing.T) {
 	t.Parallel()
 
-	repo, notes := seedRetrofitRepo(t)
-	// A human already hand-authored a STATE.md; retrofit must not overwrite it.
-	existing := "---\nschema_version: 1\n---\n\n# HUMAN STATE\n"
-	writeFile(t, filepath.Join(repo, "planning", "STATE.md"), existing)
-
-	svc := newTestService(t, repo, time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC))
-	result, err := svc.Retrofit(RetrofitInput{NotesPath: notes, Apply: true})
-	if err != nil {
-		t.Fatalf("retrofit apply: %v", err)
-	}
-	if !result.Applied {
-		t.Fatal("apply must report applied")
-	}
-	// The seeded STATE.md is intentionally incomplete, so post-apply validation
-	// must report invalid: that proves retrofit left it untouched rather than
-	// regenerating a fresh valid one (which would silently mask a clobber).
-	if result.Validation == nil || result.Validation.Valid {
-		t.Fatalf("expected validation to stay invalid over the human STATE.md, got %+v", result.Validation)
-	}
-	got, err := os.ReadFile(filepath.Join(repo, "planning", "STATE.md"))
-	if err != nil {
-		t.Fatalf("read state: %v", err)
-	}
-	if string(got) != existing {
-		t.Fatal("retrofit overwrote a human-authored STATE.md")
+	for state, want := range map[string]string{
+		"---\nschema_version: 1\n---\n\n# HUMAN STATE\n": "run taskrail init to adopt",
+		"# HUMAN STATE\n":            "not a Taskrail state file",
+		"---\ntitle: Bavaria\n---\n": "not a Taskrail state file",
+	} {
+		repo, notes := seedRetrofitRepo(t)
+		writeFile(t, filepath.Join(repo, "planning", "STATE.md"), state)
+		before := snapshotTree(t, repo)
+		for _, apply := range []bool{false, true} {
+			svc := newTestService(t, repo, time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC))
+			_, err := svc.Retrofit(RetrofitInput{NotesPath: notes, Apply: apply})
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("retrofit over %q with apply=%v = %v", state, apply, err)
+			}
+		}
+		if after := snapshotTree(t, repo); !maps.Equal(after, before) {
+			t.Errorf("retrofit changed files, added %v", addedPaths(before, after))
+		}
 	}
 }
 

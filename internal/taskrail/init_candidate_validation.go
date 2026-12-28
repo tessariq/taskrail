@@ -13,8 +13,9 @@ import (
 // validateInitTransactionCandidate materializes only the managed candidate in a
 // private sandbox and runs the ordinary repository validator before publication.
 // The transaction's expected digests bind every copied original to its later
-// snapshot, so validation and publication describe the same bytes.
-func (s *Service) validateInitTransactionCandidate(tx *initTransaction, marker LayoutConfig) error {
+// snapshot, so validation and publication describe the same bytes. refuse, if set, can
+// stop the transaction for findings that the caller must not publish.
+func (s *Service) validateInitTransactionCandidate(tx *initTransaction, marker LayoutConfig, refuse func(candidate *Service) error) error {
 	temp, err := os.MkdirTemp("", "taskrail-init-candidate-*")
 	if err != nil {
 		return fmt.Errorf("create init validation sandbox: %w", err)
@@ -51,7 +52,13 @@ func (s *Service) validateInitTransactionCandidate(tx *initTransaction, marker L
 		return err
 	}
 	paths := pathsFromLayout(temp, marker, committedStorage())
-	validation, err := (&Service{paths: paths, now: s.now}).Validate()
+	candidate := &Service{paths: paths, now: s.now}
+	if refuse != nil {
+		if err := refuse(candidate); err != nil {
+			return err
+		}
+	}
+	validation, err := candidate.Validate()
 	if err != nil {
 		return WithMachineErrorCode(MachineCodeValidationFailed,
 			fmt.Errorf("validate complete init candidate: %w", err))

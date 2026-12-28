@@ -201,12 +201,10 @@ func (s *Service) initLocalMembers() ([]durabletx.Member, []byte, error) {
 		switch {
 		case file.starter != nil:
 			content = []byte(file.starter())
-		case file.kind == writeKindNote:
-			content = []byte(starterNotes())
 		case file.kind == writeKindState:
 			// Local init publishes a layout-2 marker, so its fresh state is schema 2.
 			schema := stateSchemaForLayout(layout2Version)
-			state := starterState(s.now(), schema)
+			state := starterState(s.now(), schema, s.paths.LogicalSpecsDir)
 			content, err = marshalStateAtSchema(schema, state)
 			if err != nil {
 				return nil, nil, err

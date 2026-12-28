@@ -81,6 +81,14 @@ func (s *Service) Retrofit(input RetrofitInput) (RetrofitResult, error) {
 	changes := append(pending, markerWriteChange())
 
 	if !input.Apply {
+		// An apply that would refuse has no preview.
+		plan, err := retrofitPlan()
+		if err != nil {
+			return RetrofitResult{}, err
+		}
+		if _, err := s.buildInitTransaction(plan, InitInput{}, nil); err != nil {
+			return RetrofitResult{}, err
+		}
 		if testHookInitPreviewBuilt != nil {
 			testHookInitPreviewBuilt()
 		}
@@ -90,6 +98,15 @@ func (s *Service) Retrofit(input RetrofitInput) (RetrofitResult, error) {
 		return RetrofitResult{Mapping: mapping, Bootstrap: bootstrap, Changes: changes}, nil
 	}
 	return s.applyRetrofitTransaction(input)
+}
+
+// retrofitPlan publishes the same strict marker a fresh init does. Its rendered bytes
+// are also what fixes the layout the scaffolded state is written at.
+func retrofitPlan() (initPlan, error) {
+	return withMarkerBytes(initPlan{
+		marker: currentLayoutConfig(), createsLayout: true, scaffolds: true,
+		writesMarker: true, validates: true, applied: true,
+	})
 }
 
 func (s *Service) validateRetrofitNotesSource(source string) error {

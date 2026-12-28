@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/tessariq/taskrail/internal/repotx"
 )
 
 // The layout-2 upgrade surface of init (specs/v0.5.0.md#layout-compatibility-
@@ -77,6 +79,9 @@ func (s *Service) reportLayout2UpgradePreview(candidate *Layout2MigrationCandida
 // migratedValidation is what validate says once the candidate is published. The
 // migration keeps the task files and refuses fewer findings than validate has (T-556).
 func (s *Service) migratedValidation(candidate *Layout2MigrationCandidate) (*ValidationResult, error) {
+	if len(candidate.SpecBytes) != 0 || candidate.StateAbsent {
+		return s.completedValidation(candidate)
+	}
 	migrated := *s
 	migrated.paths.LayoutVersion = layout2Version
 	frontmatter, body, err := parseFrontmatter[StateFrontmatter](candidate.StateBytes)
@@ -89,6 +94,23 @@ func (s *Service) migratedValidation(candidate *Layout2MigrationCandidate) (*Val
 	}
 	validation := migrated.validateInMemory(&State{Frontmatter: frontmatter, Body: body}, tasks)
 	return &validation, nil
+}
+
+// completedValidation judges a candidate that adds files, which migratedValidation
+// would look for on disk. The candidate already refused what the upgrade cannot add.
+func (s *Service) completedValidation(candidate *Layout2MigrationCandidate) (*ValidationResult, error) {
+	var tx initTransaction
+	add := func(logical string, content []byte) {
+		tx.published = append(tx.published, repotx.Candidate{Path: repotx.Path{Kind: repotx.Managed, Reported: logical}, Content: content})
+	}
+	add(candidate.StatePath, candidate.StateBytes)
+	for logical, content := range candidate.SpecBytes {
+		add(logical, content)
+	}
+	err := s.validateInitTransactionCandidate(&tx, LayoutConfig{
+		LayoutVersion: layout2Version, SpecsDir: candidate.Marker.SpecsDir, PlanningDir: candidate.Marker.PlanningDir,
+	}, nil)
+	return &tx.validation, err
 }
 
 // layout2UpgradeResult is the shared projection of one layout-2 migration
@@ -155,10 +177,17 @@ func layout2UpgradeWrites(candidate *Layout2MigrationCandidate) []WriteEntry {
 	if candidate.NotesPresent {
 		noteAction = writeActionPreserve
 	}
+	stateAction := writeActionRefresh
+	if candidate.StateAbsent {
+		stateAction = writeActionCreate
+	}
 	writes := []WriteEntry{
 		{Path: candidate.MarkerPath, Kind: writeKindConfig, Action: writeActionRefresh},
 		{Path: candidate.NotesPath, Kind: writeKindNote, Action: noteAction},
-		{Path: candidate.StatePath, Kind: writeKindState, Action: writeActionRefresh},
+		{Path: candidate.StatePath, Kind: writeKindState, Action: stateAction},
+	}
+	for logical := range candidate.SpecBytes {
+		writes = append(writes, WriteEntry{Path: logical, Kind: writeKindSpec, Action: writeActionCreate})
 	}
 	if candidate.Ignore != nil {
 		writes = append(writes, WriteEntry{Path: gitignoreFile, Kind: writeKindConfig, Action: candidate.Ignore.action})
@@ -216,7 +245,7 @@ func validateLayout2UpgradeApplyInputs(in InitInput, candidate *Layout2Migration
 			continue
 		}
 		if !in.WithSkills || !in.ForceSkills {
-			return invalidArgumentsf("installed skill %s requires the combined forced refresh: taskrail init --apply --with-skills --force", skill.Path)
+			return invalidArgumentsf("installed skill %s requires the combined forced refresh: taskrail init --apply --with-skills --force --confirm-quiescent", skill.Path)
 		}
 		break
 	}
