@@ -497,6 +497,28 @@ func (s *Service) loopPromptReplacementDigests(snapshot LoopPreflightSnapshot, i
 	return replacements, nil
 }
 
+// requireRenderableLoopPrompts refuses tokens that no child could render. An
+// integration prompt is otherwise first rendered after the workers finished (T-586).
+func (s *Service) requireRenderableLoopPrompts(snapshot LoopPreflightSnapshot, ids ...string) error {
+	for _, id := range ids {
+		template, source, replacementPath, err := s.loopPromptTemplate(snapshot, id)
+		if err != nil {
+			return err
+		}
+		if source != "replacement" {
+			continue
+		}
+		declared := make(map[string]struct{})
+		for _, name := range promptTokenDeclarations[id] {
+			declared[name] = struct{}{}
+		}
+		if err := validatePromptTokenReferences(template, declared); err != nil {
+			return WithMachineErrorCode(MachineCodePromptInvalid, fmt.Errorf("invalid prompt replacement %s: %w", *replacementPath, err))
+		}
+	}
+	return nil
+}
+
 func loopExecutionBudget(invocation LoopInvocation) LoopExecutionBudget {
 	budget := LoopExecutionBudget{TimeoutSource: "none"}
 	if invocation.Timeout != nil {

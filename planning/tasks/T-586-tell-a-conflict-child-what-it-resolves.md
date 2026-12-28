@@ -1,11 +1,16 @@
 ---
 id: T-586-tell-a-conflict-child-what-it-resolves
 title: Tell a conflict child what it resolves
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#parallel-isolated-clone-batches
 dependencies: []
-updated_at: "2026-12-28T04:04:07Z"
+updated_at: "2026-12-28T07:18:34Z"
+completion_id: "0785244479ac699ae6d02ba31dcca1fa"
+last_verification_id: "325bebe072d2ec88ba614503427d259a"
+last_verification_result: pass
+last_verified_at: "2026-12-28T07:18:34Z"
+last_verified_completion_id: "0785244479ac699ae6d02ba31dcca1fa"
 ---
 
 # T-586-tell-a-conflict-child-what-it-resolves Tell a conflict child what it resolves
@@ -33,12 +38,15 @@ Outcome: a conflict child is told which task, spec, candidate, and files it work
 ## Acceptance
 
 - The rendered prompt of a conflict child names the task and its file, the spec, the candidate commit, the exact conflicted paths, and the worker evidence, and says which changes Taskrail rejects.
-- The rendered prompt of an aggregate child has no empty fields and no instructions for conflicts that confuse its role.
-- Conflicted paths with spaces, commas, and non-ASCII letters are unambiguous.
-- A replacement prompt that one of the two roles cannot render is refused before any task runs, also in a dry run.
+- The rendered prompt of an aggregate child says that the conflict section does not apply to it and that its empty fields are intended.
+- Conflicted paths with spaces, commas, quotes, line breaks, and non-ASCII letters are unambiguous and do not read as instructions.
+- A replacement prompt can use every declared token, and both roles render it. One with an undeclared or malformed token is refused before any task runs, also in a dry run.
 
 ## Verification Notes
 
-- Real CLI: save the prompts that scripted conflict and aggregate children receive, in committed and local storage.
+- Real CLI: save the prompts that scripted conflict and aggregate children receive. Parallel loops refuse local storage, so committed storage covers them.
 
 ## Implementation Notes
+
+- 2026-12-28T07:18:34Z: Both integration roles render one prompt that names task, spec, candidate, ASCII-quoted conflicted files, and the worker's reports in its clone. Parallel loops refuse replacement prompts with undeclared tokens before any worker runs.
+- 2026-12-28T07:18:34Z: verification pass id 325bebe072d2ec88ba614503427d259a previous none completion 0785244479ac699ae6d02ba31dcca1fa

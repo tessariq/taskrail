@@ -165,7 +165,10 @@ func (s *Service) LoopDryRun(invocation LoopInvocation) (LoopDryRunResult, error
 			return report, nil
 		}
 	}
-	if report.Action != "run" || parallel {
+	if parallel {
+		return report, s.requireRenderableLoopPrompts(snapshot, ids...)
+	}
+	if report.Action != "run" {
 		return report, nil
 	}
 	prompt, err := s.loopDryRunPrompt(snapshot, *selection.SelectedTask)

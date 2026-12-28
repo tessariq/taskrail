@@ -1,6 +1,7 @@
 package taskrail
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -818,6 +819,25 @@ func TestParallelLoopPromptAuthorizationBindsIntegrationReplacement(t *testing.T
 	dryRun, err = svc.LoopDryRun(LoopInvocation{DryRun: true, MaxIterations: 2, Parallel: 2, Check: check, AllowPromptOverrideSHA256: promptDigest(builtin)})
 	if err != nil || dryRun.Action == "invalid" {
 		t.Fatalf("authorized parallel dry-run = %+v, %v", dryRun, err)
+	}
+
+	// No child could render these, so they must not cost a finished batch (T-586).
+	for _, unusable := range []string{"Resolve {{TASK}}.\n", "Resolve {{ TASK_ID }}.\n"} {
+		writeFile(t, path, unusable)
+		runGit(t, repo, "commit", "-am", "break integration prompt")
+		invocation := LoopInvocation{MaxIterations: 2, Parallel: 2, Check: check, AllowPromptOverrideSHA256: promptDigest([]byte(unusable)), Child: []string{"child"}}
+		_, executeErr := svc.LoopExecute(context.Background(), invocation)
+		invocation.DryRun, invocation.Child = true, nil
+		_, dryRunErr := svc.LoopDryRun(invocation)
+		invocation.AllowPromptOverrideSHA256 = ""
+		if dryRun, err := svc.LoopDryRun(invocation); err != nil || dryRun.Action != "invalid" {
+			t.Fatalf("unauthorized dry-run = %+v, %v; want the authorization asked for first", dryRun, err)
+		}
+		for _, err := range []error{executeErr, dryRunErr} {
+			if MachineFailureFor(err).Code != MachineCodePromptInvalid || !strings.Contains(err.Error(), ".taskrail/prompts/v1/loop-integration.md") {
+				t.Fatalf("replacement %q = %v, want a refusal that names the file", unusable, err)
+			}
+		}
 	}
 }
 

@@ -280,24 +280,17 @@ func TestParallelAggregateCodesChildRejections(t *testing.T) {
 		return []string{os.Args[0], "-test.run=^TestLoopLaunchChildHelper$", "--", mode, filepath.Join(t.TempDir(), "record")}
 	}
 	for name, tc := range map[string]struct {
-		child    []string
-		template string
-		reason   string
-		recorded int
+		child  []string
+		reason string
 	}{
-		"worktree mutation":         {child: helper("mutate-worktree"), reason: "worktree content", recorded: 1},
-		"ignored worktree mutation": {child: helper("mutate-ignored-worktree"), reason: "worktree content", recorded: 1},
-		"failed child":              {child: []string{"git", "not-a-command"}, reason: "did not pass", recorded: 1},
-		"missing executable":        {child: []string{"./missing-child"}, reason: "missing-child", recorded: 1},
-		// Only the conflict role declares TASK_ID, so nothing can be launched.
-		"unrendered prompt": {child: helper("observe"), template: "Resolve {{TASK_ID}}.\n", reason: "TASK_ID"},
+		"worktree mutation":         {child: helper("mutate-worktree"), reason: "worktree content"},
+		"ignored worktree mutation": {child: helper("mutate-ignored-worktree"), reason: "worktree content"},
+		"failed child":              {child: []string{"git", "not-a-command"}, reason: "did not pass"},
+		"missing executable":        {child: []string{"./missing-child"}, reason: "missing-child"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo, svc := loopFixture(t)
 			writeFile(t, filepath.Join(repo, ".gitignore"), "aggregate-ignored.txt\n")
-			if tc.template != "" {
-				writeFile(t, filepath.Join(repo, ".taskrail", "prompts", "v1", "loop-integration.md"), tc.template)
-			}
 			runGit(t, repo, "add", ".")
 			runGit(t, repo, "commit", "-m", "ignore aggregate evidence")
 			snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"child"}})
@@ -310,8 +303,8 @@ func TestParallelAggregateCodesChildRejections(t *testing.T) {
 				t.Fatalf("parallel aggregate = accepted:%t violations:%+v, want coded rejection naming %q", accepted, violations, tc.reason)
 			}
 			children := batch.Integration.Children
-			if len(children) != tc.recorded || len(children) == 1 && (children[0].Prompt.RenderedSHA256 == "" || children[0].Child.Signal != nil) {
-				t.Fatalf("recorded children = %+v, want %d with a rendered prompt and no signal", children, tc.recorded)
+			if len(children) != 1 || children[0].Prompt.RenderedSHA256 == "" || children[0].Child.Signal != nil {
+				t.Fatalf("recorded children = %+v, want one with a rendered prompt and no signal", children)
 			}
 		})
 	}
@@ -552,7 +545,7 @@ func TestParallelIntegrationChildRejectsGitConfigurationMutation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve test helper: %v", err)
 	}
-	worker := &ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, CandidateHead: stringPtr("candidate")}
+	worker := &ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, CandidateHead: stringPtr("candidate"), Workspace: &repo}
 	binding, err := parallelConflictBinding(repo, worker)
 	if err != nil {
 		t.Fatalf("bind conflict child: %v", err)
@@ -569,7 +562,7 @@ func TestParallelIntegrationChildRejectsGitConfigurationMutation(t *testing.T) {
 
 func TestParallelIntegrationBindingRejectsStaleWorkerEvidence(t *testing.T) {
 	repo, _ := loopFixture(t)
-	worker := &ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, CandidateHead: stringPtr("candidate")}
+	worker := &ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, CandidateHead: stringPtr("candidate"), Workspace: &repo}
 	binding, err := parallelConflictBinding(repo, worker)
 	if err != nil {
 		t.Fatalf("bind conflict child: %v", err)
@@ -587,7 +580,7 @@ func TestParallelIntegrationChildRecordsSuccessfulConflictBinding(t *testing.T) 
 	writeTask(t, repo, "T-001-ready", "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
 	runGit(t, repo, "add", ".")
 	runGit(t, repo, "commit", "-m", "add ready task")
-	worker := &ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, CandidateHead: stringPtr("candidate")}
+	worker := &ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, CandidateHead: stringPtr("candidate"), Workspace: &repo}
 	binding, err := parallelConflictBinding(repo, worker)
 	if err != nil {
 		t.Fatalf("bind conflict child: %v", err)
@@ -609,7 +602,7 @@ func TestParallelIntegrationChildRecordsSuccessfulConflictBinding(t *testing.T) 
 
 func TestParallelIntegrationBindingRejectsStaleBoundHead(t *testing.T) {
 	repo, _ := loopFixture(t)
-	worker := &ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, CandidateHead: stringPtr("candidate")}
+	worker := &ParallelWorker{Task: TaskLoopRow{TaskID: "T-001-ready"}, CandidateHead: stringPtr("candidate"), Workspace: &repo}
 	binding, err := parallelConflictBinding(repo, worker)
 	if err != nil {
 		t.Fatalf("bind conflict child: %v", err)
@@ -813,6 +806,13 @@ func runParallelLoopChild(conflictMode string) int {
 		}
 		if conflictMode == "" || conflictMode == "unmerged" || strings.Contains(first, "aggregate_gate") {
 			return 0
+		}
+		// The prompt leads to the reports in the worker's clone (T-586).
+		_, evidence, _ := strings.Cut(string(prompt), "../worker-02/")
+		evidence, _, _ = strings.Cut(evidence, "\n")
+		if reports, _ := filepath.Glob(filepath.Join("..", "worker-02", evidence, "*", "report.json")); len(reports) != 1 {
+			_, _ = fmt.Fprintf(os.Stderr, "no worker report at %q\n", evidence)
+			return 95
 		}
 		commands := [][]string{{"git", "checkout", "--theirs", "--", "shared.txt"}, {"git", "add", "shared.txt"}}
 		switch conflictMode {

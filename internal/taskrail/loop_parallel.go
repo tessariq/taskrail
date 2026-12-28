@@ -79,7 +79,8 @@ type parallelIntegrationBinding struct {
 	taskID               *string
 	boundHead            string
 	boundRef             string
-	conflictPaths        string
+	conflictPaths        []string
+	workerRoot           string // relative to the integration clone
 	candidateHead        *string
 	workerEvidenceSHA256 *string
 	affectedChecks       []string
@@ -165,7 +166,11 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 	if invocation.Delivery != "local" && invocation.Delivery != "review" {
 		return LoopDiagnostic{}, invalidArgumentsf("unsupported parallel delivery mode")
 	}
-	if err := s.authorizeLoopExecutionPrompts(snapshot, "task-implementation", "loop-integration"); err != nil {
+	prompts := []string{"task-implementation", "loop-integration"}
+	if err := s.authorizeLoopExecutionPrompts(snapshot, prompts...); err != nil {
+		return LoopDiagnostic{}, err
+	}
+	if err := s.requireRenderableLoopPrompts(snapshot, prompts...); err != nil {
 		return LoopDiagnostic{}, err
 	}
 	selection, err := s.loopFrozenSelection(snapshot)
@@ -476,7 +481,7 @@ func (s *Service) loopParallelResolveReplayConflict(ctx context.Context, invocat
 		return nil, bindingErr
 	}
 	unresolved := fmt.Errorf("replay candidate %s: %w: %s", commit, replayErr, strings.TrimSpace(string(replayOutput)))
-	if binding.conflictPaths == "" {
+	if len(binding.conflictPaths) == 0 {
 		// Git failed before it merged, for example because of a merge driver, so
 		// the plan above lacks the worker's changes.
 		return nil, unresolved
@@ -492,11 +497,12 @@ func (s *Service) loopParallelResolveReplayConflict(ctx context.Context, invocat
 	if strings.TrimSpace(currentHead) != head {
 		return child, parallelRejection{fmt.Errorf("conflict child changed bound integration head %s", head)}
 	}
-	if child.Outcome != "pass" || parallelUnmergedPaths(root) != "" {
+	conflicts, conflictsErr := parallelConflictedFiles(root)
+	if child.Outcome != "pass" || len(conflicts) != 0 {
 		return child, parallelRejection{unresolved}
 	}
-	if parallelUnmerged(root) {
-		return child, unresolved
+	if conflictsErr != nil {
+		return child, conflictsErr
 	}
 	if err := plan.requireUnchanged(); err != nil {
 		return child, err
@@ -577,9 +583,7 @@ func (s *Service) loopIntegrationPrompt(snapshot LoopPreflightSnapshot, binding 
 	if err != nil {
 		return LoopPromptExecution{}, err
 	}
-	declared := loopIntegrationPromptTokens(binding.role)
-	values = loopIntegrationPromptValues(values, declared)
-	rendered, err := RenderPrompt(PromptRenderInput{Template: template, DeclaredTokens: declared, Values: values})
+	rendered, err := RenderPrompt(PromptRenderInput{Template: template, DeclaredTokens: promptTokenDeclarations["loop-integration"], Values: values})
 	if err != nil {
 		return LoopPromptExecution{}, WithMachineErrorCode(MachineCodePromptInvalid, err)
 	}
@@ -587,26 +591,11 @@ func (s *Service) loopIntegrationPrompt(snapshot LoopPreflightSnapshot, binding 
 		TemplateSHA256: rendered.TemplateSHA256, RenderedSHA256: rendered.SHA256, OverrideAuthorized: true, Content: rendered.Content}, nil
 }
 
-func loopIntegrationPromptTokens(role string) []string {
-	if role == "aggregate_gate" {
-		return []string{"INTEGRATION_ROLE", "BASE_HEAD", "CURRENT_HEAD", "STORAGE_MODE"}
-	}
-	return promptTokenDeclarations["loop-integration"]
-}
-
-func loopIntegrationPromptValues(values map[string]string, declared []string) map[string]string {
-	filtered := make(map[string]string, len(declared))
-	for _, name := range declared {
-		filtered[name] = values[name]
-	}
-	return filtered
-}
-
 func (s *Service) loopIntegrationValues(snapshot LoopPreflightSnapshot, binding parallelIntegrationBinding) (map[string]string, error) {
 	values := map[string]string{
 		"INTEGRATION_ROLE": binding.role, "TASK_ID": valueOrEmpty(binding.taskID), "TASK_PATH": "", "SPEC_VERSION": "", "SPEC_PATH": "",
 		"BASE_HEAD": snapshot.Git().Head, "CURRENT_HEAD": binding.boundHead, "CANDIDATE_HEAD": valueOrEmpty(binding.candidateHead),
-		"CONFLICT_PATHS": binding.conflictPaths, "WORKER_EVIDENCE_PATH": "", "STORAGE_MODE": snapshot.Storage().Mode,
+		"CONFLICT_PATHS": quoteParallelPaths(binding.conflictPaths), "WORKER_EVIDENCE_PATH": "", "STORAGE_MODE": snapshot.Storage().Mode,
 	}
 	if binding.taskID == nil {
 		return values, nil
@@ -633,12 +622,24 @@ func (s *Service) loopIntegrationValues(snapshot LoopPreflightSnapshot, binding 
 	values["TASK_PATH"] = taskPath
 	values["SPEC_PATH"] = specLogical
 	values["SPEC_VERSION"] = strings.TrimSuffix(path.Base(specLogical), path.Ext(specLogical))
-	values["WORKER_EVIDENCE_PATH"] = path.Join(s.paths.LogicalPlanningDir, "artifacts", "verify", *binding.taskID)
+	// Verification reports are ignored by Git, so only the worker's clone has them.
+	values["WORKER_EVIDENCE_PATH"] = path.Join(binding.workerRoot, s.paths.LogicalPlanningDir, "artifacts", "verify", *binding.taskID)
 	return values, nil
 }
 
+// quoteParallelPaths puts each name on its own line. ASCII quoting keeps a name
+// from reading as another line of the prompt, hiding invisible characters, or
+// making the prompt unrenderable with invalid UTF-8 (T-586).
+func quoteParallelPaths(files []string) string {
+	quoted := make([]string, len(files))
+	for i, file := range files {
+		quoted[i] = strconv.QuoteToASCII(file)
+	}
+	return strings.Join(quoted, "\n")
+}
+
 func parallelConflictBinding(root string, worker *ParallelWorker) (parallelIntegrationBinding, error) {
-	if worker == nil || worker.CandidateHead == nil {
+	if worker == nil || worker.CandidateHead == nil || worker.Workspace == nil {
 		return parallelIntegrationBinding{}, fmt.Errorf("parallel conflict is missing candidate evidence")
 	}
 	head, err := gitCommand(root, "rev-parse", "HEAD")
@@ -649,16 +650,9 @@ func parallelConflictBinding(root string, worker *ParallelWorker) (parallelInteg
 	if err != nil {
 		return parallelIntegrationBinding{}, err
 	}
-	binding.conflictPaths = parallelUnmergedPaths(root)
-	return binding, nil
-}
-
-func parallelUnmergedPaths(root string) string {
-	output, err := exec.Command("git", "-C", root, "diff", "--name-only", "--diff-filter=U").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.Join(strings.Fields(string(output)), ",")
+	binding.workerRoot = relPath(root, *worker.Workspace)
+	binding.conflictPaths, err = parallelConflictedFiles(root)
+	return binding, err
 }
 
 func parallelConflictBindingAtHead(head, ref string, worker *ParallelWorker) (parallelIntegrationBinding, error) {
@@ -710,11 +704,6 @@ func validateParallelIntegrationBinding(root string, worker *ParallelWorker, bin
 
 func parallelChildPassed(execution loopChildExecution) bool {
 	return !execution.Failed() && execution.ExitCode != nil && *execution.ExitCode == 0 && execution.Signal == "" && !execution.TimedOut
-}
-
-func parallelUnmerged(root string) bool {
-	output, err := exec.Command("git", "-C", root, "diff", "--name-only", "--diff-filter=U").Output()
-	return err != nil || strings.TrimSpace(string(output)) != ""
 }
 
 func parallelWorktreeDigest(root string) (string, error) {

@@ -90,7 +90,7 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 				if err != nil || string(data) != "T-003-ready\n" {
 					t.Fatalf("later candidate bytes = %q, %v", data, err)
 				}
-				if status, err := gitCommand(root, "status", "--porcelain"); err != nil || status != "" || parallelUnmerged(root) {
+				if status, err := gitCommand(root, "status", "--porcelain"); err != nil || status != "" {
 					t.Fatalf("dirty integration/source: %s, %v", status, err)
 				}
 				head, err := gitCommand(root, "rev-parse", "HEAD")

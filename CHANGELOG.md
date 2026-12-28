@@ -36,6 +36,12 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- Parallel `loop` tells the child that resolves a conflict which task, spec, commit, and files
+  it works on, where the worker's verification reports are, and which changes get the candidate
+  rejected. Before, the prompt contained none of this. File names are now quoted, one per line.
+- A replacement `loop-integration` prompt can use tokens such as `{{TASK_ID}}`; they are empty
+  for the aggregate child. Before, such a prompt failed the finished batch. One with an unknown
+  token is refused before a parallel loop runs any task, also with `--dry-run`.
 - Parallel `loop` rejects a candidate as `integration_failed` if the child that resolves its
   conflict loses or changes anything in the plan, and names the file. Before, the batch could
   report a task as integrated although it was still `todo`, or publish a lifted hold or an

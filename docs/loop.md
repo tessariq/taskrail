@@ -104,6 +104,17 @@ endings counts as unchanged, because Git attributes can convert it. Edits of
 `STATE.md` are never published, because Taskrail projects it again from the
 integration head.
 
+The prompt of a conflict child names the task, its spec, the worker's commit, and
+the conflicted files, and says what gets the candidate rejected. Each file name is
+in double quotes on its own line, with backslash escapes, also for non-ASCII
+letters. Taskrail does not detect conflict markers that the child stages; only
+`--check` or your aggregate child can. The prompt also names the worker's verification reports by a path
+relative to the integration clone, such as
+`../worker-02/planning/artifacts/verify/<task-id>`, because Git normally ignores
+them. If the child runs in a sandbox, give it read-only access to that directory. `$TASKRAIL` is empty in
+integration children, so they need `taskrail` on `PATH` for reading commands such
+as `task show`; without it they can open the task and spec files directly.
+
 If the replay conflicts in the plan itself, other than in `STATE.md`, or Git fails
 before it can merge, Taskrail rejects the candidate without starting a child.
 Workers can each create follow-up tasks without a conflict, because Taskrail gives
@@ -333,6 +344,13 @@ A sequential loop then stops with `invalid_postflight`; a parallel worker fails.
 Commit a replacement implementation prompt before a parallel loop, because worker
 clones do not contain ignored files. Integration children always use the prompt
 read from the source at the start.
+
+One `loop-integration` prompt serves both the conflict children and the aggregate
+child. A replacement can use every token that the built-in prompt uses. For the
+aggregate child, whose `{{INTEGRATION_ROLE}}` is `aggregate_gate`, the values about
+the task, spec, candidate, conflict, and worker evidence are empty. A replacement
+with an unknown or malformed token is refused with `prompt_invalid` before a
+parallel loop runs any task, also in a dry run.
 
 Exact schema-2 request/result and receipt fields
 are defined in the [machine API companion](../specs/contracts/v0.5.0-machine-api.md).
