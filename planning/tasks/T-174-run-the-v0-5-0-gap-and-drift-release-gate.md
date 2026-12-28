@@ -123,6 +123,9 @@ dependencies:
     - T-594-finish-an-interrupted-first-init
     - T-595-upgrade-beside-a-linked-skill-directory
     - T-602-refuse-an-upgrade-of-a-linked-or-lost-plan
+    - T-609-refuse-edits-that-a-child-hides-from-git
+    - T-610-fail-an-evaluated-agent-that-moves-head
+    - T-611-match-the-first-examples-to-the-cli
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
