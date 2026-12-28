@@ -1,7 +1,6 @@
 package taskrail
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,7 +48,7 @@ func (s *Service) snapshotInitPreview(notesSource string) (initPreviewSnapshot, 
 func snapshotInitRoot(snapshot initPreviewSnapshot, repo, root string) error {
 	root = filepath.Clean(root)
 	return filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
-		if errors.Is(err, os.ErrNotExist) {
+		if isAbsent(err) {
 			snapshot[filepath.ToSlash(relPath(repo, root))] = "absent"
 			return filepath.SkipDir
 		}
@@ -61,11 +60,11 @@ func snapshotInitRoot(snapshot initPreviewSnapshot, repo, root string) error {
 			snapshot[reported+"/"] = "directory"
 			return nil
 		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			target, err := os.Readlink(name)
-			if err != nil {
-				return err
-			}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if target, linked := linkTarget(name, info); linked {
 			snapshot[reported] = "symlink:" + digestBytes([]byte(target))
 			return nil
 		}

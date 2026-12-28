@@ -29,7 +29,8 @@ or a missing active spec is lost work, so the upgrade names it and refuses.
 
 A blocking state refuses with actionable guidance instead of previewing: an
 `AUTONOMY.tsv` legacy entry at the configured planning path, an unsafe notes
-destination, or a divergent or conflicting skill copy. Preview and apply also
+destination, installed skills [behind a link](#skills-behind-a-link), or a divergent or
+conflicting skill copy. Preview and apply also
 refuse while Git [ignores the marker](commands.md#when-git-ignores-the-marker)
 and does not track it.
 
@@ -47,6 +48,39 @@ and does not track it.
   backups. Under `--json`, the preview does not mark them, and the apply lists each
   backup in `writes` with kind `skill`. A copy counts as edited unless it matches
   v0.4.0 or this version, apart from the version stamp and line endings.
+
+## Skills behind a link
+
+Taskrail does not install or refresh skills through a link, such as a `.claude/skills` that
+links to `../.agents/skills`. This covers a symlink and a Windows junction at `.claude`,
+`.agents`, either `skills` directory, one skill, or one of its files. The upgrade, `init
+--with-skills`, `init --local --with-skills`, and a refresh with `--force` then refuse with
+`path_blocked` before any write, and name each link and its target. `local promote` does so
+for a linked directory. To keep each link:
+
+1. From the last link in the message to the first, delete only the link, and put a copy of
+   what it led to in its place, if that exists. Links inside the copy must still lead to the
+   same place, so adjust relative ones.
+2. Run the command again. If it is a preview, also apply the change.
+3. From the first link in the message to the last, move what is now in its place to where it
+   led, replace what is there, and create the link again. If it led to another link that the
+   message does not list, keep that one, and use the place where it leads. If you adjusted
+   links inside a copy, change them back.
+4. Commit only now, so that Git sees the same link as before.
+
+Without the copy, an upgrade would leave the skills behind a link to another directory at
+their old version. If other projects share that directory, they see the new skills too. In
+local storage, Git hides skills only in `.agents/skills` and `.claude/skills`. If a link leads
+to another directory of the repository, add that one to `.git/info/exclude` yourself.
+
+These work beside a link without the steps: an upgrade if no installed skill is behind it,
+`init` without `--with-skills`, `init --with-skills` if it has nothing to write, and all
+commands that do not use skills, such as `validate`, `next`, and `start`.
+
+A file in place of one of these directories stops the installation of skills too, and the
+message names it. Git for Windows creates such a file for a link if `core.symlinks` is `false`.
+Move the file away and run the command again. Before you commit, delete the directory that
+the command created there and move the file back, or Git replaces the link for everyone.
 
 ## Applying is durable
 

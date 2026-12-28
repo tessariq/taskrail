@@ -211,7 +211,8 @@ func (s *Service) buildInitTransaction(plan initPlan, in InitInput, markerOrigin
 		}
 	}
 	if in.WithSkills {
-		if err := s.addSkillCandidates(&tx, in.SkillVersion, in.ForceSkills, add); err != nil {
+		planErr := s.addSkillCandidates(&tx, in.SkillVersion, in.ForceSkills, add)
+		if err := s.refuseSkillWrites(tx, planErr); err != nil {
 			return tx, err
 		}
 	}

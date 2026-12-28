@@ -36,6 +36,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `taskrail init` with skills behind a link, such as a linked `.claude/skills`, refuses before any
+  write and prints steps that keep the link. Before, it failed halfway or blocked the upgrade.
 - `taskrail init` finishes a first `init` that failed or was killed, and works where empty
   `planning`, `planning/tasks`, or `specs` directories exist. Before, it reported
   `adopted existing layout`, wrote only a layout 1 marker, and left an invalid project that no

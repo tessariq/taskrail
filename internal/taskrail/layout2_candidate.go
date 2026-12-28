@@ -489,6 +489,9 @@ func classifyMigrationSkills(root string) ([]MigrationSkillCandidate, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseLinksToInstalledSkills(root); err != nil {
+		return nil, err
+	}
 	var candidates []MigrationSkillCandidate
 	for _, target := range shippableSkillTargets {
 		for _, rel := range files {
@@ -498,7 +501,7 @@ func classifyMigrationSkills(root string) ([]MigrationSkillCandidate, error) {
 			}
 			diskPath := filepath.Join(root, target, filepath.FromSlash(rel))
 			info, err := os.Lstat(diskPath)
-			if errors.Is(err, fs.ErrNotExist) {
+			if isAbsent(err) {
 				continue
 			}
 			if err != nil {

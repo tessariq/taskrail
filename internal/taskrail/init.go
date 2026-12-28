@@ -69,6 +69,11 @@ func (s *Service) Init(in InitInput) (InitResult, error) {
 		return InitResult{}, err
 	}
 	if !plan.applied {
+		if in.WithSkills {
+			if err := s.refuseSkillObstacles(); err != nil {
+				return InitResult{}, err
+			}
+		}
 		if testHookInitPreviewBuilt != nil {
 			testHookInitPreviewBuilt()
 		}

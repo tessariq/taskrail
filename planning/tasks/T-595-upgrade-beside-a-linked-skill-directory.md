@@ -1,11 +1,16 @@
 ---
 id: T-595-upgrade-beside-a-linked-skill-directory
 title: Upgrade beside a linked skill directory
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#layout-compatibility-and-upgrade
 dependencies: []
-updated_at: "2026-12-28T13:41:34Z"
+updated_at: "2026-12-28T16:40:21Z"
+completion_id: "cb233ab70dd88b1427b5c45d1d0744d0"
+last_verification_id: "4dd75f6883490ad439c69dd3c13da9ab"
+last_verification_result: pass
+last_verified_at: "2026-12-28T16:40:21Z"
+last_verified_completion_id: "cb233ab70dd88b1427b5c45d1d0744d0"
 ---
 
 # T-595-upgrade-beside-a-linked-skill-directory Upgrade beside a linked skill directory
@@ -42,3 +47,6 @@ Outcome: a linked skill directory is refused before any write, and the message n
 - Real CLI: install with v0.4.0 through the link, commit, upgrade, and follow only the printed steps. Repeat for the fresh and the local start.
 
 ## Implementation Notes
+
+- 2026-12-28T16:40:21Z: Every command that writes skills refuses beside a link before any write, names each link, and prints steps that keep it. T-601 holds the promotion without skills.
+- 2026-12-28T16:40:21Z: verification pass id 4dd75f6883490ad439c69dd3c13da9ab previous none completion cb233ab70dd88b1427b5c45d1d0744d0

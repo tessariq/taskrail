@@ -76,6 +76,9 @@ func (s *Service) planLocalSkills() (localSkillPlan, error) {
 	if err := s.requireLocalStorage(); err != nil {
 		return localSkillPlan{}, err
 	}
+	if err := s.refuseSkillObstacles(); err != nil {
+		return localSkillPlan{}, err
+	}
 	return s.planPromotionSkills()
 }
 
@@ -85,6 +88,9 @@ func (s *Service) planLocalSkills() (localSkillPlan, error) {
 // as managed. Skill installation keeps the full plan, because installing over
 // adopter-owned destinations must refuse instead of silently skipping them.
 func (s *Service) planGitAwarePromotionSkills() (localSkillPlan, error) {
+	if err := refuseLinkedSkillDirectories(s.paths.RepoRoot); err != nil {
+		return localSkillPlan{}, err
+	}
 	plan, err := s.planPromotionSkills()
 	if err != nil {
 		return localSkillPlan{}, err
