@@ -197,9 +197,9 @@ func captureLoopInput(cmd *cobra.Command, input *taskrail.LoopInvocation, maxRev
 	input.AllowPromptOverrideSet = cmd.Flags().Changed("allow-prompt-override-sha256")
 }
 
-// refuseRedirectedLoop runs the loop's own refusal before the implicit bootstrap,
-// which would already have written to the source (T-478).
-func refuseRedirectedLoop(cmd *cobra.Command, svc *taskrail.Service) error {
+// refuseLoopGit runs the loop's own refusal before the implicit bootstrap, which
+// would already have written to the source (T-478).
+func refuseLoopGit(cmd *cobra.Command, svc *taskrail.Service) error {
 	parallel, err := cmd.Flags().GetInt("parallel")
 	if err != nil {
 		return err
@@ -208,7 +208,8 @@ func refuseRedirectedLoop(cmd *cobra.Command, svc *taskrail.Service) error {
 	if err != nil {
 		return err
 	}
-	return svc.RefuseRedirectedLoop(taskrail.LoopInvocation{Parallel: parallel, MaxIterations: iterations})
+	check := cmd.Flags().Lookup("check").Value.String()
+	return svc.RefuseLoopGit(taskrail.LoopInvocation{Parallel: parallel, MaxIterations: iterations, Check: check})
 }
 
 // rejectedLoopResultFile returns the destination that args, whose flags were

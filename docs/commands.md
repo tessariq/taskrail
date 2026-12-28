@@ -151,6 +151,10 @@ it; the result of `--apply` has it.
 
 Where Git cannot answer, for example because it is not installed, no command checks this.
 
+**Use Git 2.25.2 or later for a local plan.** An older Git reports a file as ignored even
+if a later rule, such as `!.taskrail/config.yml`, shows it again. `init --local` then
+accepts the plan, and `git add -A` would stage its marker.
+
 ### An entry of an earlier local plan
 
 A local plan adds a marked block to Git's exclude file, usually `.git/info/exclude`. All

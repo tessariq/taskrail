@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-28T00:52:22Z"
+updated_at: "2026-12-28T01:58:52Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-510-remove-temporary-files-after-recovery at 2026-12-28T00:52:22Z id d47b464db90d744cac9d2a7006424395
-last_verification_id: d47b464db90d744cac9d2a7006424395
-last_verified_completion_id: 4b660e48d7f85d6ea448bfc1a95cfcb2
+last_verification_result: pass for T-572-refuse-an-unsupported-git-in-loops at 2026-12-28T01:58:52Z id fe0ba1c2ffe332542d2b64479d48e908
+last_verification_id: fe0ba1c2ffe332542d2b64479d48e908
+last_verified_completion_id: a9cad46fbcaeba0d85ca027cd739c0fc
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-510-remove-temporary-files-after-recovery at 2026-12-28T00:52:22Z id d47b464db90d744cac9d2a7006424395
+- pass for T-572-refuse-an-unsupported-git-in-loops at 2026-12-28T01:58:52Z id fe0ba1c2ffe332542d2b64479d48e908
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 133
+- todo: 134
 - in_progress: 0
-- completed: 446
+- completed: 447
 - blocked: 0
 - cancelled: 0

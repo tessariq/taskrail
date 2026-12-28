@@ -178,6 +178,10 @@ From source (needs Go `1.26`):
 go install github.com/tessariq/taskrail/cmd/taskrail@latest
 ```
 
+Taskrail needs Git 2.11 or later. **Parallel loops need Git 2.29 or later**, and
+sequential loops with `--check` need 2.15 ([details](docs/loop.md#git-version)). Use
+2.25.2 or later for a [local plan](docs/commands.md#when-git-ignores-the-marker).
+
 A plain `go build`/`go install` reports version `0.0.0-dev`; release builds inject
 it with `-ldflags "-X main.version=vX.Y.Z"`. Tagged `v*` releases are published
 automatically with [GoReleaser](https://goreleaser.com) for Linux/macOS/Windows on

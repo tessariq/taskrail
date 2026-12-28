@@ -293,12 +293,13 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 	if sourceCheckout(s.paths.ManagedRoot) {
 		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeUnsupported, errors.New("loop execution in the Taskrail source checkout is unsupported"))
 	}
+	if err := s.RefuseLoopGit(invocation); err != nil {
+		return LoopPreflightSnapshot{}, err
+	}
 	if min(invocation.Parallel, invocation.MaxIterations) > 1 {
 		if err := ignoreExportedRepository(); err != nil {
 			return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeGitState, err)
 		}
-	} else if err := s.RefuseRedirectedLoop(invocation); err != nil {
-		return LoopPreflightSnapshot{}, err
 	}
 	git, err := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
 	if err != nil {

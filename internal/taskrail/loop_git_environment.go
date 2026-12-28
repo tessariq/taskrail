@@ -6,11 +6,63 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
-// RefuseRedirectedLoop stops a sequential loop, one with an effective width of
+// RefuseLoopGit stops a loop that the installed Git cannot finish, or that it would
+// run in another repository. The CLI also calls it before the implicit local
+// bootstrap, so that such a refusal changes nothing.
+func (s *Service) RefuseLoopGit(invocation LoopInvocation) error {
+	if s.paths.WorktreeRoot == "" {
+		return nil
+	}
+	// The same lookup and environment as every other Git command of the loop. If this
+	// one fails, a check that needs the repository says why.
+	version, err := gitCommand(s.paths.WorktreeRoot, "version")
+	if err == nil {
+		if err := refuseOldLoopGit(version, invocation); err != nil {
+			return err
+		}
+	}
+	return s.refuseRedirectedLoop(invocation)
+}
+
+var gitVersionText = regexp.MustCompile(`(?m)^git version ((\d+)\.(\d+).*)$`)
+
+// refuseOldLoopGit compares the output of git version with the oldest Git that
+// finishes such a loop, found by running releases on both sides of each limit (T-572):
+//
+//   - Before 2.29, git fetch lacks --no-write-fetch-head and --no-auto-maintenance.
+//   - Before 2.15, Git ignores GIT_OPTIONAL_LOCKS. After a check that changed only
+//     timestamps, Taskrail's own git status then rewrites the index, and the check
+//     is blamed for it.
+//   - Before 2.11, git status lacks --porcelain=v1.
+//
+// A version that cannot be read stops nothing.
+func refuseOldLoopGit(version string, invocation LoopInvocation) error {
+	mode, needed := "a sequential loop", 11
+	switch {
+	case min(invocation.Parallel, invocation.MaxIterations) > 1:
+		mode, needed = "a parallel loop", 29
+	case invocation.Check != "":
+		mode, needed = "a sequential loop with --check", 15
+	}
+	found := gitVersionText.FindStringSubmatch(version)
+	if found == nil {
+		return nil
+	}
+	major, majorErr := strconv.Atoi(found[2])
+	minor, minorErr := strconv.Atoi(found[3])
+	if majorErr != nil || minorErr != nil || major > 2 || major == 2 && minor >= needed {
+		return nil
+	}
+	return WithMachineErrorCode(MachineCodeUnsupported, fmt.Errorf("%s needs Git 2.%d or later, but the git in PATH is version %s", mode, needed, strings.TrimSpace(found[1])))
+}
+
+// refuseRedirectedLoop stops a sequential loop, one with an effective width of
 // one, whose exported variables make Git use anything but the discovered
 // repository: its child would commit elsewhere, and the loop's own checks would
 // read the same wrong place (T-478). Variables that name the source stay, because
@@ -20,9 +72,9 @@ import (
 //
 // GIT_ALTERNATE_OBJECT_DIRECTORIES only adds objects to read, and GIT_NAMESPACE
 // leaves local refs alone, so neither can redirect a commit.
-func (s *Service) RefuseRedirectedLoop(invocation LoopInvocation) error {
+func (s *Service) refuseRedirectedLoop(invocation LoopInvocation) error {
 	root, gitDir, commonDir := s.paths.WorktreeRoot, s.paths.GitDir, s.paths.GitCommonDir
-	if root == "" || min(invocation.Parallel, invocation.MaxIterations) > 1 {
+	if min(invocation.Parallel, invocation.MaxIterations) > 1 {
 		return nil
 	}
 	var redirecting []string

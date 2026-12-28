@@ -10,6 +10,51 @@ import (
 	"time"
 )
 
+// T-572: each limit, on both sides, and the texts that vendors and wrappers print.
+func TestLoopRefusesGitOlderThanItsModeNeeds(t *testing.T) {
+	sequential := LoopInvocation{Parallel: 1, MaxIterations: 5}
+	checked := LoopInvocation{Parallel: 1, MaxIterations: 5, Check: "check"}
+	parallel := LoopInvocation{Parallel: 2, MaxIterations: 2, Check: "check"}
+	review := LoopInvocation{Parallel: 2, MaxIterations: 2, Check: "check", Delivery: "review"}
+	narrow := LoopInvocation{Parallel: 4, MaxIterations: 1}
+	for _, test := range []struct {
+		version    string
+		invocation LoopInvocation
+		refused    string // the versions that the message names, if it refuses
+	}{
+		{"git version 2.28.1\n", parallel, "2.29 or later, but the git in PATH is version 2.28.1"},
+		{"git version 2.29.0\n", parallel, ""},
+		{"git version 2.28.1\n", review, "2.29 or later, but the git in PATH is version 2.28.1"},
+		{"git version 2.29.0\n", review, ""},
+		{"git version 2.14.6\n", checked, "2.15 or later, but the git in PATH is version 2.14.6"},
+		{"git version 2.15.0\n", checked, ""},
+		{"git version 2.10.5\n", sequential, "2.11 or later, but the git in PATH is version 2.10.5"},
+		{"git version 2.11.0\n", sequential, ""},
+		{"git version 2.11.0\n", narrow, ""},
+		{"git version 1.30.0\n", sequential, "2.11 or later, but the git in PATH is version 1.30.0"},
+		{"git version 3.0.0\n", parallel, ""},
+		{"git version 2.39.5 (Apple Git-154)\n", parallel, ""},
+		{"git version 2.24.3 (Apple Git-128)\n", parallel, "version 2.24.3 (Apple Git-128)"},
+		{"git version 2.47.1.windows.1\r\n", parallel, ""},
+		{"git version 2.28.0.windows.1\r\n", parallel, "version 2.28.0.windows.1"},
+		{"notice\ngit version 2.28.1\nhub version 2.14.2\n", parallel, "version 2.28.1"},
+		{"git version unknown\n", parallel, ""},
+		{"git version 2.99999999999999999999\n", parallel, ""},
+		{"", parallel, ""},
+	} {
+		err := refuseOldLoopGit(test.version, test.invocation)
+		if test.refused == "" {
+			if err != nil {
+				t.Errorf("%q refused: %v", test.version, err)
+			}
+			continue
+		}
+		if err == nil || MachineFailureFor(err).Code != MachineCodeUnsupported || !strings.HasSuffix(err.Error(), test.refused) {
+			t.Errorf("%q: want unsupported ending in %q, got %v", test.version, test.refused, err)
+		}
+	}
+}
+
 // Each variable alone moves part of Git's state to a clone at the same commit,
 // which every other preflight check accepts (T-478).
 func TestSequentialLoopRefusesVariablesNamingAnotherRepository(t *testing.T) {

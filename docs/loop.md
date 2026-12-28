@@ -41,6 +41,29 @@ Dry run publishes the highest-ranked explicitly allowed task, its frozen
 implementation prompt, and the delivery/review limits — without launching a
 child process.
 
+## Git version
+
+| Loop | Oldest Git |
+|---|---|
+| Sequential, including any loop with an effective width of one | 2.11 |
+| The same with `--check` | 2.15 |
+| Parallel, with local or review delivery | 2.29 |
+
+**A loop refuses an older Git with `unsupported` before any task runs**, also in a dry
+run. The message names the version found and the version needed. Taskrail checks the
+`git` in your `PATH`, which the loop uses too. If Taskrail cannot read the version, the
+loop starts.
+
+- Parallel loops use options of `git fetch` that older versions do not know. Their tasks
+  could run, but Taskrail could not publish them.
+- Before 2.15, Git can rewrite its index when Taskrail only reads the status. If a check
+  changes no more than the timestamp of a tracked file, as `touch` does, the loop would
+  blame it for that rewrite and stop with `check_failed`. Taskrail cannot know what a
+  check does, so it refuses every `--check` there. `loop --dry-run` without `--check`
+  still runs, and can rewrite the index too.
+- Before 2.13, a sequential loop refuses every exported `GIT_DIR` with `git_state`, even
+  one that names the source repository.
+
 ## Caller-owned sequential check
 
 Optionally supply `--check <path>` with `--parallel 1` to gate each delivered

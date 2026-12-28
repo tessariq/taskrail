@@ -36,6 +36,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `loop` and `loop --dry-run` refuse with `unsupported` if the installed Git is too old for
+  the loop. Before, a parallel loop with Git older than 2.29 could run its tasks and then fail
+  to publish them. Parallel loops need Git 2.29, sequential loops with `--check` 2.15, and
+  everything else 2.11. The README and `docs/loop.md` now name these versions.
 - `recover` works after a kill at any step of `init --local`, a local skill refresh,
   `local promote`, a layout upgrade, or another command that `recover` covers. Before, a kill
   while a file got its final name made every command refuse with "has 2 links", and

@@ -122,7 +122,7 @@ func bootstrapLocalForCommand(cmd *cobra.Command, svc *taskrail.Service) ([]task
 		return nil, svc, svc.RequireInitialized()
 	}
 	if machineCommandPath(cmd) == "loop" {
-		if err := refuseRedirectedLoop(cmd, svc); err != nil {
+		if err := refuseLoopGit(cmd, svc); err != nil {
 			return nil, svc, err
 		}
 	}
