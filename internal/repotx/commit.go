@@ -138,23 +138,30 @@ func authorize(own Ownership, req Request, root string) error {
 // linked worktree, and the lock file itself already lives there.
 func contained(root string, req Request) error {
 	for _, path := range req.paths() {
-		if path.Kind == Git {
-			continue
-		}
-		resolved, err := resolvePath(path.Reported, path.Physical)
-		if err != nil {
-			// Defer unreadable paths that are lexically contained to snapshotting,
-			// which reports complete transaction evidence for the failure.
-			if inside(root, path.Physical) {
-				continue
-			}
+		if err := containedPath(root, path); err != nil {
 			return err
 		}
-		if !inside(root, resolved) {
-			return failure(KindOutsideRepository, nil, fmt.Errorf(
-				"%s path %q resolves to %s, outside repository %s",
-				path.Kind, path.Reported, resolved, root))
+	}
+	return nil
+}
+
+func containedPath(root string, path Path) error {
+	if path.Kind == Git {
+		return nil
+	}
+	resolved, err := resolvePath(path.Reported, path.Physical)
+	if err != nil {
+		// Defer unreadable paths that are lexically contained to snapshotting,
+		// which reports complete transaction evidence for the failure.
+		if inside(root, path.Physical) {
+			return nil
 		}
+		return err
+	}
+	if !inside(root, resolved) {
+		return failure(KindOutsideRepository, nil, fmt.Errorf(
+			"%s path %q resolves to %s, outside repository %s",
+			path.Kind, path.Reported, resolved, root))
 	}
 	return nil
 }

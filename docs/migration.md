@@ -25,12 +25,13 @@ Earlier builds could leave a project with only the layout 1 marker after a faile
 killed first `init`, with or without an unused `STATE.md`. The upgrade also creates
 the starter files that such a project lacks, and the preview lists them. In a project
 in use it creates only a missing `specs/README.md`. A missing `STATE.md` beside tasks
-or a missing active spec is lost work, so the upgrade names it and refuses.
+or a missing active spec is lost work, so the upgrade names it and refuses. It also
+refuses a [plan that Git still has](#a-plan-that-git-still-has).
 
 A blocking state refuses with actionable guidance instead of previewing: an
 `AUTONOMY.tsv` legacy entry at the configured planning path, an unsafe notes
-destination, installed skills [behind a link](#skills-behind-a-link), or a divergent or
-conflicting skill copy. Preview and apply also
+destination, a [plan](#a-plan-behind-a-link) or installed skills
+[behind a link](#skills-behind-a-link), or a divergent or conflicting skill copy. Preview and apply also
 refuse while Git [ignores the marker](commands.md#when-git-ignores-the-marker)
 and does not track it.
 
@@ -48,6 +49,48 @@ and does not track it.
   backups. Under `--json`, the preview does not mark them, and the apply lists each
   backup in `writes` with kind `skill`. A copy counts as edited unless it matches
   v0.4.0 or this version, apart from the version stamp and line endings.
+
+## A plan that Git still has
+
+Preview and apply refuse with `repository_invalid` if the Git index or the current commit has
+`STATE.md` or a task file that is missing in the worktree, for example after `rm -r planning` or
+in a sparse checkout. Otherwise the upgrade could create an empty plan, and your next commit
+would record the loss. The message names up to ten of the files; with `--json`, `paths` lists
+every missing file of the planning directory. It also prints the commands that restore them. They
+replace no file that exists, and keep staged edits. If no command is safe or sure to work, for
+example because of a file name, a conflict, or a file in the way, the message asks you to restore
+the files with Git yourself. A sparse checkout whose pattern file was edited by hand can refuse
+the command; correct the patterns then.
+
+If you moved or removed the files on purpose, commit the removal first. Without a repository, or
+if the files were never staged or committed, nothing tells a lost plan from a new one, so the
+upgrade goes on. If Git does not answer, the upgrade refuses only if `STATE.md` is missing.
+
+## A plan behind a link
+
+v0.4.0 accepts a plan with links in it, but commands that change a layout 2 plan refuse them.
+Preview and apply therefore refuse with `repository_invalid` if one of these is a symlink or a
+Windows junction:
+
+- `.taskrail`, the specs directory, or the planning directory
+- `specs/README.md`, the active spec, or a spec that a task refers to, also if a directory on
+  the way to it is a link that leads out of the repository
+- anything in `.taskrail` or the planning directory, because the upgrade reads both completely
+
+For each link that the message names:
+
+1. Delete only the link.
+2. Put a copy of what it led to in its place, if that exists. A link that is no `STATE.md`, task,
+   or spec can also move out of the planning directory instead.
+3. Run the command again.
+
+If something still uses the file that the link led to, you can replace that file with a link to
+the copy.
+
+On layout 2, `validate` reports a linked `STATE.md`, task, or spec of the list, and `loop` does
+not start. On layout 1, it accepts these links, except for the active spec. No command accepts a
+linked `.taskrail`, specs directory, or planning directory. A file with a second hard link in
+`.taskrail` or the planning directory also stops the upgrade, but only `--apply` notices it.
 
 ## Skills behind a link
 

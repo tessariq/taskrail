@@ -237,7 +237,7 @@ func candidateIntroducesViolations(candidate, baseline ValidationResult) bool {
 		known[violation.Message] = struct{}{}
 	}
 	for _, violation := range candidate.Violations {
-		if _, ok := known[violation.Message]; !ok && violation.Code != violationVerificationEvidence {
+		if _, ok := known[violation.Message]; !ok && violation.Code != violationVerificationEvidence && !violation.leftToTx {
 			return true
 		}
 	}

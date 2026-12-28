@@ -127,7 +127,7 @@ func discoverManagedRoot(start, end string) (string, bool, error) {
 			}
 			if configFound {
 				if err := validateRegularFile(current, config); err != nil {
-					return "", false, fmt.Errorf("invalid layout marker: %w", err)
+					return "", false, fmt.Errorf("invalid layout marker: %w", explainPlanLink(current, config, err))
 				}
 				return current, true, nil
 			}
@@ -515,7 +515,7 @@ func validateDiscoveredPathsForRecovery(paths Paths, admitFencedCandidate bool) 
 	}
 	for _, physical := range []string{paths.StorageRoot, paths.SpecsDir, paths.PlanningDir, paths.PromptsDir, paths.RuntimeDir} {
 		if err := validateDirectoryTarget(paths.ManagedRoot, physical); err != nil {
-			return err
+			return explainPlanLink(paths.ManagedRoot, physical, err)
 		}
 	}
 	if paths.Storage.Mode == StorageLocal {

@@ -36,6 +36,13 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- The layout 2 upgrade refuses before any write, also in the preview, if Git still has `STATE.md`
+  or tasks that are missing in the worktree, and prints the command that restores them. Before,
+  it could create an empty plan and report success, for example in a sparse checkout.
+- The layout 2 upgrade refuses before any write, also in the preview, if a file of the plan is a
+  link that later commands do not accept, such as a linked `specs/README.md`. It names the link
+  and the step that helps. Before, it reported success, and then `next`, `start`, and `task new`
+  refused. `validate` now reports such a link in a layout 2 plan, and so do dry runs.
 - `taskrail init` with skills behind a link, such as a linked `.claude/skills`, refuses before any
   write and prints steps that keep the link. Before, it failed halfway or blocked the upgrade.
 - `taskrail init` finishes a first `init` that failed or was killed, and works where empty

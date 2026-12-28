@@ -146,7 +146,7 @@ func (s *Service) commitTaskWriter(own repotx.Ownership, w taskWriterCommand, le
 	refuses := func(validation ValidationResult) bool {
 		switch {
 		case ledger.evidence:
-			return !validation.Valid
+			return !validation.withoutTxFindings().Valid
 		case ledger.strict:
 			return validation.refusesWrite()
 		default:

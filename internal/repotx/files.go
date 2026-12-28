@@ -170,6 +170,29 @@ func withEvidence(err error, entries []*entry) error {
 // because publishing through either would write somewhere other than the path
 // the snapshot names.
 func readState(path Path) (*fileState, error) {
+	info, err := lstatRegular(path)
+	if info == nil || err != nil {
+		return nil, err
+	}
+	content, err := os.ReadFile(path.Physical)
+	if err != nil {
+		return nil, failure(KindUnreadable, nil, fmt.Errorf("snapshot %s: %w", path.Reported, fsCause(err)))
+	}
+	return &fileState{content: content, mode: info.Mode().Perm(), digest: digestOf(content)}, nil
+}
+
+// Inspect returns the error with which a transaction refuses what is at path, so that a
+// caller can report it earlier. root must have its symlinks resolved.
+func Inspect(root string, path Path) error {
+	if err := containedPath(root, path); err != nil {
+		return err
+	}
+	_, err := lstatRegular(path)
+	return err
+}
+
+// lstatRegular returns nil for an absent path.
+func lstatRegular(path Path) (fs.FileInfo, error) {
 	info, err := os.Lstat(path.Physical)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -181,11 +204,7 @@ func readState(path Path) (*fileState, error) {
 		return nil, failure(KindNotRegularFile, nil,
 			fmt.Errorf("%s path %q is not a regular file", path.Kind, path.Reported))
 	}
-	content, err := os.ReadFile(path.Physical)
-	if err != nil {
-		return nil, failure(KindUnreadable, nil, fmt.Errorf("snapshot %s: %w", path.Reported, fsCause(err)))
-	}
-	return &fileState{content: content, mode: info.Mode().Perm(), digest: digestOf(content)}, nil
+	return info, nil
 }
 
 // observe re-reads one path and records what it found. A read that failed leaves

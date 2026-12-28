@@ -373,7 +373,7 @@ its tasks, and `task loop list` exits 1. Other commands still work.
 | `policy_invalid` | The loop policy of a task is incomplete or misplaced | Delete policy lines outside the frontmatter. For a `todo` or `blocked` task, then use `task loop allow`, `hold`, or `clear`; for any other task, or if several tasks are affected, restore the files from Git or a copy |
 | `artifact_reference` | A tracked file names a file in the ignored artifacts directory | Remove the path from the task file. In `STATE.md`, restore the file from Git or a copy, or run `verify` |
 | `verification_evidence_invalid` | A verification report contradicts its task | Restore the report or move it out of the directory. If `STATE.md` does not match the task, run `verify` again |
-| `repository_invalid` | Another rule about one file | Read the message |
+| `repository_invalid` | Another rule about one file, such as a file of a layout 2 plan that is [a link](migration.md#a-plan-behind-a-link) | Read the message |
 
 Import drafts that fail validation use `invalid_proposal`. Loop reports add codes for
 the [child and its process](loop.md).

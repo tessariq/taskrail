@@ -53,7 +53,8 @@ type MachineViolation struct {
 	Message string  `json:"message"`
 	Path    *string `json:"path"`
 
-	unnamed bool // Message does not say which file Path is
+	unnamed  bool // Message does not say which file Path is
+	leftToTx bool // a writer that needs the file refuses it in its transaction, with its own error
 }
 
 // NamesItsSubject reports whether the message says which file is affected. Text

@@ -11,16 +11,27 @@ import (
 )
 
 func (s *Service) Validate() (ValidationResult, error) {
-	result, err := s.validatePlan()
+	result, err := s.validateFiles()
 	if err != nil {
 		return result, err
 	}
 	return s.withIgnoredMarker(result), nil
 }
 
-// validatePlan applies the rules about the files of the plan, without asking Git whether
-// it would commit the marker.
+// validatePlan is the verdict for commands that need a valid plan, without what only
+// Validate and the loop refuse: a marker that Git ignores, and links (T-602).
 func (s *Service) validatePlan() (ValidationResult, error) {
+	result, err := s.validateFiles()
+	return result.withoutTxFindings(), err
+}
+
+// withoutTxFindings drops what the transaction of a writer refuses with its own error.
+func (r ValidationResult) withoutTxFindings() ValidationResult {
+	kept := slices.DeleteFunc(slices.Clone(r.Violations), func(violation MachineViolation) bool { return violation.leftToTx })
+	return ValidationResult{Valid: r.Valid || len(r.Violations) != 0 && len(kept) == 0, Violations: kept}
+}
+
+func (s *Service) validateFiles() (ValidationResult, error) {
 	if err := s.paths.ensureStorageCapability(); err != nil {
 		return ValidationResult{}, err
 	}
@@ -82,6 +93,13 @@ func (s *Service) validateInMemory(state *State, tasks []*Task) ValidationResult
 	violations = append(violations, s.validateState(state)...)
 	violations = append(violations, s.validateTasks(state, tasks)...)
 	violations = append(violations, s.validateVerificationEvidence(state, tasks)...)
+	if s.paths.LayoutVersion >= layout2Version { // Layout 1 has no writers, and v0.4.0 reads it.
+		for _, violation := range s.unwritablePlanFiles(tasks) {
+			if violation.Path == nil || *violation.Path != state.Frontmatter.ActiveSpecPath { // validateState has it
+				violations = append(violations, violation)
+			}
+		}
+	}
 	return ValidationResult{Valid: len(violations) == 0, Violations: violations}
 }
 
@@ -174,7 +192,7 @@ func (s *Service) validateActiveSpecCoherence(state *State) error {
 		return fmt.Errorf("state active_spec_path does not exist: %s", state.Frontmatter.ActiveSpecPath)
 	}
 	if err := validateRegularFile(s.paths.RepoRoot, physical); err != nil {
-		return fmt.Errorf("state active_spec_path is unsafe: %v", err)
+		return fmt.Errorf("state active_spec_path is unsafe: %v", explainPlanLink(s.paths.RepoRoot, physical, err))
 	}
 	return nil
 }

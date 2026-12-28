@@ -460,7 +460,7 @@ func TestDiscoverPathsRefusesMismatchMixedAndUnsafeTraversal(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, start := range []string{repo, alias} {
-			if _, err := DiscoverPaths(start); err == nil || !strings.Contains(err.Error(), "symlink "+filepath.Join(repo, "linked")) {
+			if _, err := DiscoverPaths(start); err == nil || !strings.Contains(err.Error(), "linked is a link to ") {
 				t.Fatalf("symlink error from %s = %v", start, err)
 			}
 		}

@@ -1,11 +1,16 @@
 ---
 id: T-602-refuse-an-upgrade-of-a-linked-or-lost-plan
 title: Refuse an upgrade of a linked or lost plan
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#layout-compatibility-and-upgrade
 dependencies: []
-updated_at: "2026-12-28T17:58:41Z"
+updated_at: "2026-12-28T19:42:56Z"
+completion_id: "d6b58cf8b8efcedd96cf210d8eb7eff6"
+last_verification_id: "064cc17824a032b8a6d2fe3ead25ac69"
+last_verification_result: pass
+last_verified_at: "2026-12-28T19:42:56Z"
+last_verified_completion_id: "d6b58cf8b8efcedd96cf210d8eb7eff6"
 ---
 
 # T-602-refuse-an-upgrade-of-a-linked-or-lost-plan Refuse an upgrade of a linked or lost plan
@@ -40,3 +45,6 @@ Outcome: the upgrade refuses, before any write, a project that later commands ca
 - Real CLI from v0.4.0: a linked README, a linked active spec, `rm -r planning`, a sparse checkout, and a marker-only project.
 
 ## Implementation Notes
+
+- 2026-12-28T19:42:55Z: The layout 2 upgrade refuses in preview and apply, before any write, a plan with links that its transaction or later writers refuse, and a plan whose state or tasks Git has but the worktree lacks. Both name the files and a step. validate and dry runs report such links on layout 2.
+- 2026-12-28T19:42:56Z: verification pass id 064cc17824a032b8a6d2fe3ead25ac69 previous none completion d6b58cf8b8efcedd96cf210d8eb7eff6

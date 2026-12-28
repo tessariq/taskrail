@@ -116,7 +116,7 @@ func (s *Service) reviewedImportCandidate(input ReviewedImportInput) (reviewedIm
 	if err != nil {
 		return none, s.explainConvertedImport(input, err)
 	}
-	if baseline := s.validateInMemory(state, tasks); !baseline.Valid {
+	if baseline := s.validateInMemory(state, tasks).withoutTxFindings(); !baseline.Valid {
 		return none, invalidCandidate(MachineCodeValidationFailed, "reviewed import requires a valid repository baseline", baseline)
 	}
 	draft := ImportDraft{SchemaVersion: 2, Target: string(TargetTasks), Tasks: reviewed.bundle.Draft.Tasks}
@@ -153,7 +153,7 @@ func (s *Service) reviewedImportCandidate(input ReviewedImportInput) (reviewedIm
 				if durableBeforeCandidate(evidence) && !sameImportInputs(inputs) {
 					return errImportInputChanged
 				}
-				if validation := s.validateInMemory(state, preview); !validation.Valid {
+				if validation := s.validateInMemory(state, preview).withoutTxFindings(); !validation.Valid {
 					return fmt.Errorf("import candidate failed validation: %s", strings.Join(validation.Violations.Messages(), "; "))
 				}
 				return nil

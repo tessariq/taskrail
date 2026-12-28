@@ -69,7 +69,8 @@ func layout2ReadSourceState(root string, paths Paths, hasTasks bool) (layout2Sou
 		return source, err
 	}
 	if source.specs[activeSpec] == nil && !fileExists(filepath.Join(root, filepath.FromSlash(activeSpec))) {
-		return source, fmt.Errorf("state active_spec_path does not exist: %s", activeSpec)
+		return source, explainPlanLink(root, filepath.Join(root, filepath.FromSlash(activeSpec)),
+			fmt.Errorf("state active_spec_path does not exist: %s", activeSpec))
 	}
 	return source, nil
 }
@@ -112,9 +113,9 @@ func readMigrationTasks(paths Paths) ([]*Task, map[string][]byte, error) {
 		if entry.Name() != task.Frontmatter.ID+".md" {
 			return nil, nil, fmt.Errorf("task filename %s does not match id %s", entry.Name(), task.Frontmatter.ID)
 		}
-		task.Filename = physical
-		tasks = append(tasks, task)
 		logical := path.Join(paths.LogicalPlanningDir, "tasks", entry.Name())
+		task.Filename, task.Path = physical, logical
+		tasks = append(tasks, task)
 		bytesByPath[logical] = slices.Clone(data)
 	}
 	slices.SortFunc(tasks, func(a, b *Task) int { return strings.Compare(a.Frontmatter.ID, b.Frontmatter.ID) })

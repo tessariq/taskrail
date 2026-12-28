@@ -364,6 +364,14 @@ func buildLayout2MigrationCandidate(root string) (*Layout2MigrationCandidate, er
 		return nil, err
 	}
 
+	service := &Service{paths: paths}
+	// Before anything reads through a link, which can be broken.
+	if err := service.refuseUnwritablePlan(nil, service.linksOfThePlan()...); err != nil {
+		return nil, err
+	}
+	if err := refuseLostPlan(paths); err != nil {
+		return nil, err
+	}
 	tasks, taskBytes, err := readMigrationTasks(paths)
 	if err != nil {
 		return nil, err
@@ -372,11 +380,13 @@ func buildLayout2MigrationCandidate(root string) (*Layout2MigrationCandidate, er
 	if err != nil {
 		return nil, err
 	}
+	if err := service.refuseUnwritablePlan(tasks, source.state.Frontmatter.ActiveSpecPath); err != nil {
+		return nil, err
+	}
 	decodedState := source.state
 	if err := validateMigrationStateTaskLinks(decodedState.Frontmatter, tasks); err != nil {
 		return nil, err
 	}
-	service := &Service{paths: paths}
 	validationState := &State{Frontmatter: legacyStateShape(decodedState.Frontmatter)}
 	if violations := service.validateTasks(validationState, tasks); len(violations) > 0 {
 		return nil, invalidCandidate(MachineCodeRepositoryInvalid, "invalid migration source", ValidationResult{Violations: violations})
