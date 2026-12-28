@@ -82,8 +82,8 @@ func (s *Service) abandonedNextStep(ctx context.Context, tree durablefs.TreeSnap
 		return "No transaction is retained, so there is nothing to recover.\n" + clearStep
 	case owner.TransactionID != nil && slices.Contains(transactions, *owner.TransactionID):
 		transactionID := *owner.TransactionID
-		recoverStep := fmt.Sprintf("recover (only when the owner is gone): taskrail recover %s --take-over-lock %s --expect-sha256 %s", transactionID, owner.LockID, digest)
-		err := s.previewRetained(ctx, transactionID)
+		recoverStep := lockRecoverStep(owner, digest)
+		err := s.previewRetained(ctx, transactionID, owner.Command)
 		if err == nil {
 			return recoverStep
 		}
@@ -96,6 +96,9 @@ func (s *Service) abandonedNextStep(ctx context.Context, tree durablefs.TreeSnap
 			"1. Fix what this names, then " + recoverStep + "\n" +
 			"2. If the lock is still held and nothing is retained, " + clearStep
 	case len(transactions) == 0 && onlyStagedFiles(others):
+		if owner.TransactionID != nil && s.previewRetained(ctx, *owner.TransactionID, owner.Command) == nil {
+			return lockRecoverStep(owner, digest)
+		}
 		return s.stagedFilesStep(others) + "\n3. " + clearStep
 	}
 	return fmt.Sprintf("unknown: %s holds %s, which this lock does not name, so `recover` and `lock clear` refuse.\n"+
@@ -135,7 +138,7 @@ func (s *Service) unlockedNextStep(ctx context.Context, tree durablefs.TreeSnaps
 		return unlocked
 	case len(transactions) != 0:
 		recoverStep := "recover: taskrail recover " + transactions[0]
-		if err := s.previewRetained(ctx, transactions[0]); err != nil {
+		if err := s.previewRetained(ctx, transactions[0], ""); err != nil {
 			return unlocked + "\n" + s.refusedRecovery(transactions[0], err) +
 				"1. Run `taskrail lock status` in the worktree where the command was interrupted. Only that worktree may accept it.\n" +
 				"2. If it is refused there too, fix what the message names, then " + recoverStep
@@ -150,12 +153,12 @@ func (s *Service) unlockedNextStep(ctx context.Context, tree durablefs.TreeSnaps
 
 // previewRetained runs the checks of a `recover` preview without its lock, which
 // a read-only command must not take.
-func (s *Service) previewRetained(ctx context.Context, transactionID string) error {
+func (s *Service) previewRetained(ctx context.Context, transactionID, ownerCommand string) error {
 	if err := s.refuseRecoveryAfterReplacedMarker(); err != nil {
 		return err
 	}
 	ownership := recoveryPreviewOwnership{repository: s.paths.LockRepository(), transactionID: transactionID}
-	preview, err := s.runRecovery(ctx, ownership, transactionID, false)
+	preview, err := s.runRecovery(ctx, ownership, transactionID, ownerCommand, false)
 	if err != nil {
 		return s.mapRecoveryError(transactionID, nil, err)
 	}
@@ -167,10 +170,11 @@ func (s *Service) refusedRecovery(transactionID string, err error) string {
 	return fmt.Sprintf("unknown: transaction %s is retained, but `recover` refuses it: %v\n%s\n", transactionID, err, s.keepTransactions())
 }
 
-// stagedFilesStep covers a kill while a marker of a transaction was staged
-// (T-513). Only the preparing and the clearing marker are ever staged at the top
-// level, and neither holds a byte of a user's file, so setting them aside loses
-// nothing.
+// stagedFilesStep covers a kill while a marker of a transaction was staged, when
+// the file does not prove that it belongs to the transaction that the lock names:
+// an older build staged it, or its content changed (T-513). Only the preparing and
+// the clearing marker are ever staged at the top level, and neither holds a byte of
+// a user's file, so setting them aside loses nothing.
 func (s *Service) stagedFilesStep(names []string) string {
 	return fmt.Sprintf("unknown: %s holds only unfinished files that name no transaction, so `recover` and `lock clear` refuse: %s\n"+
 		"1. Make sure that no Taskrail process is running in any linked worktree.\n"+
@@ -185,6 +189,10 @@ func (s *Service) keepTransactions() string {
 func transactionsPath(paths Paths) string {
 	base, relative := recoveryLocation(paths)
 	return filepath.Join(base, filepath.FromSlash(relative))
+}
+
+func lockRecoverStep(owner repolock.Owner, digest string) string {
+	return fmt.Sprintf("recover (only when the owner is gone): taskrail recover %s --take-over-lock %s --expect-sha256 %s", *owner.TransactionID, owner.LockID, digest)
 }
 
 func lockClearCommand(lockID, digest string) string {

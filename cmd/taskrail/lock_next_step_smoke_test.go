@@ -17,7 +17,11 @@ import (
 // and `lock clear` refuses while anything is, so each case below is a state in
 // which the ID alone gives the wrong advice.
 
-const stagedFileName = ".taskrail-durable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const (
+	stagedFileName = ".taskrail-durable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	// ownStagedFileName is a name that transaction fencedTxID gives a file.
+	ownStagedFileName = ".taskrail-durable-27dd3be5b243e796e4bf206dc4f5a43f"
+)
 
 var printedLockCommand = regexp.MustCompile(`taskrail (?:lock clear|recover) [0-9a-f]{32}[^\n]*`)
 
@@ -63,6 +67,7 @@ func TestLockStatusPrintsOnlyCommandsThatWork(t *testing.T) {
 			want: []string{"unknown:", "notes.txt", "Keep ", "mutation.lock"}},
 		"only a staged file": {retained: map[string]string{stagedFileName: ""}, command: clearCommand,
 			want: []string{"unknown:", stagedFileName, "Move "}},
+		"only a staged file of its transaction": {retained: map[string]string{ownStagedFileName: ""}, command: recoverCommand},
 		"another worktree has to recover": {owner: repolock.Owner{RepositoryRoot: otherWorktree}, retained: damaged,
 			want: []string{"`taskrail lock status` in " + otherWorktree}},
 		"another worktree is gone": {owner: repolock.Owner{RepositoryRoot: unrelated}, retained: damaged,

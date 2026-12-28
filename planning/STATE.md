@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-27T23:20:33Z"
+updated_at: "2026-12-28T00:24:30Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-576-enter-a-repository-through-any-name at 2026-12-27T23:20:33Z id c69d856c295d422dcc8f48b183408331
-last_verification_id: c69d856c295d422dcc8f48b183408331
-last_verified_completion_id: 026cf3e0cf8295bf1dd9ce3ff024f265
+last_verification_result: pass for T-513-recover-half-published-files at 2026-12-28T00:24:30Z id 34bd22d01b987cff80a02e97ba670a1c
+last_verification_id: 34bd22d01b987cff80a02e97ba670a1c
+last_verified_completion_id: bb9cf32bba23c03dca398fcea0bffa78
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-576-enter-a-repository-through-any-name at 2026-12-27T23:20:33Z id c69d856c295d422dcc8f48b183408331
+- pass for T-513-recover-half-published-files at 2026-12-28T00:24:30Z id 34bd22d01b987cff80a02e97ba670a1c
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 134
+- todo: 133
 - in_progress: 0
-- completed: 444
+- completed: 445
 - blocked: 0
 - cancelled: 0

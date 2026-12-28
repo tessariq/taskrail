@@ -173,7 +173,7 @@ func (s *Service) recoverWithTakeover(ctx context.Context, transactionID string,
 	if owner.TransactionID == nil || *owner.TransactionID != transactionID {
 		return RecoverResult{}, invalidArgumentsf("lock %s does not name transaction %s", request.TakeOverLockID, transactionID)
 	}
-	preview, err := s.runRecovery(ctx, recoveryPreviewOwnership{repository: s.paths.LockRepository(), transactionID: transactionID}, transactionID, false)
+	preview, err := s.runRecovery(ctx, recoveryPreviewOwnership{repository: s.paths.LockRepository(), transactionID: transactionID}, transactionID, owner.Command, false)
 	if err != nil {
 		return RecoverResult{}, s.mapRecoveryError(transactionID, &request, err)
 	}
@@ -192,7 +192,7 @@ func (s *Service) recoverWithTakeover(ctx context.Context, transactionID string,
 			err = WithMachineFailure(MachineFailure{Code: MachineCodeRepositoryInvalid, Applied: result.Applied}, releaseErr)
 		}
 	}()
-	confirmed, err := s.runRecovery(ctx, lock, transactionID, false)
+	confirmed, err := s.runRecovery(ctx, lock, transactionID, owner.Command, false)
 	if err != nil {
 		return RecoverResult{}, s.mapRecoveryError(transactionID, nil, err)
 	}
@@ -200,22 +200,23 @@ func (s *Service) recoverWithTakeover(ctx context.Context, transactionID string,
 		return RecoverResult{}, WithMachineFailure(MachineFailure{Code: MachineCodeWriteConflict, Recovery: s.recoveryRef(transactionID)},
 			fmt.Errorf("retained transaction changed between takeover preview and recovery ownership"))
 	}
-	recovered, err := s.runRecoveryExpected(ctx, lock, transactionID, true, &preview.Action)
+	recovered, err := s.runRecoveryExpected(ctx, lock, transactionID, owner.Command, true, &preview.Action)
 	if err != nil {
 		return RecoverResult{}, s.mapRecoveryError(transactionID, nil, err)
 	}
 	return s.recoveryResult(recovered, "applied", &request)
 }
 
-func (s *Service) runRecovery(ctx context.Context, ownership durabletx.Ownership, transactionID string, apply bool) (durabletx.RecoveryResult, error) {
-	return s.runRecoveryExpected(ctx, ownership, transactionID, apply, nil)
+func (s *Service) runRecovery(ctx context.Context, ownership durabletx.Ownership, transactionID, ownerCommand string, apply bool) (durabletx.RecoveryResult, error) {
+	return s.runRecoveryExpected(ctx, ownership, transactionID, ownerCommand, apply, nil)
 }
 
-func (s *Service) runRecoveryExpected(ctx context.Context, ownership durabletx.Ownership, transactionID string, apply bool, expectedAction *durabletx.Action) (durabletx.RecoveryResult, error) {
+func (s *Service) runRecoveryExpected(ctx context.Context, ownership durabletx.Ownership, transactionID, ownerCommand string, apply bool, expectedAction *durabletx.Action) (durabletx.RecoveryResult, error) {
 	return durabletx.Recover(ctx, ownership, s.paths.LockRepository(), durabletx.RecoveryRequest{
 		TransactionID:  transactionID,
 		Apply:          apply,
 		ExpectedAction: expectedAction,
+		OwnerCommand:   ownerCommand,
 		Validate:       s.recoveryValidator(transactionID),
 	})
 }

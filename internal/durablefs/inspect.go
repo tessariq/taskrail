@@ -330,7 +330,7 @@ func inspectDirectory(root *os.Root, prefix string) ([]TreeEntry, error) {
 		}
 		snapshot, err := observeIndexedFile(root, index, name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", entryPath, err)
 		}
 		entries = append(entries, TreeEntry{Path: entryPath, Identity: snapshot.Identity, Mode: snapshot.Mode, Modified: info.ModTime().UnixNano(), Snapshot: snapshot})
 	}

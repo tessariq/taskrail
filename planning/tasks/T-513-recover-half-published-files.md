@@ -1,11 +1,16 @@
 ---
 id: T-513-recover-half-published-files
 title: Recover a transaction killed while publishing a new file
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#repository-discovery-locking-and-recovery
 dependencies: []
-updated_at: "2026-12-26T04:39:48Z"
+updated_at: "2026-12-28T00:24:30Z"
+completion_id: "bb9cf32bba23c03dca398fcea0bffa78"
+last_verification_id: "34bd22d01b987cff80a02e97ba670a1c"
+last_verification_result: pass
+last_verified_at: "2026-12-28T00:24:30Z"
+last_verified_completion_id: "bb9cf32bba23c03dca398fcea0bffa78"
 ---
 
 # T-513-recover-half-published-files Recover a transaction killed while publishing a new file
@@ -53,3 +58,6 @@ Outcome: `taskrail recover` can finish after a kill at any publication step.
 - Stop an instrumented build after each filesystem step, recover, and run `status` and the interrupted command again.
 
 ## Implementation Notes
+
+- 2026-12-28T00:24:30Z: Temporary files carry their transaction and content in the name, and recover removes the proven ones before it clears the fence.
+- 2026-12-28T00:24:30Z: verification pass id 34bd22d01b987cff80a02e97ba670a1c previous none completion bb9cf32bba23c03dca398fcea0bffa78

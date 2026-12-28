@@ -25,7 +25,7 @@ func (r *Root) Publish(path string, content []byte, mode fs.FileMode) (*Entry, e
 		parent.Close()
 		return nil, err
 	}
-	staged, file, stagedSnapshot, err := stage(parent, content, mode)
+	staged, file, stagedSnapshot, err := r.stage(parent, content, mode)
 	if err != nil {
 		parent.Close()
 		return nil, err
@@ -113,8 +113,11 @@ func removeStage(parent *os.Root, name string) error {
 	return parent.Remove(name)
 }
 
-func stage(parent *os.Root, content []byte, mode fs.FileMode) (string, *os.File, Snapshot, error) {
+func (r *Root) stage(parent *os.Root, content []byte, mode fs.FileMode) (string, *os.File, Snapshot, error) {
 	name, err := randomName()
+	if id := r.transactionID(); id != "" {
+		name, err = stagedName(id, unfinished)
+	}
 	if err != nil {
 		return "", nil, Snapshot{}, err
 	}
@@ -136,6 +139,16 @@ func stage(parent *os.Root, content []byte, mode fs.FileMode) (string, *os.File,
 	}
 	if err := barrier(BarrierMetadata, func() error { return nativeSync(file) }); err != nil {
 		return failed(err)
+	}
+	if id := r.transactionID(); id != "" {
+		finished, err := stagedName(id, digestOf(content))
+		if err != nil {
+			return failed(err)
+		}
+		if err := replaceStaged(parent, file, name, finished); err != nil {
+			return failed(err)
+		}
+		name = finished
 	}
 	snapshot, err := observeFile(parent, name)
 	if err != nil {
@@ -677,7 +690,7 @@ func (e *Entry) Replace(content []byte, mode fs.FileMode) (*Entry, error) {
 	if e.parent == nil {
 		return nil, fs.ErrClosed
 	}
-	staged, file, stagedSnapshot, err := stage(e.parent, content, mode)
+	staged, file, stagedSnapshot, err := e.root.stage(e.parent, content, mode)
 	if err != nil {
 		return nil, err
 	}

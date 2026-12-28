@@ -472,7 +472,8 @@ retained and prints only a step that works. The errors `recovery_pending` and
 | `recover` refuses the lock's transaction | `unknown` with the reason. `recover` first, and `lock clear` only when nothing is retained any more |
 | It refuses because the transaction changed another linked worktree | Run `lock status` in that worktree |
 | `recover` refuses, and the worktree that the lock recorded is not found | `unknown` with one step each for a worktree that was moved here, moved elsewhere, or removed. Without the worktree, no command can finish the transaction |
-| Only unfinished `.taskrail-durable-*` files are retained | `unknown`. Move them away and keep them, then `lock clear` |
+| Only a temporary file of the lock's transaction is retained | `recover`, on the same condition. It removes the file |
+| Only other `.taskrail-durable-*` files are retained | `unknown`. Move them away and keep them, then `lock clear` |
 | Something else is retained | `unknown`. Move only the lock file away, then run `lock status` again |
 | No lock, and `recover` accepts the retained transaction | `recover` without the takeover flags |
 | No lock, and `recover` refuses it or something else is retained | `unknown` with the reason, and the same advice without the lock |
@@ -502,6 +503,15 @@ ownership, rechecks the complete transaction snapshot, and performs only the
 previewed action. An owner whose PID is in use here refuses with `lock_held` unless it is proven gone; a
 different-host owner is never inferred dead, so its exact operands are the
 operator's explicit authorization.
+
+Commands that `recover` covers write each file under a temporary name first,
+`.taskrail-durable-` and 32 hex digits, in the directory of its destination.
+`recover --apply` removes the ones that a killed command left. The name proves which
+transaction wrote the file, and whether the file was finished and still has the same
+bytes. An unfinished file is removed whatever it holds. If a finished file has other
+bytes, `recover` refuses with `write_conflict`, keeps the file, and asks you to move it
+away. Files whose name proves nothing stay where they are, with one exception: a second
+name of a file in the same directory, which is what older versions left between two steps.
 
 Recovery requires the repository mutation lock, acquired naming exactly the
 retained transaction: any holder — live or abandoned — refuses with `lock_held`

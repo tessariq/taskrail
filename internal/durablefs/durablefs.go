@@ -491,8 +491,15 @@ func observeIndexedFile(parent *os.Root, index nameIndex, leaf string) (Snapshot
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if links != 1 {
-		return Snapshot{}, fmt.Errorf("%w: %q has %d links", ErrNotRegular, leaf, links)
+	// A staged file is a temporary one of Taskrail's own, so its other names never
+	// refuse. The Snapshot still carries their number.
+	reported := links
+	if links != 1 && !stagedNamePattern.MatchString(leaf) {
+		if links != 2 || !halfPublished(parent, index.names, leaf, identity) {
+			return Snapshot{}, fmt.Errorf("%w: %q has %d links; delete its other names, or replace it with a copy of itself", ErrNotRegular, leaf, links)
+		}
+		// The staged name is about to go, and with it the only difference.
+		reported = 1
 	}
 	opened, err := file.Stat()
 	if err != nil {
@@ -529,7 +536,7 @@ func observeIndexedFile(parent *os.Root, index nameIndex, leaf string) (Snapshot
 	if confirmErr != nil || confirmedIdentity != identity || confirmedLinks != links {
 		return Snapshot{}, fmt.Errorf("%w: %q identity changed after reading", ErrConflict, leaf)
 	}
-	return Snapshot{SHA256: hex.EncodeToString(digest.Sum(nil)), Mode: PortableMode(opened.Mode()), Links: links, Identity: identity}, nil
+	return Snapshot{SHA256: hex.EncodeToString(digest.Sum(nil)), Mode: PortableMode(opened.Mode()), Links: reported, Identity: identity}, nil
 }
 
 func directoryIdentity(root *os.Root) (Identity, uint64, error) {
@@ -572,7 +579,7 @@ func randomName() (string, error) {
 	if _, err := rand.Read(value[:]); err != nil {
 		return "", err
 	}
-	return ".taskrail-durable-" + hex.EncodeToString(value[:]), nil
+	return stagedPrefix + hex.EncodeToString(value[:]), nil
 }
 
 func barrier(step Barrier, sync func() error) error {

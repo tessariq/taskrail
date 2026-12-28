@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -589,7 +590,7 @@ func observeWithTrees(store *store, kind PathKind, relative string, trees map[st
 			tree, err = observeParentTree(base, parent)
 		}
 		if err != nil {
-			return observation{}, nil, err
+			return observation{}, nil, fmt.Errorf("inspect %s: %w", filepath.Join(base, filepath.FromSlash(parent)), err)
 		}
 		if trees != nil {
 			trees[key] = tree

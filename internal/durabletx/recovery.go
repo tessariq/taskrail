@@ -30,7 +30,10 @@ type RecoveryRequest struct {
 	// ExpectedAction binds an apply to its prior operator preview. A changed
 	// transaction may not silently select a different recovery action.
 	ExpectedAction *Action
-	Validate       func(command string, snapshots []Evidence) error
+	// OwnerCommand is the command that an abandoned lock records for this
+	// transaction. It lets recovery finish a kill before the first record.
+	OwnerCommand string
+	Validate     func(command string, snapshots []Evidence) error
 }
 
 // RecoveryResult is one previewed or applied mechanical action.
@@ -64,8 +67,16 @@ func Recover(ctx context.Context, own Ownership, repo repolock.Repository, req R
 	}
 	defer store.Close()
 	doc, entries, completed, err := loadRetained(store, req.TransactionID)
+	if errors.Is(err, fs.ErrNotExist) {
+		if result, sweepErr := recoverUnrecorded(store, req); sweepErr != nil || result.Action != "" {
+			return result, sweepErr
+		}
+	}
 	if err != nil {
 		return RecoveryResult{}, err
+	}
+	if err := sweepStaged(store, req.TransactionID, entries, false); err != nil {
+		return RecoveryResult{}, failure(KindConflict, req.TransactionID, doc.Phase, evidence(entries), err)
 	}
 	current, err := observeEntries(store, entries)
 	if err != nil {
@@ -100,6 +111,9 @@ func Recover(ctx context.Context, own Ownership, repo repolock.Repository, req R
 	}
 	if !req.Apply {
 		return result, nil
+	}
+	if err := sweepStaged(store, req.TransactionID, entries, true); err != nil {
+		return RecoveryResult{}, failure(KindRecovery, req.TransactionID, doc.Phase, result.Snapshots, err)
 	}
 	if completed != nil {
 		return applyCompletedRecovery(store, req.TransactionID, doc.Phase, action, entries, current, result)
@@ -191,8 +205,10 @@ func loadRetained(store *store, id string) (journal, []*transactionEntry, *compl
 			return journal{}, nil, nil, errors.Join(journalErr, completionErr)
 		}
 		var preparing journal
-		if err := store.readDocument(preparingPath(store, id), &preparing); err != nil {
+		if err := store.readDocument(preparingPath(store, id), &preparing); errors.Is(err, fs.ErrNotExist) {
 			return journal{}, nil, nil, journalErr
+		} else if err != nil {
+			return journal{}, nil, nil, err
 		}
 		if err := preparing.validate(id); err != nil || preparing.Phase != PhasePrepared {
 			return journal{}, nil, nil, fmt.Errorf("invalid preparing marker: %w", err)
