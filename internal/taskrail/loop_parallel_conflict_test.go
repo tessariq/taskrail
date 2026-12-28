@@ -15,6 +15,11 @@ func TestLoopExecuteParallelConflictBoundary(t *testing.T) {
 	previous := loopExecutablePath
 	loopExecutablePath = func() (string, error) { return binary, nil }
 	t.Cleanup(func() { loopExecutablePath = previous })
+	// With rerere on, the first commit in each clone creates MERGE_RR (T-584).
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	writeFile(t, config, "[rerere]\n\tenabled = true\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	for _, mode := range []string{"commit", "move-head", "unmerged", "invalid", "unstaged", "git-state", "resolve", "git-dir"} {
 		t.Run(mode, func(t *testing.T) {
 			clearLoopChildEnvironment(t)

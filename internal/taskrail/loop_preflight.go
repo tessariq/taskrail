@@ -646,7 +646,8 @@ func loopRootRefCandidates(gitDirs ...string) (map[string][]byte, error) {
 		}
 		for _, entry := range entries {
 			name := entry.Name()
-			if name == "COMMIT_EDITMSG" || !loopRootRefName.MatchString(name) {
+			// An ordinary commit writes both, MERGE_RR if rerere is on (T-584).
+			if name == "COMMIT_EDITMSG" || name == "MERGE_RR" || !loopRootRefName.MatchString(name) {
 				continue
 			}
 			candidate := filepath.Join(dir, name)

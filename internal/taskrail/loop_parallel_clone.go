@@ -125,6 +125,14 @@ func (c *parallelIntegrationClone) populate() error {
 	return nil
 }
 
+// replay applies a candidate to the index and worktree of root. A Git template can
+// bring recorded resolutions into every clone. If rerere applied one here, the
+// candidate could skip its conflict child, or the marker check would miss what Git
+// wrote (T-584).
+func (c *parallelIntegrationClone) replay(commit string) ([]byte, error) {
+	return exec.Command("git", "-C", c.root, "-c", "rerere.enabled=false", "cherry-pick", "--no-commit", commit).CombinedOutput()
+}
+
 // scratch lists everything but root, for workspace cleanup to delete.
 func (c *parallelIntegrationClone) scratch() []string {
 	return append([]string{c.pristine}, c.replaced...)

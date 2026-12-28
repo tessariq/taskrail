@@ -58,6 +58,54 @@ func TestParallelFetchStartsNoFilesystemMonitor(t *testing.T) {
 	}
 }
 
+// A conflict must reach the child as Git wrote it, even if the caller has already
+// recorded a resolution and a Git template brings it into every clone (T-584).
+func TestParallelReplayIgnoresRecordedResolutions(t *testing.T) {
+	clone, repo := parallelCloneFixture(t)
+	for _, root := range []string{repo, clone.pristine} {
+		runGit(t, root, "config", "rerere.enabled", "true")
+		runGit(t, root, "config", "rerere.autoUpdate", "true")
+	}
+	commit := func(content string) string {
+		t.Helper()
+		writeFile(t, filepath.Join(repo, "shared.txt"), content)
+		runGit(t, repo, "add", "shared.txt")
+		runGit(t, repo, "commit", "-m", "change")
+		return gitOutput(t, repo, "rev-parse", "HEAD")
+	}
+	base := commit("base\n")
+	candidate := commit("theirs\n")
+	runGit(t, repo, "reset", "--hard", base)
+	clone.head = commit("ours\n")
+	if err := exec.Command("git", "-C", repo, "cherry-pick", candidate).Run(); err == nil {
+		t.Fatal("the candidate does not conflict")
+	}
+	commit("recorded\n")
+	const cache = ".git/rr-cache"
+	if err := os.CopyFS(filepath.Join(clone.pristine, cache), os.DirFS(filepath.Join(repo, cache))); err != nil {
+		t.Fatal(err)
+	}
+	for _, object := range []string{clone.head, candidate} {
+		if err := clone.fetch(repo, object); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := clone.rebuild(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, replayErr := clone.replay(candidate)
+
+	conflicts, err := parallelConflictedFiles(clone.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := readFileString(t, filepath.Join(clone.root, "shared.txt"))
+	if replayErr == nil || strings.Join(conflicts, ",") != "shared.txt" || !strings.Contains(content, "<<<<<<< HEAD") {
+		t.Fatalf("replay = %v, conflicts = %q, content = %q; want an unresolved conflict", replayErr, conflicts, content)
+	}
+}
+
 // Git commit -C drops leading blank lines and, without an explicit cleanup mode,
 // would rewrite the rest. Neither may reject an unchanged candidate.
 func TestParallelCommitKeepsUnusualMessages(t *testing.T) {

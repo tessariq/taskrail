@@ -408,7 +408,7 @@ func (s *Service) integrateParallelCandidate(ctx context.Context, invocation Loo
 			resultErr = loopParallelRollbackIntegration(ctx, root, head, worker, child, resultErr)
 		}
 	}()
-	if output, err := exec.Command("git", "-C", root, "cherry-pick", "--no-commit", commit).CombinedOutput(); err != nil {
+	if output, err := clone.replay(commit); err != nil {
 		if repairErr := repairParallelStateConflict(root); repairErr != nil {
 			var conflictErr error
 			child, conflictErr = s.loopParallelResolveReplayConflict(ctx, invocation, snapshot, clone, commit, worker, err, output, stdout, stderr)

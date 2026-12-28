@@ -138,6 +138,11 @@ them. If the child runs in a sandbox, give it read-only access to that directory
 integration children, so they need `taskrail` on `PATH` for reading commands such
 as `task show`; without it they can open the task and spec files directly.
 
+**Resolutions that Git recorded with `rerere` are not used for the replay.** A Git
+template can bring an `rr-cache` directory into every clone, but Taskrail turns
+`rerere` off for its own replay. A conflict child therefore always starts from the
+conflict as Git wrote it. Your setting still applies to workers, children, and checks.
+
 If the replay conflicts in the plan itself, other than in `STATE.md`, or Git fails
 before it can merge, Taskrail rejects the candidate without starting a child.
 Workers can each create follow-up tasks without a conflict, because Taskrail gives
@@ -186,6 +191,10 @@ check streams go to Taskrail's stderr. Exit zero without timeout, signal,
 transport/containment failure, or repository mutation passes. Taskrail compares
 managed inputs, worktree content including ignored files, Git index/refs/root-ref
 candidates, and repository-owned Git configuration before and after the check.
+Root-ref candidates are files with uppercase names such as `MERGE_HEAD` directly in
+the Git directory. A loop also compares them before and after each task. Only
+`COMMIT_EDITMSG` and `MERGE_RR` do not count, because an ordinary commit writes them,
+the second one if `rerere` is on.
 In a sequential loop, the staged copy of Taskrail must also be unchanged.
 
 A failed check stops with `check_failed` and non-zero exit; it is never retried.

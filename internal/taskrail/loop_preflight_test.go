@@ -282,6 +282,7 @@ func TestLoopPreflightCapturesUppercaseGitRootCandidates(t *testing.T) {
 	if err := os.WriteFile(path, []byte("candidate\n"), 0o644); err != nil {
 		t.Fatalf("write root candidate: %v", err)
 	}
+	writeFile(t, filepath.Join(repo, ".git", "MERGE_RR"), "")
 
 	snapshot, err := svc.LoopPreflight(LoopInvocation{MaxIterations: 1, Child: []string{"agent"}})
 	if err != nil {
@@ -290,8 +291,10 @@ func TestLoopPreflightCapturesUppercaseGitRootCandidates(t *testing.T) {
 	if got := string(snapshot.RootRefs()[path]); got != "candidate\n" {
 		t.Fatalf("EVIL_REV = %q", got)
 	}
-	if _, found := snapshot.RootRefs()[filepath.Join(repo, ".git", "COMMIT_EDITMSG")]; found {
-		t.Fatal("COMMIT_EDITMSG must not be a root-ref candidate")
+	for _, name := range []string{"COMMIT_EDITMSG", "MERGE_RR"} {
+		if _, found := snapshot.RootRefs()[filepath.Join(repo, ".git", name)]; found {
+			t.Errorf("%s must not be a root-ref candidate", name)
+		}
 	}
 }
 

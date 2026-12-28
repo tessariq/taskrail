@@ -36,6 +36,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
 
 ### Fixed
 
+- `loop` works with `rerere.enabled=true` in your Git configuration. Before, every parallel
+  loop ended as `batch_failed`, and a sequential loop could end as `invalid_postflight`
+  after its commit, usually the first one in a repository. Parallel `loop` does not use
+  recorded resolutions when it replays a commit, so they never replace the conflict child.
 - Parallel `loop` rejects a candidate as `integration_failed` if the child that resolves its
   conflict stages conflict markers that Git wrote, and names the file. Before, `git add` on an
   unresolved file was enough for `batch_pass`, and the branch got the markers unless a check

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-28T08:40:48Z"
+updated_at: "2026-12-28T09:20:40Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-592-reject-staged-conflict-markers at 2026-12-28T08:40:48Z id 38715d0e25c503011d27070c9ed0a856
-last_verification_id: 38715d0e25c503011d27070c9ed0a856
-last_verified_completion_id: b7af939368ee7a26cd0c5eca771e5b7d
+last_verification_result: pass for T-584-run-loops-with-rerere-enabled at 2026-12-28T09:20:40Z id 556ef3b4e828d5a8eb4921d546688447
+last_verification_id: 556ef3b4e828d5a8eb4921d546688447
+last_verified_completion_id: 86a2551a6697dec512a50f6934128feb
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-592-reject-staged-conflict-markers at 2026-12-28T08:40:48Z id 38715d0e25c503011d27070c9ed0a856
+- pass for T-584-run-loops-with-rerere-enabled at 2026-12-28T09:20:40Z id 556ef3b4e828d5a8eb4921d546688447
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 140
+- todo: 139
 - in_progress: 0
-- completed: 452
+- completed: 453
 - blocked: 0
 - cancelled: 0
