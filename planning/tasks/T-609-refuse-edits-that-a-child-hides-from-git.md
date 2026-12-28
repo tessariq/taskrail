@@ -1,11 +1,16 @@
 ---
 id: T-609-refuse-edits-that-a-child-hides-from-git
 title: Refuse edits that a child hides from Git
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-28T22:25:17Z"
+updated_at: "2026-12-28T23:41:31Z"
+completion_id: "93b64fcdc97782b3370f73c203261932"
+last_verification_id: "1dbe476b5f002ef05cf788bec9c4852e"
+last_verification_result: pass
+last_verified_at: "2026-12-28T23:41:31Z"
+last_verified_completion_id: "93b64fcdc97782b3370f73c203261932"
 ---
 
 # T-609-refuse-edits-that-a-child-hides-from-git Refuse edits that a child hides from Git
@@ -39,3 +44,6 @@ Outcome: a loop does not report success while its child hides an edit of a track
 - Real CLI with a scripted child: each flag, committed and local storage, with and without `--check`, and the control without a flag.
 
 ## Implementation Notes
+
+- 2026-12-28T23:41:31Z: A loop looks at the files flagged skip-worktree or assume-unchanged before and after each child. If a file hides an edit that was not there before, or an earlier hidden edit was replaced, a sequential loop ends in invalid_postflight, a parallel worker is not integrated, and delivery_dirty names the file. Untouched flags of the user and sparse checkouts stop nothing.
+- 2026-12-28T23:41:31Z: verification pass id 1dbe476b5f002ef05cf788bec9c4852e previous none completion 93b64fcdc97782b3370f73c203261932

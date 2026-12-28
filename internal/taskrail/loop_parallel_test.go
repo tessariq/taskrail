@@ -874,6 +874,11 @@ func runParallelLoopChild(conflictMode string) int {
 			return 94
 		}
 	}
+	if hidden := os.Getenv("LOOP_CHILD_HIDE_EDIT"); hidden != "" {
+		if errors.Join(os.WriteFile(hidden, []byte("hidden\n"), 0o600), exec.Command("git", "update-index", "--skip-worktree", hidden).Run()) != nil {
+			return 94
+		}
+	}
 	commands := [][]string{
 		{os.Getenv("TASKRAIL"), "start", taskID},
 		{os.Getenv("TASKRAIL"), "complete", taskID, "--note", "parallel test"},
@@ -882,7 +887,7 @@ func runParallelLoopChild(conflictMode string) int {
 		{"git", "commit", "-m", "complete " + taskID},
 	}
 	for _, args := range commands {
-		if kept := os.Getenv("LOOP_CHILD_KEEP_ONLY_REPORT"); kept != "" && args[0] == "git" && args[1] == "add" {
+		if kept := os.Getenv("LOOP_CHILD_KEEP_ONLY_REPORT"); kept != "" && taskID == "T-001-ready" && args[0] == "git" && args[1] == "add" {
 			dirs, _ := filepath.Glob(filepath.Join("planning", "artifacts", "verify", taskID, "*"))
 			for _, dir := range dirs {
 				if !strings.HasSuffix(dir, kept) && os.RemoveAll(dir) != nil {

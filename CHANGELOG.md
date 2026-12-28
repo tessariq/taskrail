@@ -64,6 +64,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
   v0.4.0 could not be upgraded. The upgrade now corrects the path.
 - The layout 2 upgrade works in a clone of a project without tasks. Before, it failed because Git
   does not keep the empty `planning/tasks` directory.
+- `loop` stops with `invalid_postflight`, and a parallel worker fails, if the child hides an edit
+  of a tracked file with `git update-index --skip-worktree` or `--assume-unchanged`. The reason
+  names the file. Before, the loop reported success although no commit contained the edit. Your
+  own flags and sparse checkouts do not stop a loop unless the child changes what you hid.
 - `loop` works with `rerere.enabled=true` in your Git configuration. Before, every parallel
   loop ended as `batch_failed`, and a sequential loop could end as `invalid_postflight`
   after its commit, usually the first one in a repository. Parallel `loop` does not use

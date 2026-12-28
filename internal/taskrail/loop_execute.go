@@ -359,9 +359,10 @@ func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iterat
 	postGit, gitErr := loopGitSnapshot(s.paths.WorktreeRoot, s.paths.GitDir)
 	rootRefs, refErr := loopRootRefCandidates(s.paths.GitDir, s.paths.GitCommonDir)
 	gitConfig, configErr := loopGitConfigSnapshot(s.paths.GitDir, s.paths.GitCommonDir)
+	hidden, hiddenErr := loopHiddenEdits(s.paths.WorktreeRoot)
 	planningDir, verifyDir := s.loopManagedInputPaths()
-	if inputErr != nil || gitErr != nil || refErr != nil || configErr != nil {
-		return []MachineViolation{{Code: "postflight_evidence_missing", Message: fmt.Sprintf("could not collect postflight repository evidence: inputs=%v git=%v root_refs=%v git_config=%v", inputErr, gitErr, refErr, configErr)}}
+	if inputErr != nil || gitErr != nil || refErr != nil || configErr != nil || hiddenErr != nil {
+		return []MachineViolation{{Code: "postflight_evidence_missing", Message: fmt.Sprintf("could not collect postflight repository evidence: inputs=%v git=%v root_refs=%v git_config=%v hidden_edits=%v", inputErr, gitErr, refErr, configErr, hiddenErr)}}
 	}
 	mutation := checkLoopIntegrity(loopIntegrityEvidence{Preflight: snapshot, SelectedTask: iteration.TaskID, PlanningDir: planningDir,
 		VerifyDir: verifyDir, Inputs: postInputs, Git: postGit, RootRefs: rootRefs,
@@ -370,7 +371,11 @@ func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iterat
 	_, deliveryViolations := validateLoopDelivery(loopDeliveryEvidence{Root: s.paths.WorktreeRoot, Preflight: snapshot, Postflight: postGit,
 		PostflightInputs: postInputs, PlanningDir: planningDir, VerifyDir: verifyDir,
 		SelectedTask: iteration.TaskID, LifecycleCandidate: valueOrEmpty(iteration.LifecycleCandidate), IntegrityViolations: mutation, ChildFailed: iteration.Outcome == "child_failed"})
-	return append(mutation, deliveryViolations...)
+	mutation = append(mutation, deliveryViolations...)
+	if iteration.Outcome != "child_failed" { // as for visible edits
+		mutation = append(mutation, hiddenEditViolations(s.paths.WorktreeRoot, snapshot.hidden, hidden)...)
+	}
+	return mutation
 }
 
 func (s *Service) loopPostflightValidation() ValidationResult {
@@ -458,8 +463,12 @@ func (s *Service) nextLoopIterationSnapshot(previous LoopPreflightSnapshot) (Loo
 	if err != nil {
 		return LoopPreflightSnapshot{}, err
 	}
+	hidden, err := loopHiddenEdits(s.paths.WorktreeRoot)
+	if err != nil {
+		return LoopPreflightSnapshot{}, err
+	}
 	return LoopPreflightSnapshot{invocation: previous.Invocation(), inputs: inputs, git: git,
-		storage: previous.Storage(), review: previous.Review(), lock: previous.Lock(), rootRefs: rootRefs, gitConfig: gitConfig, check: previous.check, prompt: previous.prompt}, nil
+		storage: previous.Storage(), review: previous.Review(), lock: previous.Lock(), rootRefs: rootRefs, gitConfig: gitConfig, hidden: hidden, check: previous.check, prompt: previous.prompt}, nil
 }
 
 func (s *Service) authorizeLoopExecutionPrompts(snapshot LoopPreflightSnapshot, ids ...string) error {

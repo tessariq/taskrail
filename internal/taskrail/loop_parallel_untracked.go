@@ -144,13 +144,11 @@ func nestedRepositories(root, file string) ([]string, error) {
 	return repositories, nil
 }
 
-// untrackedLossError names some of the lost files, and says so if there are more.
 func untrackedLossError(untracked []string, lost func(string) bool) error {
-	const limit = 20
 	var names []string
 	for _, file := range untracked {
 		if lost(file) {
-			names = append(names, fmt.Sprintf("%q", file))
+			names = append(names, file)
 		}
 	}
 	if len(names) == 0 {
@@ -158,11 +156,20 @@ func untrackedLossError(untracked []string, lost func(string) bool) error {
 	}
 	slices.Sort(names)
 	names = slices.Compact(names)
-	list := strings.Join(names[:min(len(names), limit)], ", ")
+	return fmt.Errorf("the fast-forward would overwrite or remove untracked files of the source, which Git may ignore: %s; move them out of the way before you publish this work", quoteSomeFiles(names))
+}
+
+func quoteSomeFiles(names []string) string {
+	const limit = 20
+	quoted := make([]string, min(len(names), limit))
+	for i := range quoted {
+		quoted[i] = fmt.Sprintf("%q", names[i])
+	}
+	list := strings.Join(quoted, ", ")
 	if len(names) > limit {
 		list += fmt.Sprintf(", and %d more", len(names)-limit)
 	}
-	return fmt.Errorf("the fast-forward would overwrite or remove untracked files of the source, which Git may ignore: %s; move them out of the way before you publish this work", list)
+	return list
 }
 
 // gitPathFold maps the paths that are one file in the source to one spelling.

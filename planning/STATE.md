@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-28T22:25:24Z"
+updated_at: "2026-12-28T23:41:31Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-602-refuse-an-upgrade-of-a-linked-or-lost-plan at 2026-12-28T19:42:56Z id 064cc17824a032b8a6d2fe3ead25ac69
-last_verification_id: 064cc17824a032b8a6d2fe3ead25ac69
-last_verified_completion_id: d6b58cf8b8efcedd96cf210d8eb7eff6
+last_verification_result: pass for T-609-refuse-edits-that-a-child-hides-from-git at 2026-12-28T23:41:31Z id 1dbe476b5f002ef05cf788bec9c4852e
+last_verification_id: 1dbe476b5f002ef05cf788bec9c4852e
+last_verified_completion_id: 93b64fcdc97782b3370f73c203261932
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-602-refuse-an-upgrade-of-a-linked-or-lost-plan at 2026-12-28T19:42:56Z id 064cc17824a032b8a6d2fe3ead25ac69
+- pass for T-609-refuse-edits-that-a-child-hides-from-git at 2026-12-28T23:41:31Z id 1dbe476b5f002ef05cf788bec9c4852e
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 156
+- todo: 157
 - in_progress: 0
-- completed: 457
+- completed: 458
 - blocked: 0
 - cancelled: 0

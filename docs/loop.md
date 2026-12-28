@@ -455,6 +455,19 @@ explanation:
   not show what the check changed. The loop reads it again only if it then cannot
   select or prepare the next task. `source_drift` says that the source changed during
   the batch.
+- `delivery_dirty` says that the child left changes that its commit does not contain.
+  Usually `git status` shows them. If the message names files, `skip-worktree` or
+  `assume-unchanged` hides the changes from `git status`, and `git.clean` can be `true`.
+  In the root directory of the repository, or of the retained workspace of a parallel
+  worker, run
+  `git update-index --no-skip-worktree -- <file>` and then
+  `git update-index --no-assume-unchanged -- <file>`, and commit or restore the file.
+  In your own worktree, do this before the next loop, which otherwise takes the edit
+  for yours.
+  Sparse checkouts, flags of your own, and local edits that you hide this way do not
+  stop a loop. A sequential loop stops if such a file has other content after the child,
+  whoever changed it. If the message says that the child replaced local edits, your
+  earlier edit is gone from the file, and Taskrail has no copy of it.
 - `postflight_evidence_missing` says that part of the repository could not be read at
   some point. If the last look at Git state failed, `git.clean` is `false` and means
   "not confirmed"; otherwise it says what the loop saw. If `git.descendant` is `false`

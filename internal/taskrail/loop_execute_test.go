@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,9 @@ func TestLoopExecuteDeliversTwoFreshVerifications(t *testing.T) {
 			runGit(t, repo, "add", ".")
 			runGit(t, repo, "commit", "-m", "allow sequential tasks")
 			base := gitOutput(t, repo, "rev-parse", "HEAD")
+			// The user's own flag and local edit stop neither task (T-609).
+			writeFile(t, filepath.Join(repo, "README.md"), "my local edit\n")
+			runGit(t, repo, "update-index", "--skip-worktree", "README.md")
 			record := filepath.Join(t.TempDir(), "check-heads")
 			t.Setenv("LOOP_CHECK_RECORD", record)
 			t.Setenv("LOOP_CHECK_MODE", "pass")
@@ -103,7 +107,8 @@ func reworkTask(t *testing.T, svc *Service, taskID string) string {
 }
 
 // Validation accepts a missing report, so the workspace that claims a fresh pass
-// must itself insist on the report (T-491).
+// must itself insist on the report (T-491). The same child hides an edit from Git
+// status, which must be a reason of its own (T-609).
 func TestLoopExecuteRefusesPassWithoutItsFreshReport(t *testing.T) {
 	clearLoopChildEnvironment(t)
 	t.Setenv("GO_WANT_LOOP_CHILD", "1")
@@ -112,6 +117,12 @@ func TestLoopExecuteRefusesPassWithoutItsFreshReport(t *testing.T) {
 	loopExecutablePath = func() (string, error) { return binary, nil }
 	t.Cleanup(func() { loopExecutablePath = previous })
 	check := passingLoopCheck(t)
+	t.Setenv("LOOP_CHILD_HIDE_EDIT", "README.md")
+	namesHiddenEdit := func(violations []MachineViolation) bool {
+		return slices.ContainsFunc(violations, func(violation MachineViolation) bool {
+			return violation.Code == "delivery_dirty" && strings.Contains(violation.Message, `"README.md"`)
+		})
+	}
 	for _, width := range []int{1, 2} {
 		t.Run(fmt.Sprintf("parallel %d", width), func(t *testing.T) {
 			repo, svc := loopFixture(t)
@@ -131,7 +142,7 @@ func TestLoopExecuteRefusesPassWithoutItsFreshReport(t *testing.T) {
 			}
 			if width == 1 {
 				if report.Outcome != "invalid_postflight" || report.LastIteration.LifecycleCandidate != nil || report.LastIteration.Check != nil ||
-					!hasLoopIntegrityCode(report.MutationViolations, "verification_report_missing") {
+					!hasLoopIntegrityCode(report.MutationViolations, "verification_report_missing") || !namesHiddenEdit(report.MutationViolations) {
 					t.Fatalf("report = %+v, iteration = %+v", report, report.LastIteration)
 				}
 				return
@@ -140,8 +151,9 @@ func TestLoopExecuteRefusesPassWithoutItsFreshReport(t *testing.T) {
 				t.Fatalf("report = %+v", report)
 			}
 			for _, worker := range report.Parallel.Workers {
+				// For the second worker, the hidden edit is the only reason.
 				if worker.Outcome != "invalid_postflight" || worker.CandidateCommit != nil || worker.Integrated ||
-					!hasLoopIntegrityCode(worker.Violations, "verification_report_missing") {
+					hasLoopIntegrityCode(worker.Violations, "verification_report_missing") != (worker.Task.TaskID == "T-001-ready") || !namesHiddenEdit(worker.Violations) {
 					t.Fatalf("worker = %+v", worker)
 				}
 			}

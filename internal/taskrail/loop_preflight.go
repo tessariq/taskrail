@@ -57,6 +57,7 @@ type LoopPreflightSnapshot struct {
 	lock       LoopLockSnapshot
 	rootRefs   map[string][]byte
 	gitConfig  map[string]loopGitConfigFile
+	hidden     map[string]string // see loopHiddenEdits
 	check      *LoopCheck
 	prompt     *loopFrozenPrompt // nil until execution freezes it (T-471)
 }
@@ -347,6 +348,10 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 	if err != nil {
 		return LoopPreflightSnapshot{}, err
 	}
+	hidden, err := loopHiddenEdits(s.paths.WorktreeRoot)
+	if err != nil {
+		return LoopPreflightSnapshot{}, WithMachineErrorCode(MachineCodeGitState, err)
+	}
 	configured, err := loopConfiguredReviewRounds(inputs[filepath.ToSlash(relPath(s.paths.RepoRoot, s.paths.ConfigFile))])
 	if err != nil {
 		return LoopPreflightSnapshot{}, err
@@ -358,7 +363,7 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 	}
 	return LoopPreflightSnapshot{invocation: cloneLoopInvocation(invocation), inputs: cloneLoopBytes(inputs), git: cloneLoopGit(git),
 		storage: LoopStorageSnapshot{Mode: string(s.paths.Storage.Mode), Root: s.paths.Storage.Root},
-		review:  review, lock: LoopLockSnapshot{Available: true}, rootRefs: cloneLoopBytes(rootRefs), gitConfig: cloneLoopGitConfig(gitConfig), check: check}, nil
+		review:  review, lock: LoopLockSnapshot{Available: true}, rootRefs: cloneLoopBytes(rootRefs), gitConfig: cloneLoopGitConfig(gitConfig), hidden: hidden, check: check}, nil
 }
 
 // ResolveLoopArguments makes the argument refusals that come before repository
