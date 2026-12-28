@@ -1,12 +1,17 @@
 ---
 id: T-497-report-evidence-violations-from-every-writer
 title: Report evidence violations from every writer
-status: todo
+status: completed
 priority: low
 spec_ref: specs/v0.5.0.md#canonical-transition-order
 dependencies:
     - T-494-keep-state-valid-when-the-last-verified-task-is
-updated_at: "2026-12-25T21:05:02Z"
+updated_at: "2026-12-28T02:17:05Z"
+completion_id: "321ef0724733a26f45be4a7d25ba307e"
+last_verification_id: "ba1924b9d07be0fab7fd07630c5fcfbb"
+last_verification_result: pass
+last_verified_at: "2026-12-28T02:17:05Z"
+last_verified_completion_id: "321ef0724733a26f45be4a7d25ba307e"
 ---
 
 # T-497-report-evidence-violations-from-every-writer Report evidence violations from every writer
@@ -38,3 +43,6 @@ Outcome: the validation that a writer reports equals the result of `validate`.
 - Real CLI: complete a task whose earlier report is contradicting, before and after the fix.
 
 ## Implementation Notes
+
+- 2026-12-28T02:17:05Z: Delivered by T-556 and T-494. No further code change.
+- 2026-12-28T02:17:05Z: verification pass id ba1924b9d07be0fab7fd07630c5fcfbb previous none completion 321ef0724733a26f45be4a7d25ba307e
