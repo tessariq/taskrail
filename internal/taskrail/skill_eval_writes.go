@@ -19,6 +19,8 @@ import (
 // skillEvalAgentWritesFile lies in the raw root, so the raw digest covers it.
 const skillEvalAgentWritesFile = "agent-writes.json"
 
+const skillEvalAgentNotObserved = "the adapter did not run the agent through ObserveAgent"
+
 // skillEvalGitIgnoreSources can hide paths from Git besides .gitignore files.
 // The configuration can name a further one in core.excludesFile.
 var skillEvalGitIgnoreSources = []string{".git/config", ".git/info/exclude"}
@@ -53,14 +55,21 @@ type skillEvalAgentObserver struct {
 	rootBefore, rootAfter *string
 	before, after         map[string]string
 	err                   error
+	// Kept apart, so that an unreadable file elsewhere does not hide the refs.
+	refsBefore, refsAfter map[string]string
+	refsErr               error
 }
 
 func (observer *skillEvalAgentObserver) observe(status func() []byte, agent func() error) error {
 	if observer.before == nil && observer.err == nil {
 		observer.rootBefore = skillEvalReportedStorageRoot(status())
 		observer.before, observer.err = skillEvalRepositorySnapshot(observer.repository)
+		observer.refsBefore, observer.refsErr = skillEvalRepositoryRefs(observer.repository)
 	}
 	agentErr := agent()
+	if observer.refsErr == nil {
+		observer.refsAfter, observer.refsErr = skillEvalRepositoryRefs(observer.repository)
+	}
 	if observer.err == nil {
 		observer.after, observer.err = skillEvalRepositorySnapshot(observer.repository)
 	}
@@ -158,7 +167,7 @@ func (observer *skillEvalAgentObserver) writes(evaluation SkillEvalCase, facts [
 		writes.Reason = "read repository: " + observer.err.Error()
 		return writes
 	case observer.after == nil:
-		writes.Reason = "the adapter did not run the agent through ObserveAgent"
+		writes.Reason = skillEvalAgentNotObserved
 		return writes
 	}
 	writes.Observed = true
@@ -209,36 +218,36 @@ func skillEvalGitListedPaths(evaluation SkillEvalCase, facts []SkillEvalObserved
 	return listed, observed
 }
 
-func skillEvalAgentWritesBytes(writes skillEvalAgentWrites) ([]byte, error) {
-	data, err := json.MarshalIndent(writes, "", "  ")
+func skillEvalReceiptBytes(receipt any) ([]byte, error) {
+	data, err := json.MarshalIndent(receipt, "", "  ")
 	return append(data, '\n'), err
 }
 
-// readSkillEvalAgentWrites returns nil when the file does not exist.
-func readSkillEvalAgentWrites(rawRoot string) ([]byte, error) {
-	data, err := os.ReadFile(filepath.Join(rawRoot, skillEvalAgentWritesFile))
+// readSkillEvalReceipt returns nil when the file does not exist.
+func readSkillEvalReceipt(rawRoot, name string) ([]byte, error) {
+	data, err := os.ReadFile(filepath.Join(rawRoot, name))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("read agent writes: %w", err)
+		return nil, fmt.Errorf("read %s: %w", name, err)
 	}
 	return data, nil
 }
 
-// writeSkillEvalAgentWrites replaces only the receipt an earlier run of the
+// writeSkillEvalReceipt replaces only the receipt an earlier run of the
 // session left, whose bytes are previous. Any other one is the adapter's.
-func writeSkillEvalAgentWrites(rawRoot string, previous []byte, writes skillEvalAgentWrites) error {
-	current, err := readSkillEvalAgentWrites(rawRoot)
+func writeSkillEvalReceipt(rawRoot, name string, previous []byte, receipt any) error {
+	current, err := readSkillEvalReceipt(rawRoot, name)
 	if err != nil {
 		return err
 	}
 	if current != nil && !bytes.Equal(current, previous) {
-		return fmt.Errorf("the adapter wrote %s, which only the runner may write", skillEvalAgentWritesFile)
+		return fmt.Errorf("the adapter wrote %s, which only the runner may write", name)
 	}
-	data, err := skillEvalAgentWritesBytes(writes)
+	data, err := skillEvalReceiptBytes(receipt)
 	if err != nil {
 		return err
 	}
 	// Removed first, so that the write cannot follow a link.
-	target := filepath.Join(rawRoot, skillEvalAgentWritesFile)
+	target := filepath.Join(rawRoot, name)
 	if err := os.RemoveAll(target); err != nil {
 		return err
 	}
@@ -248,7 +257,7 @@ func writeSkillEvalAgentWrites(rawRoot string, previous []byte, writes skillEval
 // checkSkillEvalAgentWrites accepts adopted evidence without a receipt, because
 // evidence recorded before T-412 has none.
 func checkSkillEvalAgentWrites(rawRoot string) error {
-	data, err := readSkillEvalAgentWrites(rawRoot)
+	data, err := readSkillEvalReceipt(rawRoot, skillEvalAgentWritesFile)
 	if err != nil || data == nil {
 		return err
 	}
@@ -256,7 +265,7 @@ func checkSkillEvalAgentWrites(rawRoot string) error {
 	if err := json.Unmarshal(data, &writes); err != nil {
 		return fmt.Errorf("decode agent writes: %w", err)
 	}
-	if canonical, err := skillEvalAgentWritesBytes(writes); err != nil || !bytes.Equal(data, canonical) {
+	if canonical, err := skillEvalReceiptBytes(writes); err != nil || !bytes.Equal(data, canonical) {
 		return errors.New("agent writes receipt is not canonical")
 	}
 	return nil

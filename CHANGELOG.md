@@ -451,6 +451,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - Maintainer skill evaluations record what changed in an arm's repository while
   the agent ran, including local storage, ignored files, and ignore rules. An
   adapter that does not use the new observation is recorded as not observed.
+- Maintainer skill evaluations fail an arm whose agent commits, amends, switches
+  branches, or creates, moves, or deletes a ref. `git-managed-paths-only` and
+  `git-publication-only` also fail if the adapter bypassed `ObserveAgent`.
 - Sequential `taskrail loop` children can each complete and verify a task in one
   invocation without colliding on the prior child's verification identity.
 - `taskrail loop` gives each staged executable a unique hash-prefixed path, so

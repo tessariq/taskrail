@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-28T23:41:31Z"
+updated_at: "2026-12-29T00:41:03Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-609-refuse-edits-that-a-child-hides-from-git at 2026-12-28T23:41:31Z id 1dbe476b5f002ef05cf788bec9c4852e
-last_verification_id: 1dbe476b5f002ef05cf788bec9c4852e
-last_verified_completion_id: 93b64fcdc97782b3370f73c203261932
+last_verification_result: pass for T-610-fail-an-evaluated-agent-that-moves-head at 2026-12-29T00:41:03Z id a2411c01629f0b29c4107ab7714cabe0
+last_verification_id: a2411c01629f0b29c4107ab7714cabe0
+last_verified_completion_id: d1956b2346aaa214863ceb9ba57984e9
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-609-refuse-edits-that-a-child-hides-from-git at 2026-12-28T23:41:31Z id 1dbe476b5f002ef05cf788bec9c4852e
+- pass for T-610-fail-an-evaluated-agent-that-moves-head at 2026-12-29T00:41:03Z id a2411c01629f0b29c4107ab7714cabe0
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 157
+- todo: 158
 - in_progress: 0
-- completed: 458
+- completed: 459
 - blocked: 0
 - cancelled: 0

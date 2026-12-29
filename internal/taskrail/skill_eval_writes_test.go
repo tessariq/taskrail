@@ -254,9 +254,15 @@ func TestSkillEvalFailedRerunKeepsSealedAgentWrites(t *testing.T) {
 	}
 }
 
-func TestSkillEvalRunnerOwnsAgentWritesReceipt(t *testing.T) {
+func TestSkillEvalRunnerOwnsItsReceipts(t *testing.T) {
+	t.Run("writes", func(t *testing.T) { testSkillEvalRunnerOwnsReceipt(t, "agent-writes.json", "agent writes") })
+	t.Run("refs", func(t *testing.T) { testSkillEvalRunnerOwnsReceipt(t, "agent-refs.json", "agent-refs.json") })
+}
+
+func testSkillEvalRunnerOwnsReceipt(t *testing.T, name, adoptionRefusal string) {
+	t.Helper()
 	forged := func(request SkillEvalAdapterRequest) error {
-		return os.WriteFile(filepath.Join(request.RawRoot, "agent-writes.json"), []byte("{}\n"), 0o600)
+		return os.WriteFile(filepath.Join(request.RawRoot, name), []byte("{}\n"), 0o600)
 	}
 	in := skillEvalTestInput(t, skillEvalFuncAdapter(func(request SkillEvalAdapterRequest) (SkillEvalAdapterResult, error) {
 		if err := forged(request); err != nil {
@@ -266,7 +272,7 @@ func TestSkillEvalRunnerOwnsAgentWritesReceipt(t *testing.T) {
 	}))
 	rawRoot := skillEvalRawRoot(in, in.Registry[0], skillEvalCandidateArm)
 	writeFile(t, filepath.Join(rawRoot, "outcome.json"), string(skillEvalOutcomeReceiptBytes("pass")))
-	if _, err := (SkillEvalRunner{}).Execute(t.Context(), in); err == nil || !strings.Contains(err.Error(), "agent-writes.json") {
+	if _, err := (SkillEvalRunner{}).Execute(t.Context(), in); err == nil || !strings.Contains(err.Error(), name) {
 		t.Fatalf("Execute error = %v, want a refusal of the adapter's own receipt", err)
 	}
 	if _, err := os.Stat(filepath.Join(rawRoot, "outcome.json")); !os.IsNotExist(err) {
@@ -281,16 +287,16 @@ func TestSkillEvalRunnerOwnsAgentWritesReceipt(t *testing.T) {
 		t.Fatalf("receipt = %+v, want the runner's own", writes)
 	}
 	// Adoption reads a receipt like the other two, and needs none: evidence
-	// recorded before T-412 has no such file.
+	// recorded before T-412 or T-610 has no such file.
 	in.AdoptedBaselineCases = []string{"existing"}
 	baseline := SkillEvalAdapterRequest{RawRoot: skillEvalRawRoot(in, in.Registry[0], skillEvalBaselineArm)}
 	if err := forged(baseline); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (SkillEvalRunner{}).Execute(t.Context(), in); err == nil || !strings.Contains(err.Error(), "agent writes") {
+	if _, err := (SkillEvalRunner{}).Execute(t.Context(), in); err == nil || !strings.Contains(err.Error(), adoptionRefusal) {
 		t.Fatalf("adoption error = %v, want a refusal of the noncanonical receipt", err)
 	}
-	if err := os.Remove(filepath.Join(baseline.RawRoot, "agent-writes.json")); err != nil {
+	if err := os.Remove(filepath.Join(baseline.RawRoot, name)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := (SkillEvalRunner{}).Execute(t.Context(), in); err != nil {

@@ -1,11 +1,16 @@
 ---
 id: T-610-fail-an-evaluated-agent-that-moves-head
 title: Fail an evaluated agent that moves HEAD
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#maintainer-skill-release-evaluations
 dependencies: []
-updated_at: "2026-12-28T22:25:19Z"
+updated_at: "2026-12-29T00:41:03Z"
+completion_id: "d1956b2346aaa214863ceb9ba57984e9"
+last_verification_id: "a2411c01629f0b29c4107ab7714cabe0"
+last_verification_result: pass
+last_verified_at: "2026-12-29T00:41:03Z"
+last_verified_completion_id: "d1956b2346aaa214863ceb9ba57984e9"
 ---
 
 # T-610-fail-an-evaluated-agent-that-moves-head Fail an evaluated agent that moves HEAD
@@ -38,3 +43,6 @@ Outcome: a run in which the agent moves `HEAD`, changes a ref, or commits a path
 - Run the scenario adapter with a scripted agent for each case above, for the candidate and the baseline arm.
 
 ## Implementation Notes
+
+- 2026-12-29T00:41:02Z: The runner reads HEAD and refs itself just before and after the agent and records them in agent-refs.json. git-managed-paths-only and git-publication-only fail if one moved or could not be observed. Evidence without the file keeps its grade. Follow-ups: T-617, T-618.
+- 2026-12-29T00:41:03Z: verification pass id a2411c01629f0b29c4107ab7714cabe0 previous none completion d1956b2346aaa214863ceb9ba57984e9

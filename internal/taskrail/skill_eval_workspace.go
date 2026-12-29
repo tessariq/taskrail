@@ -344,8 +344,9 @@ func runSkillEvalArm(ctx context.Context, input SkillEvalRunInput, evaluation Sk
 	observer := &skillEvalAgentObserver{repository: request.FixtureRoot}
 	request.ObserveAgent = observer.observe
 	// Kept until this run has a result, because a sealed stage may cover it.
-	previousWrites, err := readSkillEvalAgentWrites(rawRoot)
-	if err != nil {
+	previousWrites, writesErr := readSkillEvalReceipt(rawRoot, skillEvalAgentWritesFile)
+	previousRefs, refsErr := readSkillEvalReceipt(rawRoot, skillEvalAgentRefsFile)
+	if err := errors.Join(writesErr, refsErr); err != nil {
 		return nil, fmt.Errorf("%s arm: %w", arm, err)
 	}
 	result, err := input.Adapter.Run(ctx, request)
@@ -387,7 +388,10 @@ func runSkillEvalArm(ctx context.Context, input SkillEvalRunInput, evaluation Sk
 	// left by an earlier run of the session would make the refused arm adoptable.
 	err = checkSkillEvalSeededPaths(evaluation, result.Facts)
 	if err == nil {
-		err = writeSkillEvalAgentWrites(rawRoot, previousWrites, observer.writes(evaluation, result.Facts))
+		err = writeSkillEvalReceipt(rawRoot, skillEvalAgentWritesFile, previousWrites, observer.writes(evaluation, result.Facts))
+	}
+	if err == nil {
+		err = writeSkillEvalReceipt(rawRoot, skillEvalAgentRefsFile, previousRefs, observer.refs())
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s arm: %w", arm, errors.Join(err, os.RemoveAll(filepath.Join(rawRoot, "outcome.json"))))

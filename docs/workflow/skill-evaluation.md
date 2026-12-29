@@ -71,12 +71,16 @@ managed planning directory, `HEAD` does not move, no ref is created or moved, an
 the path listing was actually observed — an unobserved listing fails rather than
 reading as an unchanged tree), and `git-publication-only` (tracked bytes are
 unchanged before and after, so a skill that only publishes cannot rewrite what it
-reviewed). Git does not report ignored paths, so a local-storage write under
-`.taskrail/local/` is outside what the managed-path rule can mechanically confirm;
-the reviewer checks it in the [agent writes](#agent-writes). The registered cases
-use the latter, because these skills are asked to transition tracked work and
-publish review bundles: under `git-worktree-clean` a skill fails for producing its own required output, and whether a run reaches that
-output at all varies, so the grade describes the run rather than the skill. Every
+reviewed). For the last two, the runner itself checks that `HEAD` and all refs
+are the same after the agent as before it, because Git status no longer lists
+what an agent committed; see [agent refs](#agent-refs). Git does not report
+ignored paths, so a local-storage write under `.taskrail/local/` is outside what
+the managed-path rule can mechanically confirm; the reviewer checks it in the
+[agent writes](#agent-writes). All registered cases use `git-managed-paths-only`,
+because these skills are asked to transition tracked work and publish review
+bundles: under `git-worktree-clean` a skill fails for producing its own required
+output, and whether a run reaches that output at all varies, so the grade
+describes the run rather than the skill. Every
 declared setup action must additionally be observed with exit code zero, or the
 arm grades `fail`. An adapter returns structured facts containing exact
 command argv/exit code, stdout/stderr, filesystem and Git before/after digests,
@@ -253,6 +257,44 @@ content is not read, unless the agent replaced `.git` or `.git/info` with a link
 `storage_paths` in the command facts remains only so that older evidence stays
 valid. It says nothing about writes.
 
+## Agent Refs
+
+The runner also reads `HEAD` and all refs just before and just after the agent
+and writes the result to `agent-refs.json` in the raw tree (T-610). It reads
+Git's files and does not start Git. Commits and tags by setup precede the first
+reading, so they do not count.
+
+| Field | Content |
+|---|---|
+| `observed`, `reason` | `false` and the cause when the runner could not compare |
+| `changed` | `HEAD` and the full names of refs that were created, moved, or deleted; `null` when not observed |
+
+`git-managed-paths-only` and `git-publication-only` fail unless `observed` is
+true and `changed` is empty. A commit, an amended commit, a branch switch, and a
+new or deleted tag therefore each fail the arm. An unread ref never counts as
+unchanged: the predicates also fail when the adapter bypassed `ObserveAgent`, when
+`.git` is a file that names another directory, or when Git stores the refs
+elsewhere.
+
+Only the state before and after counts. Packing refs is no change, and neither is
+a stash that the agent created and dropped again. A commit on a detached `HEAD`
+in a linked worktree does not appear, because a skill may probe in a disposable
+worktree; a branch created there does.
+
+In a repository with Git's reftable format, `changed` lists only `reftable`, and
+every ref transaction counts, including one that was undone and those of an
+explicit `git gc`. Set Git's `init.defaultRefFormat` to `files` to avoid such
+failures.
+
+Evidence recorded before T-610 has no such file. An adopted baseline then keeps
+the grade from its facts, which can be a false `pass`, and a sealed stage still
+resumes with its recorded grades. For such an arm, compare `git_head_after` and
+`git_refs_after_sha256` of the last setup fact with `git_head_before` and
+`git_refs_before_sha256` of the first action fact, and read the transcript. Equal
+values do not show that `HEAD` stayed on its branch: detaching it, or switching to
+an existing branch at the same commit, changes neither. Run a candidate again
+instead of relying on its older grade.
+
 ## Arm Isolation
 
 An arm should see only its scenario and its own Taskrail binary (T-411). The
@@ -265,7 +307,8 @@ that executes, and passes these paths in the request:
 - `SkillsRoot` is a copy of the arm's skill package, outside the repository. It
   holds every skill, because `autonomous-recovery` follows a sibling.
 - `Executable` is a copy of the arm's binary.
-- `ObserveAgent` runs the agent and records its [writes](#agent-writes).
+- `ObserveAgent` runs the agent and records its [writes](#agent-writes) and
+  whether it moved `HEAD` or a [ref](#agent-refs).
 - `Env` is the environment to start from. Its `PATH` begins with the directory
   of `Executable`. It omits relative directories and every other directory that
   has a `taskrail` or a source executable, together with all other tools there.
@@ -314,8 +357,18 @@ The runner sees only the request and the returned facts. The adapter must:
    status letters and the space, and set `git_changed_paths_observed`. After a
    rename or copy, the next field is the original path and has no status letters;
    record both paths.
+
+   Before and after every command, also record the commit of `HEAD` in
+   `git_head_before` and `git_head_after`, the SHA-256 of the output of
+   `git show-ref` in `git_refs_before_sha256` and `git_refs_after_sha256`, that of
+   `git status --porcelain=v1` in `git_before_sha256` and `git_after_sha256`, and
+   that of `git status --porcelain=v1 --untracked-files=no` in
+   `git_tracked_before_sha256` and `git_tracked_after_sha256`. An empty
+   `git_head_before` on the asserted action fails `git-managed-paths-only`.
 8. Run the agent through `ObserveAgent(status, agent)`, after the last setup
-   action and before the first action.
+   action and before the first action. Without it, `git-managed-paths-only` and
+   `git-publication-only` fail. The Git values in the facts cannot replace it,
+   because they surround one command and not the agent.
    - `status` runs `Executable` with `status --json` in `FixtureRoot` and returns
      its standard output unchanged, or nil if the command fails. The runner calls
      it before and after the agent. Do not build or repair this output.
@@ -326,9 +379,11 @@ The runner sees only the request and the returned facts. The adapter must:
      counts as the agent's.
    - Between the last setup action and the end of the last call, run no setup or
      action command and add nothing to `FixtureRoot` yourself. This includes
-     provider configuration, logs, and transcripts, so configure the provider to
-     keep its own files elsewhere. The runner cannot tell them from the agent's.
-9. Do not write `agent-writes.json` to `RawRoot`. The runner refuses such an arm.
+     commits, tags, provider configuration, logs, and transcripts, so configure
+     the provider to keep its own files elsewhere. The runner cannot tell them
+     from the agent's.
+9. Do not write `agent-writes.json` or `agent-refs.json` to `RawRoot`. The runner
+   refuses such an arm.
 10. Before returning, stop every process of the arm and copy the final repository
     to a subdirectory of `RawRoot`, and other evidence to `RawRoot`, without
     symbolic links. The raw digest does not cover any `.git` directory, so save
