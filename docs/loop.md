@@ -1,9 +1,78 @@
 # Bounded Loop Execution
 
+`taskrail loop` hands a tracked task to a command that you choose, usually an agent,
+and checks what the command leaves behind.
+
+## Quickstart
+
+This runs one task. You need a repository
+[set up with Taskrail](../README.md#1-drive-an-ai-agent-through-tracked-work-without-losing-the-plot)
+and a `todo` task whose dependencies are completed. Commit everything first, and stay on
+a branch: the loop refuses uncommitted changes and a detached `HEAD`.
+
+In the commands, replace `T-001-add-a-login-page` with the full ID of your task, and
+`my-agent` with the command that starts your agent.
+
+1. Allow the task, and commit that decision. The loop runs only tasks that you allowed.
+
+   ```sh
+   taskrail task loop allow T-001-add-a-login-page --reason "small and well specified"
+   git add planning
+   git commit -m "chore: allow the login page task for the loop"
+   ```
+
+   With local storage, skip the commit, because Git ignores the plan.
+
+2. Preview the run. This starts nothing.
+
+   ```sh
+   taskrail loop --dry-run
+   ```
+
+   The output must start with `action:run` and name your task. If it says
+   `action:none`, `taskrail task loop list` shows why no task is eligible.
+
+3. Run the loop.
+
+   ```sh
+   taskrail loop --timeout 30m --result-file ../loop-result.json -- my-agent
+   ```
+
+   Taskrail starts everything after `--` directly, without a shell, in the root
+   directory of the repository, and **writes the prompt to its standard input**. The agent
+   must start, complete, and verify the task, and **leave exactly one new commit** on
+   top of the current one, with nothing uncommitted. The prompt describes the task and
+   these lifecycle steps. For Taskrail commands, the agent can use the program that
+   `$TASKRAIL` names.
+
+4. Read the result.
+
+   ```sh
+   cat ../loop-result.json
+   ```
+
+   If the task passed, the loop exits with 0 and `result.last_iteration.outcome` is
+   `completed_pass`: the task is completed, verified, and committed. Review the commit
+   and push it yourself. `result.outcome` only says why the loop stopped. **After a single
+   task it is normally `no_work`**, because no other allowed task is left, or
+   `iteration_limit` if there is one.
+
+   If the loop failed, it exits with 1 and the file has `error` instead of `result`.
+   Start with `error.message`, and with `next_action` and the violations in
+   `error.details`. If the agent left its task unfinished, clean up as in
+   [step 3 of the recovery](#recovering-an-abruptly-killed-coordinator) before you run
+   the loop again.
+
+The loop never overwrites a result file, so choose a new name for the next run. If the
+loop was killed and there is no result file, follow
+[the recovery steps](#recovering-an-abruptly-killed-coordinator).
+
+## Bounds of a run
+
 The `loop` family runs tracked work unattended within explicit, operator-set
 bounds. It is part of the active `v0.5.0` specification. The
-[README](../README.md) covers the interactive core loop; this page holds the
-loop contract.
+[README](../README.md) covers the interactive core loop; the rest of this page holds
+the loop contract.
 
 Taskrail never launches unattended work implicitly: a task is eligible only when
 an operator has explicitly allowed it, and every launch boundary — task
@@ -41,7 +110,54 @@ taskrail loop --dry-run --json
 
 Dry run publishes the highest-ranked explicitly allowed task, its frozen
 implementation prompt, and the delivery/review limits — without launching a
-child process.
+child process. Without `--json` it prints only a one-line summary, which
+does not name the tasks of a parallel run.
+
+## Flags
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--dry-run` | off | [Previews the run](#previewing-a-run). Takes no child command and no `--result-file`. |
+| `--json` | off | Prints the preview as JSON. Only with `--dry-run`; a run writes its JSON to `--result-file`. |
+| `--max-iterations <n>` | `1` | The most tasks that one invocation runs. **It also caps `--parallel`**, so `--parallel 3` alone still runs one task. |
+| `--timeout <duration>` | none | Limits each child, check, and review adapter call separately, for example `90s` or `30m`. Without it, a child that hangs blocks the loop until you [interrupt it](#interrupting-a-loop). Review delivery requires it. |
+| `--result-file <path>` | none | Writes the outcome to a [new file outside the repository](#result-file). Review delivery requires it. |
+| `--check <path>` | none | Your [read-only check](#caller-owned-sequential-check) of each delivered task. Required when more than one task can run at once. |
+| `--max-review-rounds <1\|2>` | `implementation_review_max_rounds` in `.taskrail/config.yml`, which is `1` unless you change it | The most implementation reviews that the prompt allows the agent. Taskrail does not count them. |
+| `--allow-prompt-override-sha256 <digest>` | none | Authorizes one [replacement prompt](#replacement-prompts). Without it, a loop refuses a replacement. |
+| `--parallel <n>` | `1` | Experimental above one. The most tasks that run at once, each in its [own clone](#parallel-clone-frontier). |
+| `-h`, `--help` | off | Prints the flags. |
+
+The flags below are refused unless both `--parallel` and `--max-iterations` are above one:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--workspace-root <dir>` | the temporary directory of the system | Where Taskrail creates the `taskrail-parallel-<number>` directory for its clones. It must exist outside the repository, belong to you, give no access to others (`chmod 700`), and have no symbolic link in its path. Windows refuses this flag, because Taskrail cannot check the owner there. |
+| `--clone-depth <n\|full>` | `1` | How many commits of history each clone has. |
+| `--keep-workspaces <never\|failure\|always>` | `failure` | Which clones stay after the run. `failure` keeps the clones of tasks that were not integrated, and the integration clone if the batch was not published. With review delivery, it also keeps the clones of all unpublished tasks. `always` keeps all. `never` removes all, so unpublished work is lost. |
+| `--delivery <local\|review>` | `local` | [How the batch is published](#delivery). `review` is experimental. |
+| `--review-adapter <path>` | none | The executable that publishes for `--delivery review`, which requires it. |
+| `--review-protocol <name>` | none | `checked-combined-v1` is the only value. A run with `--delivery review` is refused without it. |
+
+## Limits
+
+- **An exported `TASKRAIL` stops the run**, even if it is empty: `loop refuses inherited
+  TASKRAIL`. The preview does not notice it. Start the loop with
+  `env -u TASKRAIL taskrail loop ...`, or unset the variable.
+- **No directory in the path of the result file may be a symbolic link**, such as `/tmp`
+  on macOS ([details](#result-file)).
+- **A parallel loop needs committed storage and the main worktree.** It refuses local
+  storage and linked worktrees.
+- **Parallel clones have no tags and no other branches**, even with `--clone-depth full`,
+  so `git describe` fails there.
+- **Parallel clones do not have your repository's Git hooks or its `.git/config`.** A
+  `pre-commit` hook, a `core.hooksPath`, or a `user.name` that you set only in this
+  repository does not apply to the commits of a parallel loop. Put what the hooks verify
+  into `--check`, and set your Git identity globally. Global hooks do run in the clones.
+  A sequential loop works in your repository, so its hooks run there.
+- **A loop does not run in the source checkout of Taskrail itself.** If the root
+  directory has both `Taskfile.yml` and `internal/toolchain/cmd/freshcheck`, run and
+  preview refuse with `unsupported`.
 
 ## Git version
 
@@ -229,8 +345,9 @@ when their effective width is one.
 With a width above one, execution runs that frozen frontier in private
 `--no-local` shallow clones, replays valid worker commits in selection order in a
 separate integration clone, and fast-forwards the source branch only after
-aggregate validation. `--clone-depth full` opts out of the shallow boundary;
-`--keep-workspaces` retains failed workspaces by default.
+aggregate validation. `--clone-depth full` opts out of the shallow boundary, and
+`--keep-workspaces` decides [which clones stay](#flags). The clones
+[lack some things](#limits) that your repository has.
 
 ### One frontier per invocation
 
@@ -375,6 +492,11 @@ local drift/result-file failure as undoing a reported merge. Branches or changes
 created before refusal can remain open; operation receipts record those effects.
 Pending or refused approval stops without polling or bypassing hosted checks.
 
+Exact schema-2 request/result and receipt fields
+are defined in the [machine API companion](../specs/contracts/v0.5.0-machine-api.md).
+
+### Replacement prompts
+
 To replace a prompt, write the complete new template to
 `.taskrail/prompts/v1/<prompt-id>.md`, or to `.taskrail/local/prompts/v1/<prompt-id>.md`
 with local storage. With committed storage, commit the file, because a loop refuses a
@@ -411,8 +533,7 @@ the task, spec, candidate, conflict, and worker evidence are empty. A replacemen
 with an unknown or malformed token is refused with `prompt_invalid` before a
 parallel loop runs any task, also in a dry run.
 
-Exact schema-2 request/result and receipt fields
-are defined in the [machine API companion](../specs/contracts/v0.5.0-machine-api.md).
+### Result file
 
 Execution keeps child output streaming, so local delivery may use
 `--result-file <external-path>` and review delivery requires it to receive the
@@ -689,8 +810,7 @@ paths and do not reuse, overwrite, or automatically delete these leftovers.
    have exited; [orphans can outlive it](#what-happens-when-the-coordinator-is-killed),
    and clearing the lock does not terminate them. An orphan without delegation
    variables, because it unset them or descends from a `--check` executable, can
-   then run any Taskrail writer.
-   Inspect and reconcile any task or Git changes before rerunning the loop.
+   then run any Taskrail writer. On Linux and macOS, `ps -ef` lists what still runs.
 2. Run `taskrail lock status` to inspect the recorded PID, host, and delegated
    executable digest when present. For the lock of a killed loop it ends with the
    `taskrail lock clear <lock-id> --expect-sha256 <digest>` command; run exactly that.
@@ -699,11 +819,33 @@ paths and do not reuse, overwrite, or automatically delete these leftovers.
    is gone, `lock status` names [a manual step](commands.md#the-next-step-that-lock-status-prints).
    [Transaction recovery](commands.md#recovering-retained-transactions) takes
    precedence if a recovery fence exists.
-3. A new run with the same binary can now stage and launch even if the abandoned
-   files remain. File removal is optional, not a prerequisite for rerunning.
-4. To reclaim disk space, keep the repository quiescent as in step 1. Resolve the
-   absolute common directory with `git rev-parse --path-format=absolute
-   --git-common-dir`, then inspect its `taskrail/executables/` entries without
+3. Look at the task with `git status`, `git log`, and `taskrail status`. A new loop
+   refuses uncommitted changes and any `in_progress` task. With local storage, Git ignores
+   the task files and `STATE.md`, so commit only your product files.
+   - If the task is still `in_progress`, run
+     `taskrail task release <task-id> --reason "the loop was killed"`. Keep or delete the
+     unfinished changes, then commit what is left together with the task file and
+     `STATE.md`.
+   - If the task is completed but not verified, run its checks and `taskrail verify`
+     yourself, then commit.
+   - If the task is verified, commit what is not committed yet. The loop did not get to
+     inspect this task, so review the commit and run your `--check` by hand.
+4. After a parallel loop, look for its `taskrail-parallel-<number>` directory in the
+   [workspace root](#flags). A killed loop leaves it behind even with
+   `--keep-workspaces never`. In a clone there, `git remote get-url origin` names the
+   repository that it belongs to. The tasks in your repository are unchanged unless
+   [publication had begun](#validation-and-publication), so you can run them again. Save
+   any work that you want from the clones, then delete the directory.
+
+   **After review delivery, first look for a branch or change that the adapter created.**
+   If it was merged, bring the merge into your local branch before you run the loop
+   again. Otherwise the loop repeats those tasks.
+5. Preview and run the loop again. The killed loop wrote no result file, unless it
+   had already finished. The new run works even if the abandoned
+   executable files remain; removing them is optional.
+6. To reclaim disk space, keep the repository quiescent as in step 1. Find the
+   common directory with `git rev-parse --git-common-dir`, whose output can be relative
+   to the current directory, then inspect its `taskrail/executables/` entries without
    following symlinks. Select only exact abandoned paths, never a wildcard or
    the whole directory. Check that the files are regular, their SHA-256 matches
    the filename's digest, and any owner link has the same file identity. Legacy

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-29T18:35:13Z"
+updated_at: "2026-12-29T18:44:05Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-619-name-new-skills-after-an-upgrade at 2026-12-29T18:30:47Z id 1f128032fd08c2678ee80213f7de334e
-last_verification_id: 1f128032fd08c2678ee80213f7de334e
-last_verified_completion_id: 15aee0b111bc81137061c7b69bba1d2c
+last_verification_result: pass for T-436-document-executing-and-recovering-a-loop-run at 2026-12-29T18:32:55Z id 978625adf4ce502633033fb3b33611f3
+last_verification_id: 978625adf4ce502633033fb3b33611f3
+last_verified_completion_id: f264ce8e107f966648f20c6f6e73214d
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-619-name-new-skills-after-an-upgrade at 2026-12-29T18:30:47Z id 1f128032fd08c2678ee80213f7de334e
+- pass for T-436-document-executing-and-recovering-a-loop-run at 2026-12-29T18:32:55Z id 978625adf4ce502633033fb3b33611f3
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 153
+- todo: 152
 - in_progress: 0
-- completed: 469
+- completed: 470
 - blocked: 0
 - cancelled: 0

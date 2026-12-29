@@ -1,11 +1,16 @@
 ---
 id: T-436-document-executing-and-recovering-a-loop-run
 title: Document executing and recovering a loop run
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-10-31T11:39:13Z"
+updated_at: "2026-12-29T18:32:55Z"
+completion_id: "f264ce8e107f966648f20c6f6e73214d"
+last_verification_id: "978625adf4ce502633033fb3b33611f3"
+last_verification_result: pass
+last_verified_at: "2026-12-29T18:32:55Z"
+last_verified_completion_id: "f264ce8e107f966648f20c6f6e73214d"
 ---
 
 # T-436-document-executing-and-recovering-a-loop-run Document executing and recovering a loop run
@@ -40,3 +45,6 @@ short user-facing quickstart should precede it. Found in the 2026-10-31 critical
 - Compare docs/loop.md flags with `taskrail loop --help`; run the quickstart in a temp repo with a stub child.
 
 ## Implementation Notes
+
+- 2026-12-29T18:32:55Z: docs/loop.md starts with a quickstart and now has flag, limit, and recovery guidance. The effects table in docs/commands.md lists the missing commands.
+- 2026-12-29T18:32:55Z: verification pass id 978625adf4ce502633033fb3b33611f3 previous none completion f264ce8e107f966648f20c6f6e73214d
