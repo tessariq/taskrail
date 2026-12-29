@@ -23,6 +23,9 @@ if a skill directory holds one of these:
 restored. The link and read-only cases exist since before T-619, which extends them to the
 directories of new skills.
 
+If a `SKILL.md` of the user without a version stamp is in the way, the refusal names the file but no
+next step. The refusals for other obstacles say to move the file away.
+
 A possible fix: compare siblings without case in `skillObstacles.inspect`, and run
 `durabletx.Check` in the preview.
 
@@ -31,6 +34,7 @@ Outcome: the preview names every obstacle that stops the apply.
 ## Acceptance
 
 - For each case, preview and apply refuse before any write and name the path.
+- Each refusal says what to do next.
 - An upgrade without obstacles still works beside files of the user in a skill directory.
 
 ## Verification Notes

@@ -18,7 +18,8 @@ leave files that nothing removes:
 - `.*.repotx-*` files beside the planning files.
 - A `taskrail-init-candidate-*` directory in the temporary directory after each killed `init`.
 
-They block no command and hold no unique work.
+They block no command. A `.*.repotx-*` file can hold the only copy of a task after a killed
+`task rename` (T-630), so never remove one whose content is nowhere else.
 
 Outcome: leftovers of a killed ordinary writer are removed or named.
 

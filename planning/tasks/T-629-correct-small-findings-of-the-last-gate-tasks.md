@@ -19,6 +19,8 @@ Found while the last tasks of the v0.5.0 gate were implemented. None of these lo
 - No test pins the code `invalid_status` of `start` for a completed or blocked task. `TestStartErrorPaths` only checks that an error occurs.
 - A failed layout 2 upgrade that rolls back leaves up to 8 empty skill directories, or 17 if the project had no skills. The next apply works. `init --local` already cleans up.
 - A named pipe at or beside a `SKILL.md` makes `init` hang until it is killed. Nothing is written.
+- A rename of the active task that is killed after `STATE.md` is written leaves the new ID in `next_action`. `repair --apply` corrects only `current_task`; the next `next` corrects the rest. Since T-459.
+- `docs/migration.md` says that a deleted packaged skill comes back with every `init --with-skills`. In local storage, `init --with-skills --force` refuses with "is not safe to refresh" (T-562).
 
 Outcome: each case has the right message, test, or cleanup.
 
@@ -28,6 +30,8 @@ Outcome: each case has the right message, test, or cleanup.
 - `TestStartErrorPaths` asserts the code.
 - A rolled-back upgrade leaves no empty directory that it created, unless a transaction is retained.
 - `init` refuses a named pipe and names it.
+- After the killed rename, `repair --apply` leaves no ID of a task that does not exist in `next_action`.
+- `docs/migration.md` is right for local storage.
 
 ## Verification Notes
 
