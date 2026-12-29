@@ -10,6 +10,8 @@ an operator has explicitly allowed it, and every launch boundary — task
 selection, prompt bytes, clone width, delivery target — is frozen before a child
 process starts.
 
+**`--parallel` above one and `--delivery review` are experimental in v0.5.**
+
 ## Loop policy on tasks
 
 Tasks may carry paired `loop_policy: allow|hold` and `loop_reason: <reason>`

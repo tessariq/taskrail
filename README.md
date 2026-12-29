@@ -86,6 +86,7 @@ executable gate after each delivered completed pass. Failure stops with
 `check_failed` and retains the delivered commit and result-file evidence.
 Each verification gets a fresh identity, so sequential children can complete
 and verify multiple tasks in one invocation, with or without a check.
+**`--parallel` above one and `--delivery review` are experimental in v0.5.**
 Effective parallel widths above one require `--check`: each replayed integration
 commit must pass, and the aggregate child is followed by a final check on the
 same head before local publication. Failed candidate checks roll back without
@@ -171,6 +172,9 @@ never violations, and never a reason `validate` fails.
   manual-first.
 - Not a sandbox, container, or worktree orchestrator.
 - Not a background daemon, distributed worker pool, or multi-lane scheduler.
+  The one exception is `loop --parallel`: a bounded foreground batch that runs
+  tasks in private clones and integrates their commits one at a time. It is
+  neither a sandbox nor a daemon.
 - Not a built-in *semantic* spec-to-task generator or reviewer — the binary
   provides mechanical reports and reviewed write boundaries, while optional
   skills let an external agent supply judgement.

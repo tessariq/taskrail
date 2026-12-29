@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-29T17:26:00Z"
+updated_at: "2026-12-29T17:41:47Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-439-detect-state-projection-drift-in-checks at 2026-12-29T17:26:00Z id 84e09ac009abec531ef0fb238b76da2a
-last_verification_id: 84e09ac009abec531ef0fb238b76da2a
-last_verified_completion_id: 8c7ba5ca70bbdc9e8fd171f7134b21c9
+last_verification_result: pass for T-437-align-readme-non-goals-with-parallel-loop at 2026-12-29T17:41:47Z id ef92495abc28091512f9dfe3fb6ef9ed
+last_verification_id: ef92495abc28091512f9dfe3fb6ef9ed
+last_verified_completion_id: 2474bd0627d3740bfa1d72f6cff6929a
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-439-detect-state-projection-drift-in-checks at 2026-12-29T17:26:00Z id 84e09ac009abec531ef0fb238b76da2a
+- pass for T-437-align-readme-non-goals-with-parallel-loop at 2026-12-29T17:41:47Z id ef92495abc28091512f9dfe3fb6ef9ed
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 161
+- todo: 160
 - in_progress: 0
-- completed: 461
+- completed: 462
 - blocked: 0
 - cancelled: 0
