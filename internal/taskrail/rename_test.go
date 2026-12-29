@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tessariq/taskrail/internal/repotx"
 )
 
 // strayTaskContent is a task file whose id disagrees with its filename (the
@@ -691,6 +693,41 @@ func TestRenameTaskRewritesAllInboundDependents(t *testing.T) {
 	}
 	if v, err := svc.Validate(); err != nil || !v.Valid {
 		t.Fatalf("validate: valid=%v violations=%v err=%v", v.Valid, v.Violations, err)
+	}
+}
+
+// A killed rename must leave a complete task file and work when it is repeated
+// (T-630). Both hold if the file with the old id changes after every other one,
+// also when it already has the new name.
+func TestRenameTaskChangesOldFileLast(t *testing.T) {
+	t.Parallel()
+	for name, oldName := range map[string]string{"new name": "T-001.md", "same name": "T-001-base.md"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc, repo := renameFixture(t)
+			tasksDir := filepath.Join(repo, "planning", "tasks")
+			if err := os.Rename(filepath.Join(tasksDir, "T-001.md"), filepath.Join(tasksDir, oldName)); err != nil {
+				t.Fatalf("move task file: %v", err)
+			}
+			_, tasks, err := svc.loadStateAndTasks()
+			if err != nil {
+				t.Fatalf("load: %v", err)
+			}
+			target, _ := taskByID(tasks, "T-001")
+			published, err := svc.renameCandidates(target, inboundDependents(tasks, "T-001"), "T-001", "T-001-base", filepath.Join(svc.paths.TasksDir, "T-001-base.md"), "2026-07-16T12:00:00Z")
+			if err != nil {
+				t.Fatalf("candidates: %v", err)
+			}
+			old := slices.IndexFunc(published, func(c repotx.Candidate) bool { return c.Physical == target.Filename })
+			if old < 0 || len(published) < 2 {
+				t.Fatalf("published = %+v, want the old file and others", published)
+			}
+			for i, candidate := range published {
+				if i != old && candidate.PublishPriority >= published[old].PublishPriority {
+					t.Errorf("%s does not publish before the old file changes", candidate.Reported)
+				}
+			}
+		})
 	}
 }
 

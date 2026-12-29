@@ -141,6 +141,39 @@ func TestRemovalRollsBackToOriginalBytes(t *testing.T) {
 	wantDigest(t, snapshot.CurrentSHA256, "original task", "restored current")
 }
 
+// A rename removes the old file last, so a removal that fails must undo every
+// file before it instead of reporting success with both names present (T-630).
+func TestFailedRemovalRollsBackEarlierFiles(t *testing.T) {
+	if os.Geteuid() <= 0 {
+		t.Skip("needs a directory whose files cannot be removed")
+	}
+	repo := newRepository(t)
+	seed(t, repo, "planning/tasks/T-1.md", "original task")
+	tasksDir := filepath.Join(repo.Root, "planning", "tasks")
+	if err := os.Chmod(tasksDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(tasksDir, 0o755) })
+
+	_, err := Commit(context.Background(), acquireRename(t, repo), Request{
+		Command: "task rename",
+		Published: []Candidate{
+			managed(repo, "planning/aa-first.md", "first"),
+			removal(repo, "planning/tasks/T-1.md"),
+		},
+	})
+
+	if txErr := txError(t, err); txErr.Kind != KindRolledBack {
+		t.Fatalf("kind = %q, want %q", txErr.Kind, KindRolledBack)
+	}
+	if _, exists := readManaged(t, repo, "planning/aa-first.md"); exists {
+		t.Fatal("a path published before the failed removal was not rolled back")
+	}
+	if got, _ := readManaged(t, repo, "planning/tasks/T-1.md"); got != "original task" {
+		t.Fatalf("old file = %q, want its original bytes", got)
+	}
+}
+
 // A removed path that someone recreates before rollback belongs to whoever
 // wrote it: the foreign bytes are preserved and the removal is reported as a
 // rollback failure rather than clobbered.

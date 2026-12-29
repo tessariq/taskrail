@@ -266,7 +266,7 @@ func TestTaskMutationWritersRefuseDelegatedInvocation(t *testing.T) {
 
 // A publication failure after the first file lands rolls the transaction back
 // to the original bytes: task creation removes its transaction-created file,
-// and a rename restores the task file its removal had already taken.
+// and a rename keeps the task file that it had not removed yet.
 func TestTaskMutationPublicationFailureRollsBack(t *testing.T) {
 	requirePermissionFaultInjection(t)
 	for _, command := range []string{"task new", "task rename", "task repoint", "task dependency add"} {
@@ -277,7 +277,7 @@ func TestTaskMutationPublicationFailureRollsBack(t *testing.T) {
 			tasksDir := filepath.Join(repo, "planning", "tasks")
 			// STATE.md sorts before every tasks/ path, so it publishes first; a
 			// read-only tasks directory then fails the first task publication
-			// (for rename, the removal of the old path).
+			// (for rename, the file with the new name).
 			installLifecycleHook(t, func() {
 				if err := os.Chmod(tasksDir, 0o500); err != nil {
 					t.Fatalf("lock tasks dir: %v", err)

@@ -908,6 +908,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
   current filename publishes one replacement rather than a remove-plus-create
   of the same path. Rename and repoint `--dry-run` remain read-only previews
   and no longer require a free mutation lock.
+  A killed rename leaves the old file, the new one, or both, each complete;
+  `docs/commands.md` says how to finish it.
 - `taskrail init` on a layout 1 repository now reports a complete, read-only
   layout 2 upgrade preview (`migration_preview`, `from_version` 1,
   `to_version` 2): the validated candidate paths (marker, schema-2 state,

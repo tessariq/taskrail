@@ -375,9 +375,12 @@ func (s *Service) renameCandidates(target *Task, inbound []*Task, oldID, newID, 
 	published := []repotx.Candidate{renamed}
 	// Healing a filename/id drift can rename the task onto the very file it
 	// already occupies; that case publishes one replacement, not a removal
-	// paired with a creation of the same path.
+	// paired with a creation of the same path. Like the removal, it publishes
+	// last: a killed rename can be repeated while the old id exists (T-630).
 	if filepath.Clean(target.Filename) != filepath.Clean(newPath) {
 		published = append(published, managedRemoval(s.paths.logicalManagedPath(target.Filename), target.Filename))
+	} else {
+		published[0].PublishPriority = 1
 	}
 	for _, task := range inbound {
 		candidate, err := s.renamedDependentCandidate(task, oldID, newID, now)

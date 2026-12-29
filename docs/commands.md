@@ -377,6 +377,9 @@ result with `validation` use these codes. The table gives no permission to edit
 tasks](workflow/human-workflow.md#several-active-tasks), and only for a human
 operator; an agent stops and asks.
 
+After a killed `task rename`, [finish the rename](#finishing-a-killed-rename) before you
+follow the table. It can cause several of these findings at once.
+
 The `validation` of a result is what `taskrail validate` says directly afterwards. A
 `--dry-run` and the preview of a layout 2 upgrade judge the change that they show;
 `repair` and `recover` without `--apply` judge the current files. A successful write can
@@ -395,9 +398,9 @@ its tasks, and `task loop list` exits 1. Other commands still work.
 | `unsupported` | A legacy `AUTONOMY.tsv` exists | Note its decisions, remove the file, then record them with `task loop` |
 | `state_drift` | `STATE.md` disagrees with the task files about the current task | `taskrail repair --apply` |
 | `task_unreadable` | A task file or the tasks directory cannot be read, a task file cannot be parsed, or `task loop list` finds no id in one | Fix the file; it can hide other findings |
-| `task_id_conflict` | Two tasks share an id or a number; `path` names one of them | Give one task a free number in its `id`, its file name, and the tasks that depend on it |
+| `task_id_conflict` | Two tasks share an id or a number; `path` names one of them | After a killed `task rename`, [finish the rename](#finishing-a-killed-rename). Otherwise, give one task a free number in its `id`, its file name, and the tasks that depend on it |
 | `invalid_status` | An unknown status, or several tasks `in_progress` | Unknown status: restore the task file from Git or a copy. Two active tasks, and `current_task` names one: `taskrail block` and then `taskrail unblock` the other. `current_task` names a task that is not active: `taskrail block` that task first, and `taskrail unblock` it at the end. Three or more, or two with an empty `current_task`: no command helps, see [several active tasks](workflow/human-workflow.md#several-active-tasks) |
-| `task_not_found` | A dependency names a missing task | Restore the task, or delete the dependency in the file |
+| `task_not_found` | A dependency names a missing task | After a killed `task rename`, [finish the rename](#finishing-a-killed-rename). Otherwise, restore the task, or delete the dependency in the file |
 | `dependency_cycle` | Tasks depend on each other or on themselves | `task dependency remove`. If it refuses, because of a second cycle or finished tasks, delete the dependency in the file |
 | `spec_ref_invalid` | `spec_ref` is missing or names no heading | `task repoint` if an open task names a wrong heading; otherwise correct the file |
 | `policy_invalid` | The loop policy of a task is incomplete or misplaced | Delete policy lines outside the frontmatter. For a `todo` or `blocked` task, then use `task loop allow`, `hold`, or `clear`; for any other task, or if several tasks are affected, restore the files from Git or a copy |
@@ -784,6 +787,26 @@ violation is a verification report that contradicts its task, move that report o
 does not match the last verified task, run `verify` again. A rename and its dry run
 also refuse task frontmatter that they cannot rewrite safely, for example an `id` on
 the line after its key.
+
+### Finishing a killed rename
+
+A `task rename` that is killed, for example with `SIGKILL`, can stop halfway. It changes
+the file with the old `id` last, so there is always at least one complete task file.
+`validate` can then report `task_id_conflict`, `task_not_found`, `invalid_status`,
+`state_drift`, or `verification_evidence_invalid`, or a valid state. Until you have finished
+these steps, run no other command that changes the plan.
+
+1. Run `taskrail lock status`. If the lock is still held, follow the step that it prints.
+2. Look for a task file whose `id` is still the old one, in `planning/tasks/`, or in
+   `.taskrail/local/planning/tasks/` with local storage. If there is none, the rename is
+   complete. Go to step 5.
+3. If another file already has the new `id`, first copy any edits that you made in it after
+   the kill into the file with the old `id`. Keep the old id there, also in the heading.
+   Then delete the file with the new `id`, edited or not.
+4. Run the same `task rename` again. It also finishes the dependent tasks and `STATE.md`.
+5. Run `taskrail validate`.
+
+Do not delete the file with the old `id` instead: other tasks can still depend on that id.
 
 ## Re-pointing a task onto another spec area
 

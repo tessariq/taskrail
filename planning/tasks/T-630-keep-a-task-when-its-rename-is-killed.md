@@ -1,11 +1,16 @@
 ---
 id: T-630-keep-a-task-when-its-rename-is-killed
 title: Keep a task when its rename is killed
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#repository-discovery-locking-and-recovery
 dependencies: []
-updated_at: "2026-12-29T19:13:34Z"
+updated_at: "2026-12-29T23:02:11Z"
+completion_id: "e0a294ccf942996efb6068559f3b7747"
+last_verification_id: "674539f74a604b8d631de334cd06cb0d"
+last_verification_result: pass
+last_verified_at: "2026-12-29T23:02:11Z"
+last_verified_completion_id: "e0a294ccf942996efb6068559f3b7747"
 ---
 
 # T-630-keep-a-task-when-its-rename-is-killed Keep a task when its rename is killed
@@ -42,3 +47,6 @@ Outcome: a killed rename leaves at least one complete, visible copy of the task.
 - Real CLI: kill the rename at each `unlinkat`, `openat`, and `renameat` with `strace -e inject`, once with a new name that sorts later and once with one that sorts earlier.
 
 ## Implementation Notes
+
+- 2026-12-29T23:02:10Z: The rename changes the file with the old id last, for a new name and for a file that already has it, so a kill leaves at least one complete task file. docs/commands.md describes how to finish a killed rename. 52,656 kills with the real CLI in both storages lost no task, and the documented steps worked after each.
+- 2026-12-29T23:02:11Z: verification pass id 674539f74a604b8d631de334cd06cb0d previous none completion e0a294ccf942996efb6068559f3b7747

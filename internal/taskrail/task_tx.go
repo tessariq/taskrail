@@ -217,11 +217,13 @@ func expectedTaskWriterDigest(ledger taskWriterLedger) map[string]string {
 }
 
 // managedRemoval is one published absence of a managed semantic path, the
-// candidate a rename pairs with its successor file.
+// candidate a rename pairs with its successor file. It publishes after every
+// other file, so a kill never leaves the task without one (T-630).
 func managedRemoval(reported, physical string) repotx.Candidate {
 	return repotx.Candidate{
-		Path:   repotx.Path{Kind: repotx.Managed, Reported: filepath.ToSlash(reported), Physical: physical},
-		Remove: true,
+		Path:            repotx.Path{Kind: repotx.Managed, Reported: filepath.ToSlash(reported), Physical: physical},
+		PublishPriority: 1,
+		Remove:          true,
 	}
 }
 
