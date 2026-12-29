@@ -305,8 +305,13 @@ func TestWriterRefusalsPublishRegisteredErrorEnvelopes(t *testing.T) {
 		code    string
 	}{
 		{"unknown task", seedTodo, []string{"start", "T-404", "--json"}, "start", taskrail.MachineCodeTaskNotFound},
+		{"unknown task while another is active", seedActive, []string{"start", "T-404", "--json"}, "start", taskrail.MachineCodeTaskNotFound},
 		{"extra next operand", seedTodo, []string{"next", "extra", "--json"}, "next", taskrail.MachineCodeInvalidArguments},
-		{"task is not todo", seedActive, []string{"start", "T-100", "--json"}, "start", taskrail.MachineCodeInvalidStatus},
+		{"known task while another is active", func(t *testing.T) string {
+			root := seedActive(t)
+			writeTask(t, root, "T-101", "todo", "")
+			return root
+		}, []string{"start", "T-101", "--json"}, "start", taskrail.MachineCodeInvalidStatus},
 		{"task is not transitionable", seedTodo, []string{"complete", "T-100", "--json"}, "complete", taskrail.MachineCodeInvalidStatus},
 		{"empty block reason", seedActive, []string{"block", "T-100", "--reason", "  ", "--json"}, "block", taskrail.MachineCodeInvalidReason},
 		{"missing block reason", seedActive, []string{"block", "T-100", "--json"}, "block", taskrail.MachineCodeInvalidArguments},

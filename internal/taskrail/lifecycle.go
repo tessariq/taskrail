@@ -35,14 +35,16 @@ func (s *Service) Start(taskID string) (result StartResult, err error) {
 		return StartResult{}, err
 	}
 	baseline := s.validateInMemory(state, tasks)
-	if state.Frontmatter.CurrentTask != "" {
-		return StartResult{}, WithMachineErrorCode(MachineCodeInvalidStatus,
-			fmt.Errorf("task %s is already active", state.Frontmatter.CurrentTask))
-	}
 
+	// The lookup comes first so that a wrong ID is reported as such, not as a
+	// conflict with the active task (T-442).
 	task, err := exactTaskByID(tasks, taskID)
 	if err != nil {
 		return StartResult{}, err
+	}
+	if state.Frontmatter.CurrentTask != "" {
+		return StartResult{}, WithMachineErrorCode(MachineCodeInvalidStatus,
+			fmt.Errorf("task %s is already active", state.Frontmatter.CurrentTask))
 	}
 	if task.Frontmatter.Status != "todo" {
 		return StartResult{}, WithMachineErrorCode(MachineCodeInvalidStatus,

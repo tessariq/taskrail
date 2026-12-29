@@ -66,6 +66,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
   does not keep the empty `planning/tasks` directory.
 - The first `README.md` example works as typed in a new project. Before, `start`, `complete`, and
   `verify` refused its short task ID.
+- `start` with an unknown task ID reports `task_not_found` also while another task is active.
+  Before, it reported `invalid_status` and named the active task.
 - The packaged `taskrail-loop` skill can run checked review delivery if you choose
   `--review-protocol checked-combined-v1`. Before, it said that this always refuses, and stopped.
 - `loop` stops with `invalid_postflight`, and a parallel worker fails, if the child hides an edit
