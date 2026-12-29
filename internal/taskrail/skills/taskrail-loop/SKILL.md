@@ -36,7 +36,7 @@ before asking:
 - One broad implementation-review round: omit `--max-review-rounds` unless the
   caller explicitly needs `1` or `2`.
 - No Taskrail deadline: omit `--timeout` unless the caller selects a positive
-  duration.
+  duration. Review delivery requires one.
 - No caller-owned check: omit `--check` unless the caller supplies a read-only
   executable for a sequential run. Effective parallel widths above one require
   a caller-supplied check; stop if it is missing. Never infer a check command.
@@ -64,14 +64,19 @@ checks passed. Effective width is `min(--parallel, --max-iterations)`, not
 frontier size. One parallel invocation runs exactly one frontier, so with
 `--parallel` above one never offer a larger `--max-iterations`. Parallel
 `--delivery review` with a check refuses `unsupported` before workspaces, workers,
-or adapter calls; missing-check refusals take precedence. Stop on this
-restriction: safe review publication needs a separate adapter protocol change, and
-no remote rollback is implied.
+or adapter calls unless the caller explicitly chooses
+`--review-protocol checked-combined-v1`; missing-check refusals take precedence.
+That protocol requires `--timeout`, an external result file, and a cooperating
+schema-2 adapter. Stop if the caller has not chosen the protocol or lacks any of
+these. Never choose it for the caller or assume that an adapter supports it.
+Dry-run neither calls the adapter nor refuses a missing `--timeout`, so settle
+both before the preview. No remote rollback is implied.
 
 For parallel execution, ask for a positive width, an optional existing private
 workspace root outside the repository, clone depth, and retention policy. For
 review delivery, require `--delivery review`, one explicit caller-owned
-`--review-adapter <path>`, and a new `--result-file <absolute-external-path>`;
+`--review-adapter <path>`, `--review-protocol checked-combined-v1`,
+`--timeout <duration>`, and a new `--result-file <absolute-external-path>`;
 reject adapter intent in local mode. Ask whether the operator requires only
 Taskrail's local aggregate gate, or also an explicitly supplied read-only CI
 observation. The CI observer is external evidence, never Taskrail attestation.
@@ -91,11 +96,13 @@ ${TASKRAIL:-taskrail} loop --dry-run --json \
   --allow-prompt-override-sha256 <digest> \
   --parallel <n> --workspace-root <absolute-external-path> \
   --clone-depth <n|full> --keep-workspaces <never|failure|always> \
-  --delivery <local|review> --review-adapter <path>
+  --delivery <local|review> --review-adapter <path> \
+  --review-protocol checked-combined-v1
 ```
 
-Omit flags whose safe default remains selected. If a replacement prompt is in
-use, require the caller to supply its exact `--allow-prompt-override-sha256`
+Omit flags whose safe default remains selected. For local delivery, also omit
+`--review-adapter` and `--review-protocol`. If a replacement prompt is in use,
+require the caller to supply its exact `--allow-prompt-override-sha256`
 authorization; never compute or invent the digest.
 For a check, add the same `--check <path>` to preview and execution,
 and include its reported absolute path and SHA-256 in the confirmed plan.
@@ -133,7 +140,8 @@ ${TASKRAIL:-taskrail} loop \
   --result-file <absolute-external-path> --parallel <n> \
   --workspace-root <absolute-external-path> --clone-depth <n|full> \
   --keep-workspaces <never|failure|always> --delivery <local|review> \
-  --review-adapter <path> -- <child-command> <args...>
+  --review-adapter <path> --review-protocol checked-combined-v1 \
+  -- <child-command> <args...>
 ```
 
 For review delivery, do not omit `--result-file`. Preserve stdout and stderr in a safe

@@ -197,6 +197,12 @@ the Git directory. A loop also compares them before and after each task. Only
 the second one if `rerere` is on.
 In a sequential loop, the staged copy of Taskrail must also be unchanged.
 
+**A passing check does not prove that the commit is complete.** The check of a
+sequential loop runs in your worktree, so it also sees ignored files that the commit
+does not contain. If a child writes a new file and hides it with a rule in
+`.git/info/exclude`, the loop and its check can pass although the commit lacks the
+file. This is a known limit.
+
 A failed check stops with `check_failed` and non-zero exit; it is never retried.
 Taskrail preserves the delivered commit, completion, and verification. It does not
 undo mutations made by the check. The result file retains the pre-check Git
@@ -361,10 +367,23 @@ local drift/result-file failure as undoing a reported merge. Branches or changes
 created before refusal can remain open; operation receipts record those effects.
 Pending or refused approval stops without polling or bypassing hosted checks.
 
-A replacement implementation prompt requires its exact template SHA-256 through
-`--allow-prompt-override-sha256`. Parallel workers check it against their own
-clone, so set `eol=lf` in `.gitattributes` for prompt files if Git converts line
+To replace a prompt, write the complete new template to
+`.taskrail/prompts/v1/<prompt-id>.md`, or to `.taskrail/local/prompts/v1/<prompt-id>.md`
+with local storage. With committed storage, commit the file, because a loop refuses a
+dirty worktree. Every loop uses `task-implementation`; a parallel loop also uses
+`loop-integration`.
+
+A replacement requires its exact template SHA-256 through
+`--allow-prompt-override-sha256`; `taskrail prompt show <prompt-id> --json` reports it
+as `template_sha256`. Parallel workers check the implementation prompt against their
+own clone, so set `eol=lf` in `.gitattributes` for prompt files if Git converts line
 endings.
+
+**A parallel loop cannot run with two different replacement prompts**, because the
+flag authorizes only one SHA-256. If you replace both, the dry run reports
+`action: invalid`, and the loop refuses with `prompt_invalid` before any task runs.
+Replace only one of them, or run a sequential loop, which does not use
+`loop-integration`.
 
 **The prompts are frozen when the loop starts.** Before each later sequential
 child and each parallel worker, Taskrail compares the implementation prompt found

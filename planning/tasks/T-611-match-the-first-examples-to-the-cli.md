@@ -1,11 +1,16 @@
 ---
 id: T-611-match-the-first-examples-to-the-cli
 title: Match the first examples and the loop skill to the CLI
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#storage-neutral-packaged-skills
 dependencies: []
-updated_at: "2026-12-28T22:25:21Z"
+updated_at: "2026-12-29T01:12:00Z"
+completion_id: "6dfb0f965ac704a81e185a2c63af5884"
+last_verification_id: "6d32e6afef1bdb19d0cb6e9fc5fe59bd"
+last_verification_result: pass
+last_verified_at: "2026-12-29T01:12:00Z"
+last_verified_completion_id: "6dfb0f965ac704a81e185a2c63af5884"
 ---
 
 # T-611-match-the-first-examples-to-the-cli Match the first examples and the loop skill to the CLI
@@ -31,3 +36,6 @@ Outcome: the first example works as typed, and the skill and the documentation m
 - Real CLI: type the README commands in a new project, and compare the skill with `taskrail loop --help` and `docs/loop.md`.
 
 ## Implementation Notes
+
+- 2026-12-29T01:12:00Z: README examples use full task IDs and run as printed in a new project. The loop skill offers --review-protocol checked-combined-v1 with its prerequisites and stops without them. docs/loop.md names the prompt directories, the limit for two different replacements, and what a sequential check cannot see.
+- 2026-12-29T01:12:00Z: verification pass id 6d32e6afef1bdb19d0cb6e9fc5fe59bd previous none completion 6dfb0f965ac704a81e185a2c63af5884

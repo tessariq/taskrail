@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-29T00:41:03Z"
+updated_at: "2026-12-29T01:12:00Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-610-fail-an-evaluated-agent-that-moves-head at 2026-12-29T00:41:03Z id a2411c01629f0b29c4107ab7714cabe0
-last_verification_id: a2411c01629f0b29c4107ab7714cabe0
-last_verified_completion_id: d1956b2346aaa214863ceb9ba57984e9
+last_verification_result: pass for T-611-match-the-first-examples-to-the-cli at 2026-12-29T01:12:00Z id 6d32e6afef1bdb19d0cb6e9fc5fe59bd
+last_verification_id: 6d32e6afef1bdb19d0cb6e9fc5fe59bd
+last_verified_completion_id: 6dfb0f965ac704a81e185a2c63af5884
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-610-fail-an-evaluated-agent-that-moves-head at 2026-12-29T00:41:03Z id a2411c01629f0b29c4107ab7714cabe0
+- pass for T-611-match-the-first-examples-to-the-cli at 2026-12-29T01:12:00Z id 6d32e6afef1bdb19d0cb6e9fc5fe59bd
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 158
+- todo: 157
 - in_progress: 0
-- completed: 459
+- completed: 460
 - blocked: 0
 - cancelled: 0

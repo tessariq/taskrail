@@ -719,7 +719,7 @@ is staged through Git — so a collision, a concurrent edit, or a handled failur
 leaves the tree either fully renamed or untouched.
 
 ```sh
-taskrail task rename T-<n> --slug add-slug     # or --title "Add slug"; --dry-run previews
+taskrail task rename <task-id> --slug add-slug  # or --title "Add slug"; --dry-run previews
 ```
 
 Rename is symmetric with creation: an explicitly empty selector, or one that
@@ -760,9 +760,9 @@ After `spec activate`, open tasks still pointing at the previous spec are off-sp
 edit that would otherwise mean hand-editing frontmatter.
 
 ```sh
-taskrail task repoint T-<n> --area status-active-spec-drift-breakdown  # active-spec anchor
-taskrail task repoint T-<n> --spec-ref specs/v0.2.0.md#some-area       # explicit, cross-spec
-taskrail task repoint T-<n> --area some-area --dry-run                 # preview, writes nothing
+taskrail task repoint <task-id> --area status-active-spec-drift-breakdown  # active-spec anchor
+taskrail task repoint <task-id> --spec-ref specs/v0.2.0.md#some-area       # explicit, cross-spec
+taskrail task repoint <task-id> --area some-area --dry-run                 # preview, writes nothing
 ```
 
 `--area` resolves the anchor against `STATE.md`'s active spec exactly as `task new
@@ -786,8 +786,8 @@ After an external review accepts body-only changes, apply its exact three-sectio
 proposal to a `todo` task with the digest shown by `task show --json`:
 
 ```sh
-taskrail task author T-215 --body reviewed-body.md --expect-sha256 <task-sha256> --dry-run
-taskrail task author T-215 --body reviewed-body.md --expect-sha256 <task-sha256>
+taskrail task author T-215-apply-reviewed-bodies --body reviewed-body.md --expect-sha256 <task-sha256> --dry-run
+taskrail task author T-215-apply-reviewed-bodies --body reviewed-body.md --expect-sha256 <task-sha256>
 ```
 
 The proposal is repository-relative UTF-8 Markdown containing exactly non-empty

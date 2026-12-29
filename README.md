@@ -40,11 +40,20 @@ transition — every status change goes through a command that rewrites the
 ledger.
 
 ```sh
-taskrail next --json                                 # deterministic selection
-taskrail start T-001                                 # mark it active
-taskrail complete T-001 --note "implemented"         # implementation done
-taskrail verify T-001 --result pass --summary "acceptance met"
+taskrail task new --title "Add a login page" --area summary    # creates T-001-add-a-login-page
+taskrail next --json                                           # deterministic selection
+taskrail start T-001-add-a-login-page                          # mark it active
+taskrail complete T-001-add-a-login-page --note "implemented"  # implementation done
+taskrail verify T-001-add-a-login-page --result pass --summary "acceptance met"
 ```
+
+These commands work as printed after `taskrail init` in a new project. In a project
+with its own spec and tasks, replace two values:
+
+- `summary` with an area of the active spec, which
+  `taskrail spec show <version> --anchors` lists.
+- `T-001-add-a-login-page` with the full ID that `next` reports as `task_id`. **The
+  number alone, such as `T-001`, is refused.**
 
 Selection follows status, dependencies, priority, and stable tie-breaking, and is
 anchored to the active spec — so a fresh session lands on the same task a stale
@@ -128,7 +137,7 @@ records a pass/fail outcome, writes inspectable evidence, and can open the
 follow-up task in the same breath:
 
 ```sh
-taskrail verify T-001 \
+taskrail verify T-001-add-a-login-page \
   --result fail \
   --summary "missing dependency check" \
   --create-followup \
@@ -195,7 +204,7 @@ fish.
 
 ```md
 ---
-id: T-001
+id: T-001-bootstrap-repository-structure
 title: Bootstrap repository structure
 status: todo
 priority: high
@@ -204,7 +213,7 @@ dependencies: []
 updated_at: "2026-08-05T00:00:00Z"
 ---
 
-# T-001 Bootstrap repository structure
+# T-001-bootstrap-repository-structure Bootstrap repository structure
 
 ## Description
 
@@ -233,9 +242,9 @@ Create and steer tasks through the CLI rather than editing frontmatter:
 
 ```sh
 taskrail task new --title "Add machine envelope" --area uniform-agent-machine-results
-taskrail task rename T-007 --slug add-slug          # re-slug id + filename atomically
-taskrail task repoint T-007 --area some-anchor      # move it onto another spec area
-taskrail task dependency add T-010-api T-009-model  # one reviewed edge
+taskrail task rename T-007-add-machine-envelope --slug envelope  # re-slug id + filename atomically
+taskrail task repoint T-007-envelope --area some-anchor          # move it onto another spec area
+taskrail task dependency add T-010-api T-009-model               # one reviewed edge
 ```
 
 ## Repository Layout

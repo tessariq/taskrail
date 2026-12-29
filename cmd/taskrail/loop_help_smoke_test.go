@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -58,6 +61,28 @@ func TestLoopHelpDescribesExecution(t *testing.T) {
 	usage := newLoopCmd().Flags().Lookup("check").Usage
 	if !strings.Contains(usage, "required for effective parallel width >1") || strings.Contains(usage, "sequential only") {
 		t.Fatalf("check flag help contradicts parallel requirement: %q", usage)
+	}
+}
+
+// T-611: --review-protocol shipped while the packaged skill still said that
+// checked review delivery needs a future protocol. A new flag must reach the skill.
+func TestLoopSkillNamesEveryLoopFlag(t *testing.T) {
+	skill, err := os.ReadFile(filepath.Join("..", "..", "internal", "taskrail", "skills", "taskrail-loop", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	help, err := runRoot(t, "loop", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags := regexp.MustCompile(`(?m)^ +(?:-[^h], )?(--[a-z0-9-]+)`).FindAllStringSubmatch(help, -1)
+	if len(flags) == 0 {
+		t.Fatalf("no flags found in loop help: %q", help)
+	}
+	for _, flag := range flags {
+		if !strings.Contains(string(skill), flag[1]) {
+			t.Errorf("taskrail-loop skill does not name %s", flag[1])
+		}
 	}
 }
 

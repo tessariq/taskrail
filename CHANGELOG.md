@@ -64,6 +64,10 @@ All notable user-visible changes to Taskrail will be documented in this file.
   v0.4.0 could not be upgraded. The upgrade now corrects the path.
 - The layout 2 upgrade works in a clone of a project without tasks. Before, it failed because Git
   does not keep the empty `planning/tasks` directory.
+- The first `README.md` example works as typed in a new project. Before, `start`, `complete`, and
+  `verify` refused its short task ID.
+- The packaged `taskrail-loop` skill can run checked review delivery if you choose
+  `--review-protocol checked-combined-v1`. Before, it said that this always refuses, and stopped.
 - `loop` stops with `invalid_postflight`, and a parallel worker fails, if the child hides an edit
   of a tracked file with `git update-index --skip-worktree` or `--assume-unchanged`. The reason
   names the file. Before, the loop reported success although no commit contained the edit. Your
