@@ -69,7 +69,7 @@ func (s *Service) Start(taskID string) (result StartResult, err error) {
 	// Starting a task clears only its own stale blocker entry (if any); other
 	// tasks may still be blocked and must keep their recorded reasons.
 	state.Frontmatter.Blockers = removeBlocker(state.Frontmatter.Blockers, task.Frontmatter.ID)
-	state.Frontmatter.NextAction = fmt.Sprintf("Implement %s and run targeted tests", task.Frontmatter.ID)
+	state.Frontmatter.NextAction = fmt.Sprintf(nextActionImplement, task.Frontmatter.ID)
 	state.Body = renderStateBody(state.Frontmatter, tasks)
 
 	validation, err := s.commitLifecycle(own, lifecycleStart, lifecycleLedger{state: state, task: task, preview: tasks, corpus: corpus, baseline: baseline})

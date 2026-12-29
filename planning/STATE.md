@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-29T18:20:54Z"
+updated_at: "2026-12-29T18:28:19Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-442-report-task-not-found-before-active-conflict at 2026-12-29T18:05:07Z id 24fc88d60a6220768e3b3284d5703209
-last_verification_id: 24fc88d60a6220768e3b3284d5703209
-last_verified_completion_id: 6279b2a0d143efe6313286763fb95482
+last_verification_result: pass for T-459-rekey-active-next-action-on-rename at 2026-12-29T18:05:41Z id de32a1d6c599905a02e1b096dacf5798
+last_verification_id: de32a1d6c599905a02e1b096dacf5798
+last_verified_completion_id: 5c421ba0857c8db098d8a289cb5ee41b
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-442-report-task-not-found-before-active-conflict at 2026-12-29T18:05:07Z id 24fc88d60a6220768e3b3284d5703209
+- pass for T-459-rekey-active-next-action-on-rename at 2026-12-29T18:05:41Z id de32a1d6c599905a02e1b096dacf5798
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 155
+- todo: 154
 - in_progress: 0
-- completed: 467
+- completed: 468
 - blocked: 0
 - cancelled: 0

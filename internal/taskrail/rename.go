@@ -60,13 +60,13 @@ type RenameTaskResult struct {
 
 // RenameTask atomically re-slugs a task: it rewrites the `id:` frontmatter,
 // renames the file to `<new-id>.md`, rewrites every inbound `dependencies:`
-// reference (and the STATE.md current_task, blockers, and last verification that
-// name the task), then re-projects STATE.md and re-runs validation. The rename
-// publishes through one normal transaction as filesystem operations — no Git
-// staging — so a target id colliding with an existing task, a concurrent edit to
-// any written file, or a handled publication failure leaves the tree either fully
-// renamed or untouched. It only re-encodes an identifier and the edges that name
-// it — it never advances a status or fabricates work.
+// reference (and the STATE.md current_task, blockers, next_action, and last
+// verification that name the task), then re-projects STATE.md and re-runs
+// validation. The rename publishes through one normal transaction as filesystem
+// operations — no Git staging — so a target id colliding with an existing task, a
+// concurrent edit to any written file, or a handled publication failure leaves the
+// tree either fully renamed or untouched. It only re-encodes an identifier and the
+// edges that name it — it never advances a status or fabricates work.
 func (s *Service) RenameTask(input RenameTaskInput) (result RenameTaskResult, err error) {
 	oldID := input.OldID
 	if oldID == "" {
@@ -285,9 +285,9 @@ func renameChanges(oldID, newID, oldPath, newPath, body string, inbound []*Task)
 // in memory, so a dry run can validate the state the rename would produce while
 // writing nothing. It mirrors the coupled edits renameCandidates makes — the
 // target's id and filename, each inbound dependency edge, and the STATE.md
-// current_task, blockers, and last verification — but on copies: the caller still
-// reports the old id, and validateInMemory must see the pending change set, not a
-// mutation of the loaded tasks it previews.
+// current_task, blockers, next_action, and last verification — but on copies: the
+// caller still reports the old id, and validateInMemory must see the pending
+// change set, not a mutation of the loaded tasks it previews.
 func renamePreview(state *State, tasks []*Task, target *Task, inbound []*Task, oldID, newID, newPath string) (*State, []*Task) {
 	preview := make([]*Task, len(tasks))
 	for i, task := range tasks {
@@ -309,6 +309,11 @@ func renamePreview(state *State, tasks []*Task, target *Task, inbound []*Task, o
 	fm := &previewState.Frontmatter
 	if fm.CurrentTask == oldID {
 		fm.CurrentTask = newID
+		for _, pointer := range []string{nextActionImplement, nextActionContinue} {
+			if fm.NextAction == fmt.Sprintf(pointer, oldID) {
+				fm.NextAction = fmt.Sprintf(pointer, newID)
+			}
+		}
 	}
 	// The blockers ledger and its next_action pointer name the task too; left on
 	// the old id, unblock could never clear the entry and the idle projection

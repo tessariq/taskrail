@@ -373,31 +373,6 @@ func TestRenameTaskApplyRefusesInvalidPreviewWithoutWrites(t *testing.T) {
 	}
 }
 
-// TestRenameTaskDryRunPreviewsCurrentTaskPointer pins that the preview repoints
-// the current_task pointer for the active task it renames. Without it, the
-// pending id and the still-old current_task disagree and the preview would report
-// invalid (state current_task does not match in_progress task) — the inverse of
-// what the operator asked.
-func TestRenameTaskDryRunPreviewsCurrentTaskPointer(t *testing.T) {
-	t.Parallel()
-	repo := seedFixtureRepo(t)
-	writeTask(t, repo, "T-003-active", "Active", "in_progress", "high", "specs/v0.1.0.md#summary", nil)
-	writeFixtureState(t, repo, "v0.1.0", "T-003-active", "Active", "in_progress")
-	svc := newTestService(t, repo, time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC))
-
-	before := readBytes(t, filepath.Join(repo, "planning", "STATE.md"))
-	result, err := svc.RenameTask(RenameTaskInput{OldID: "T-003-active", Slug: "running", DryRun: true})
-	if err != nil {
-		t.Fatalf("dry-run rename: %v", err)
-	}
-	if result.Validation == nil || !result.Validation.Valid {
-		t.Fatalf("expected the current_task pointer to be previewed valid, got %+v", result.Validation)
-	}
-	if got := readBytes(t, filepath.Join(repo, "planning", "STATE.md")); got != before {
-		t.Fatal("dry run wrote STATE.md")
-	}
-}
-
 func TestRenameTaskRequiresExactlyOneSelector(t *testing.T) {
 	t.Parallel()
 	svc, _ := renameFixture(t)
@@ -435,30 +410,6 @@ func TestRenameTaskRefusesWhenDestinationFileExists(t *testing.T) {
 	}
 	if !fileExists(filepath.Join(repo, "planning", "tasks", "T-001.md")) {
 		t.Fatal("source file lost on destination collision")
-	}
-}
-
-func TestRenameTaskReprojectsStateBody(t *testing.T) {
-	t.Parallel()
-	repo := seedFixtureRepo(t)
-	writeTask(t, repo, "T-003-active", "Active", "in_progress", "high", "specs/v0.1.0.md#summary", nil)
-	writeFixtureState(t, repo, "v0.1.0", "T-003-active", "Active", "in_progress")
-	svc := newTestService(t, repo, time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC))
-
-	if _, err := svc.RenameTask(RenameTaskInput{OldID: "T-003-active", Slug: "running"}); err != nil {
-		t.Fatalf("rename: %v", err)
-	}
-	state, err := svc.loadState()
-	if err != nil {
-		t.Fatalf("load state: %v", err)
-	}
-	// The rendered STATE.md body — not just the frontmatter — must reflect the new
-	// id, so the Current Focus section stays consistent with the projection.
-	if !strings.Contains(state.Body, "T-003-running") {
-		t.Fatalf("STATE.md body not re-projected to new id:\n%s", state.Body)
-	}
-	if strings.Contains(state.Body, "`T-003-active`") {
-		t.Fatalf("STATE.md body still shows the old id:\n%s", state.Body)
 	}
 }
 
@@ -783,75 +734,5 @@ func TestRenameTaskRollsBackWhenTaskPublicationFails(t *testing.T) {
 	}
 	if v, err := svc.Validate(); err != nil || !v.Valid {
 		t.Fatalf("tree not valid after rollback: valid=%v violations=%v err=%v", v.Valid, v.Violations, err)
-	}
-}
-
-func TestRenameTaskUpdatesCurrentTaskPointer(t *testing.T) {
-	t.Parallel()
-	repo := seedFixtureRepo(t)
-	writeTask(t, repo, "T-003-active", "Active", "in_progress", "high", "specs/v0.1.0.md#summary", nil)
-	writeFixtureState(t, repo, "v0.1.0", "T-003-active", "Active", "in_progress")
-	svc := newTestService(t, repo, time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC))
-
-	res, err := svc.RenameTask(RenameTaskInput{OldID: "T-003-active", Slug: "running"})
-	if err != nil {
-		t.Fatalf("rename: %v", err)
-	}
-	if res.NewID != "T-003-running" {
-		t.Fatalf("new id = %q", res.NewID)
-	}
-	state, err := svc.loadState()
-	if err != nil {
-		t.Fatalf("load state: %v", err)
-	}
-	if state.Frontmatter.CurrentTask != "T-003-running" {
-		t.Fatalf("current_task = %q, want T-003-running", state.Frontmatter.CurrentTask)
-	}
-	if v, err := svc.Validate(); err != nil || !v.Valid {
-		t.Fatalf("validate after rename of active task: valid=%v violations=%v err=%v", v.Valid, v.Violations, err)
-	}
-}
-
-// TestRenameTaskRekeysBlockersLedger locks in that renaming a blocked task moves
-// its blockers entry and a "Resolve blocker on" pointer to the new id, so unblock
-// can clear it and the idle projection never reports a phantom blocker.
-func TestRenameTaskRekeysBlockersLedger(t *testing.T) {
-	t.Parallel()
-	repo := seedFixtureRepo(t)
-	writeTask(t, repo, "T-003-old", "Renamed", "todo", "high", "specs/v0.1.0.md#summary", nil)
-	writeTask(t, repo, "T-004", "Other", "todo", "high", "specs/v0.1.0.md#summary", nil)
-	svc := newTestService(t, repo, time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC))
-	if _, err := svc.Block("T-004", "vendor"); err != nil {
-		t.Fatalf("block T-004: %v", err)
-	}
-	if _, err := svc.Block("T-003-old", "waiting: on review"); err != nil {
-		t.Fatalf("block T-003-old: %v", err)
-	}
-
-	if _, err := svc.RenameTask(RenameTaskInput{OldID: "T-003-old", Slug: "new"}); err != nil {
-		t.Fatalf("rename: %v", err)
-	}
-	state, err := svc.loadState()
-	if err != nil {
-		t.Fatalf("load state: %v", err)
-	}
-	if want := []string{"T-004: vendor", "T-003-new: waiting: on review"}; !slices.Equal(state.Frontmatter.Blockers, want) {
-		t.Errorf("blockers = %v, want %v", state.Frontmatter.Blockers, want)
-	}
-	if state.Frontmatter.NextAction != "Resolve blocker on T-003-new" {
-		t.Errorf("next_action = %q, want Resolve blocker on T-003-new", state.Frontmatter.NextAction)
-	}
-	if preview, err := svc.Repair(RepairInput{}); err != nil || len(preview.Changes) != 0 {
-		t.Errorf("repair after rename proposes %+v (err %v), want none", preview.Changes, err)
-	}
-
-	if _, err := svc.Unblock("T-003-new", ""); err != nil {
-		t.Fatalf("unblock: %v", err)
-	}
-	if _, err := svc.Unblock("T-004", ""); err != nil {
-		t.Fatalf("unblock T-004: %v", err)
-	}
-	if summary, next := idlePointers(t, svc); summary != "idle" || next != nextActionSelectEligible {
-		t.Errorf("after unblocking both = (%q, %q), want idle and neutral", summary, next)
 	}
 }

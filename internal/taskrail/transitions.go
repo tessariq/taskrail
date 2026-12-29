@@ -220,7 +220,7 @@ func normalizeSpecPath(path string) string {
 func nextAction(result NextResult) string {
 	switch result.Reason {
 	case "active task already in progress":
-		return fmt.Sprintf("Continue task %s", result.TaskID)
+		return fmt.Sprintf(nextActionContinue, result.TaskID)
 	case "no eligible task":
 		return "No eligible task is ready"
 	case "no active-spec eligible task":
@@ -752,7 +752,13 @@ func reconcileIdlePointers(fm *StateFrontmatter, tasks []*Task) {
 	fm.NextAction = nextActionSelectEligible
 }
 
-const nextActionResolveBlocker = "Resolve blocker on "
+// `task rename` matches these pointers exactly to move them to the new id, so
+// their writers must share the text (T-454, T-459).
+const (
+	nextActionResolveBlocker = "Resolve blocker on "
+	nextActionImplement      = "Implement %s and run targeted tests"
+	nextActionContinue       = "Continue task %s"
+)
 
 // reprojectIdlePointers applies the reconcileIdlePointers projection for writers
 // that change one of its inputs without a lifecycle transition (spec activate,

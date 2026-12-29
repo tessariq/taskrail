@@ -1,12 +1,17 @@
 ---
 id: T-459-rekey-active-next-action-on-rename
 title: Re-key the active task's next_action on task rename
-status: todo
+status: completed
 priority: low
 spec_ref: specs/v0.5.0.md#canonical-transition-order
 dependencies:
     - T-454-rekey-blockers-on-rename
-updated_at: "2026-11-25T23:12:45Z"
+updated_at: "2026-12-29T18:05:41Z"
+completion_id: "5c421ba0857c8db098d8a289cb5ee41b"
+last_verification_id: "de32a1d6c599905a02e1b096dacf5798"
+last_verification_result: pass
+last_verified_at: "2026-12-29T18:05:41Z"
+last_verified_completion_id: "5c421ba0857c8db098d8a289cb5ee41b"
 ---
 
 # T-459-rekey-active-next-action-on-rename Re-key the active task's next_action on task rename
@@ -49,3 +54,6 @@ the new id in the same transaction as the rest of the rename.
 - Full gate: `gofmt -l .`, `go vet ./...`, `go test ./...`, `taskrail validate`.
 
 ## Implementation Notes
+
+- 2026-12-29T18:05:41Z: task rename moves an exact Implement or Continue next_action of the active task to the new id in the rename transaction.
+- 2026-12-29T18:05:41Z: verification pass id de32a1d6c599905a02e1b096dacf5798 previous none completion 5c421ba0857c8db098d8a289cb5ee41b
