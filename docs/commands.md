@@ -86,6 +86,34 @@ that task must agree with its note. An unrelated report, such as one left by
 another branch, has no further effect. Even an earlier pass leaves the new
 completion unverified.
 
+## What `verify` records
+
+`verify` runs no checks and does not judge the result. It records what the caller
+attests with `--result`, `--summary`, and the optional `--details`. The task's
+`## Verification Notes` section names the checks that a verifier must run first.
+`verify` does not read that section or ask whether the checks ran.
+
+In committed storage, a verification has two parts. `verify` writes both, but does
+not create a Git commit:
+
+- **For you to commit:** the task file gets the result, the time, the verification
+  ID, and the previous verification ID, if any. A pass of a completed task also
+  records its completion ID. These go into the frontmatter and into one line under
+  `## Implementation Notes`. `STATE.md` shows the latest verification of the
+  repository. Neither file gets the summary or the details.
+- **Local only:** `plan.md`, `report.json`, and `report.md` in
+  `planning/artifacts/verify/<task-id>/<timestamp>-<verification-id>/` hold the
+  summary and the details. With the `.gitignore` rule that `init` writes, Git
+  ignores the directory, so a clone does not have them, and `validate` accepts that.
+
+`--create-followup` also creates a task file for you to commit. Without
+`--followup-title` its title contains the summary and its ID can contain words of
+it, which `STATE.md` can then name as the next action. Without
+`--followup-description` its description is the details, if you gave any.
+
+Each run adds a record with a new verification ID. Running `verify` again does not
+restore a lost report. In local storage, the task files and `STATE.md` stay local too.
+
 ## New repositories
 
 Read-only commands and previews that need a plan, `task dependency add/remove`,
@@ -585,7 +613,8 @@ candidates.
 
 Taskrail keeps mechanically testable state separate from agent or human semantic
 review. Current `coverage`/`coverage --gaps` report structure; `validate` checks
-repository invariants; `verify` records evidence against one task. The active
+repository invariants; `verify` runs no checks and
+[records an attested result](#what-verify-records) for one task. The active
 v0.5 roadmap adds distinct advisory stages rather than one overloaded "review":
 
 - post-spec consistency, gap, addition, and adversarial lenses before decomposition;

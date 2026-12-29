@@ -133,9 +133,10 @@ agent a prompt for a richer draft you then review.
 
 ### 3. Make "done" mean something
 
-Completing implementation and verifying it are separate steps. Verification
-records a pass/fail outcome, writes inspectable evidence, and can open the
-follow-up task in the same breath:
+Completing implementation and verifying it are separate steps. `verify` runs no
+checks: first run the ones that the task's `## Verification Notes` names. Then
+`verify` records the pass/fail result and the summary that you attest, and can
+open the follow-up task in the same breath:
 
 ```sh
 taskrail verify T-001-add-a-login-page \
@@ -148,10 +149,12 @@ taskrail verify T-001-add-a-login-page \
 
 Each run leaves plain files under
 `planning/artifacts/verify/<task-id>/<timestamp>-<verification-id>/` —
-`plan.md`, `report.json`, `report.md`. That tree is gitignored (a fresh
-`taskrail init` inside a Git worktree writes the `.gitignore` rule for you),
-reproducible local output: committed state never depends on it surviving a Git
-round-trip.
+`plan.md`, `report.json`, `report.md`. They hold your summary and stay local: the
+tree is gitignored (a fresh `taskrail init` inside a Git worktree writes the
+`.gitignore` rule for you). Running `verify` again adds a new record instead of
+restoring an old one. The task file and `STATE.md`, which you commit, keep the
+result, time, and IDs, and stay valid without the reports. See
+[what `verify` records](docs/commands.md#what-verify-records).
 
 ### 4. See where the work actually stands
 
