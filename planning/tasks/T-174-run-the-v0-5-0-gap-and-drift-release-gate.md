@@ -127,6 +127,7 @@ dependencies:
     - T-610-fail-an-evaluated-agent-that-moves-head
     - T-611-match-the-first-examples-to-the-cli
     - T-619-name-new-skills-after-an-upgrade
+    - T-630-keep-a-task-when-its-rename-is-killed
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail
