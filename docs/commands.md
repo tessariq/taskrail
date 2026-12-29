@@ -690,7 +690,9 @@ is refused without steps.
 
 Stage `report.json` as the only file of the ignored directory
 `<artifacts-dir>/review-proposals/workflow-adversarial/<review-id>/`, then
-preview and publish it:
+preview and publish it. A review id has 1 to 128 bytes: lower-case ASCII letters
+and digits, with single hyphens between them. `prompt render` refuses any other
+id and names it.
 
 ```sh
 taskrail review publish --type workflow \

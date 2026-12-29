@@ -121,7 +121,11 @@ func (s *Service) authorizeTransientPromptPath(candidate TransientPromptPath) (d
 	prefix := path.Join(artifacts, "review-proposals", candidate.ProposalType) + "/"
 	relative := strings.TrimPrefix(candidate.Path, prefix)
 	parts := strings.Split(relative, "/")
-	if relative == candidate.Path || len(parts) != 2 || !isPortableReviewKey(parts[0]) || parts[1] == "" || (candidate.Role == PromptContextDraftPath && parts[1] != "draft.json") || (candidate.Role == PromptContextTracePath && parts[1] != "trace.json") {
+	if relative != candidate.Path && len(parts) > 1 && !isPortableReviewKey(parts[0]) {
+		return durablefs.TreeSnapshot{}, WithMachineErrorCode(MachineCodePathBlocked,
+			fmt.Errorf("transient prompt path %q has non-portable review id %q: use 1-128 bytes matching %s", candidate.Path, parts[0], portableReviewKey))
+	}
+	if relative == candidate.Path || len(parts) != 2 || parts[1] == "" || (candidate.Role == PromptContextDraftPath && parts[1] != "draft.json") || (candidate.Role == PromptContextTracePath && parts[1] != "trace.json") {
 		return durablefs.TreeSnapshot{}, WithMachineErrorCode(MachineCodePathBlocked,
 			fmt.Errorf("transient prompt path %q is outside its %s proposal subtree", candidate.Path, candidate.Role))
 	}

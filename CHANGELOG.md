@@ -265,6 +265,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   `details.violations`.
 - `validate` now refuses a file or dangling link in place of a verified task's report
   directory.
+- `prompt render` names a review id that is not portable, such as one with upper-case
+  letters, and the rule for valid ids. Before, it said that the path was outside its
+  proposal subtree. The error code is still `path_blocked`.
 - `import` previews and applies a published decomposition in committed and local
   storage, with the documented JSON result. Name it by its logical path; absolute
   and `./` draft paths are now refused.

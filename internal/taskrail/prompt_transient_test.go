@@ -4,6 +4,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/tessariq/taskrail/internal/durablefs"
@@ -123,6 +124,33 @@ func TestAuthorizeTransientPromptPathsRefusesUnsafeOrUndeclaredInput(t *testing.
 			}
 			if after := transientPromptGitSnapshot(t, repo); after != before {
 				t.Fatalf("authorization mutated Git state:\n before %q\n after  %q", before, after)
+			}
+		})
+	}
+}
+
+func TestAuthorizeTransientPromptPathsNamesNonPortableReviewID(t *testing.T) {
+	const subtree = "planning/artifacts/review-proposals/workflow-adversarial/"
+	const outside = "is outside its REVIEW_PATH proposal subtree"
+	const rule = ": use 1-128 bytes matching ^[a-z0-9]+(?:-[a-z0-9]+)*$"
+	longID := strings.Repeat("a", 129)
+	tests := []struct {
+		name, path, want string
+	}{
+		{"uppercase id", subtree + "WF-evaluation-20260910a/report.json", `non-portable review id "WF-evaluation-20260910a"` + rule},
+		{"overlong id", subtree + longID + "/report.json", `non-portable review id "` + longID + `"` + rule},
+		{"wrong prefix with uppercase id", ".taskrail/local/" + subtree + "WF-evaluation-20260910a/report.json", outside},
+		{"file without id segment", subtree + "report.json", outside},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			svc := transientPromptService(t.TempDir())
+			_, err := svc.AuthorizeTransientPromptPaths([]TransientPromptPath{{Role: PromptContextReviewPath, ProposalType: "workflow-adversarial", Path: test.path}})
+			if code := MachineFailureFor(err).Code; code != MachineCodePathBlocked {
+				t.Fatalf("authorization error = %v, code = %q, want %q", err, code, MachineCodePathBlocked)
+			}
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("authorization error = %q, want it to contain %q", err, test.want)
 			}
 		})
 	}

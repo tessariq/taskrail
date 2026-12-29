@@ -1,11 +1,16 @@
 ---
 id: T-403-name-non-portable-review-id-refusals
 title: Name non-portable review ids in prompt path refusals
-status: todo
+status: completed
 priority: low
 spec_ref: specs/v0.5.0.md#workflow-prompt-catalog-and-overrides
 dependencies: []
-updated_at: "2026-09-11T16:28:46Z"
+updated_at: "2026-12-29T17:53:05Z"
+completion_id: "ea01f35a0a97300b1aee7e63ba2b3bb6"
+last_verification_id: "72d7b273a1c4ce5035dde07d9c73cae5"
+last_verification_result: pass
+last_verified_at: "2026-12-29T17:53:05Z"
+last_verified_completion_id: "ea01f35a0a97300b1aee7e63ba2b3bb6"
 ---
 
 # T-403-name-non-portable-review-id-refusals Name non-portable review ids in prompt path refusals
@@ -33,3 +38,6 @@ Outcome: a non-portable review id is refused with a message that names it.
 - Unit tests for both refusal variants.
 
 ## Implementation Notes
+
+- 2026-12-29T17:53:04Z: A proposal path under the right prefix now names its non-portable review id and the rule, also when the file name or depth is wrong. A wrong prefix keeps its message. Both stay path_blocked.
+- 2026-12-29T17:53:05Z: verification pass id 72d7b273a1c4ce5035dde07d9c73cae5 previous none completion ea01f35a0a97300b1aee7e63ba2b3bb6
