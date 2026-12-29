@@ -21,8 +21,9 @@ Found while the last tasks of the v0.5.0 gate were implemented. None of these lo
 - A named pipe at or beside a `SKILL.md` makes `init` hang until it is killed. Nothing is written.
 - A rename of the active task that is killed after `STATE.md` is written leaves the new ID in `next_action`. `repair --apply` corrects only `current_task`; the next `next` corrects the rest. Since T-459.
 - `docs/migration.md` says that a deleted packaged skill comes back with every `init --with-skills`. In local storage, `init --with-skills --force` refuses with "is not safe to refresh" (T-562).
+- Comments about the publication order are wrong. `rename.go` says that the rename publishes with no-clobber, but its candidate does not set it. The comments on `plan` and `publish` in `internal/repotx/commit.go` ignore that `publicationPlan` reorders by priority. Found by T-630.
 
-Outcome: each case has the right message, test, or cleanup.
+Outcome: each case has the right message, comment, test, or cleanup.
 
 ## Acceptance
 

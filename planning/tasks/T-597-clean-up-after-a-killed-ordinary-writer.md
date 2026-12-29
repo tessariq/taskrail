@@ -18,14 +18,17 @@ leave files that nothing removes:
 - `.*.repotx-*` files beside the planning files.
 - A `taskrail-init-candidate-*` directory in the temporary directory after each killed `init`.
 
-They block no command. A `.*.repotx-*` file can hold the only copy of a task after a killed
-`task rename` (T-630), so never remove one whose content is nowhere else.
+In local storage, a `.*.repotx-*` file makes `local promote` refuse with "local planning entry
+.STATE.md.repotx-<n> is not a promotable durable semantic file", also after the interrupted command
+was repeated. Deleting the named file helps, but the message does not say so. No other blocked
+command is known. Since T-630 a leftover holds no unique work.
 
 Outcome: leftovers of a killed ordinary writer are removed or named.
 
 ## Acceptance
 
 - After a kill, a later command removes the files that provably belong to the killed one, or `lock status` names them.
+- After a kill in local storage, `local promote` works or says what to do with the leftover file.
 - Files of a running command and of the user stay.
 
 ## Verification Notes
