@@ -162,6 +162,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
   spec, writes nothing, and says how to import the same source again.
 - `import --apply` and `spec add` can create a spec on a filesystem without hard links.
   Before, `spec add` failed there.
+- The `--emit-prompt` prompt and the import contract now say that a dependency names an
+  existing task by its complete ID: `T-012-some-slug`, not `T-012`.
 - `taskrail loop` no longer dies when the reader of its output goes away, as in
   `taskrail loop ... | head -1`, which left the lock and no result file. A child that can
   no longer write fails, and the loop then ends as after any other failed child.

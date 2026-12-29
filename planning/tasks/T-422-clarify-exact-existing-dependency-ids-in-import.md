@@ -1,11 +1,16 @@
 ---
 id: T-422-clarify-exact-existing-dependency-ids-in-import
 title: Clarify exact existing dependency IDs in import guidance
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#outcome-focused-task-authoring
 dependencies: []
-updated_at: "2026-10-14T05:42:55Z"
+updated_at: "2026-12-29T17:48:30Z"
+completion_id: "e5d5b387fc2c33dbc675cf1bfb86a822"
+last_verification_id: "693b08f499c78e3b989ac943660b0184"
+last_verification_result: pass
+last_verified_at: "2026-12-29T17:48:30Z"
+last_verified_completion_id: "e5d5b387fc2c33dbc675cf1bfb86a822"
 ---
 
 # T-422-clarify-exact-existing-dependency-ids-in-import Clarify exact existing dependency IDs in import guidance
@@ -78,3 +83,5 @@ all tasks require a slug or add prefix resolution as part of this fix.
 - Investigation only: no dependency implementation or spec contract changed here.
 - This task is independent of T-421's missing v1 body-discard diagnostic; either
   fix is useful without the other and needs no dependency edge.
+- 2026-12-29T17:48:29Z: Import prompt, import contract, commands doc and taskrail-import skill name an existing dependency by its complete stored ID.
+- 2026-12-29T17:48:30Z: verification pass id 693b08f499c78e3b989ac943660b0184 previous none completion e5d5b387fc2c33dbc675cf1bfb86a822

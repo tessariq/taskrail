@@ -74,7 +74,7 @@ incompatible change.
       "title": "Add auth middleware",
       "spec_ref": "specs/v0.2.0.md#taskrail-import",
       "priority": "high",
-      "dependencies": ["T-027"],
+      "dependencies": ["T-012-some-slug"],
       "body": "## Description\n\nWire up auth.\n"
     },
     {
@@ -109,12 +109,17 @@ incompatible change.
 | `title`        | yes      | task `title`                                                 |
 | `spec_ref`     | no\*\*   | task `spec_ref`; `path#anchor` shape                        |
 | `priority`     | no       | task `priority` (`high`/`medium`/`low`); defaults `medium`  |
-| `dependencies` | no       | another draft `key` or an existing task id (`T-NNN`)         |
+| `dependencies` | no       | another draft `key` or the complete `id` of an existing task (see below) |
 | `body`         | no       | legacy v1 input; accepted but ignored when tasks are applied |
 
 \*\* `spec_ref` is optional in the draft because a `planning` bootstrap may emit
 the spec section and the task that references it together; the reference is
 resolved at apply time.
+
+In the example, `auth` is a draft `key` and `T-012-some-slug` is an existing task.
+Name an existing task by the complete `id` in its frontmatter. `T-012` does not
+stand for `T-012-some-slug`, and apply refuses it. A task whose stored `id` is
+just `T-012` is named `T-012`.
 
 ### Spec section draft fields
 
@@ -137,8 +142,8 @@ Draft-structural (`ValidateImportDraft`):
 - the draft must contain at least one task or spec section.
 - task draft: `title` is required; `priority`, when set, must be valid;
   `spec_ref`, when set, must be a `path#anchor` shape (existence deferred);
-  `dependencies` must each be a unique in-draft `key` or an existing-task-id
-  pattern, and must not be the task's own `key`.
+  `dependencies` must each be a unique in-draft `key` or have the shape of a task
+  id (existence deferred), and must not be the task's own `key`.
 - task draft `key` values, when present, must be unique.
 - spec section: `heading` is required.
 - unknown JSON fields are rejected at parse time (`ParseImportDraft`).
@@ -146,7 +151,8 @@ Draft-structural (`ValidateImportDraft`):
 Apply-time (reused from T-027 `CreateTask`):
 
 - `spec_ref` file exists and the heading anchor is present.
-- each dependency resolves to a real task id.
+- each dependency that is not an in-draft `key` equals the complete `id` of an
+  existing task; a shortened id is refused.
 - priority validity and id assignment.
 
 Before these checks, apply refuses with `destination_exists` if the spec file that

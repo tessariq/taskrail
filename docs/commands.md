@@ -913,7 +913,8 @@ this. To import the same source again:
 
 If some of the draft's tasks already exist, take their entries out of the draft first,
 because import does not recognize them and would create them again. Where another entry
-depends on the `key` of one, put the ID of the existing task there. Keep the task files.
+depends on the `key` of one, put the complete ID of the existing task there, such as
+`T-012-some-slug`. Keep the task files.
 
 A killed apply can leave only some of its tasks, with or without the spec, which can
 be empty. Run `lock status` and the command that it prints, compare `planning/tasks/`

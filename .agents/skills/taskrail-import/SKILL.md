@@ -61,8 +61,8 @@ own, because it can hold hand edits. Ask the user to choose:
 
 If some of the draft's tasks already exist, for example after a killed apply,
 take their entries out of the draft first, because import would create them
-again. Replace a dependency on the `key` of one with the ID of the existing
-task. Never delete the task files.
+again. Replace a dependency on the `key` of one with the complete ID of the
+existing task, such as `T-<id>-<slug>`. Never delete the task files.
 
 ## Rules
 

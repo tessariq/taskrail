@@ -61,7 +61,9 @@ func renderImportPrompt(source, target, markdown string) string {
 	b.WriteString("  - `title` (string, required): imperative, one outcome.\n")
 	b.WriteString("  - `spec_ref` (string): `specs/<file>.md#<heading-anchor>` pointing at a real heading.\n")
 	b.WriteString("  - `priority` (string): one of high, medium, low.\n")
-	b.WriteString("  - `dependencies` (array of strings): each an in-draft `key` or an existing task id like `T-012`.\n")
+	b.WriteString("  - `dependencies` (array of strings): each an in-draft `key` or the complete stored\n")
+	b.WriteString("    `id` of an existing task, such as `T-012-some-slug`. `T-012` does not stand for\n")
+	b.WriteString("    `T-012-some-slug`; use `T-012` only when that is the whole stored `id`.\n")
 	b.WriteString("  - `body` (string): legacy input retained by schema v1 but ignored on apply.\n")
 	b.WriteString("- `spec_sections` (array, optional): each has `heading` (required) and `body`.\n\n")
 

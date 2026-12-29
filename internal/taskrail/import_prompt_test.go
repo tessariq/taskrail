@@ -62,6 +62,9 @@ func TestEmitImportPromptDefinesV1OutcomeScaffoldAndImplicitHold(t *testing.T) {
 		"Name the task that owns required integrated behavior",
 		"omit `loop_policy` and `loop_reason`",
 		"remain implicitly held",
+		"complete stored `id` of an existing task, such as `T-012-some-slug`",
+		"`T-012` does not stand for `T-012-some-slug`",
+		"use `T-012` only when that is the whole stored `id`",
 	} {
 		if !strings.Contains(content, want) {
 			t.Errorf("prompt missing %q:\n%s", want, result.Prompt)
