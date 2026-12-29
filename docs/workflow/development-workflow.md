@@ -27,7 +27,9 @@ Contributor and coding-agent workflow for Taskrail tracked work.
   `README.md`, `docs/`, and `specs/`; full CI skips doc-only changes, so the
   pre-commit hook and the planning lane run these)
 - `STATE.md` projection: `task check:state` (fails when `planning/STATE.md`
-  differs from what `taskrail repair` would write; remedy `taskrail repair --apply`)
+  differs from what `taskrail repair` would write; remedy `taskrail repair --apply`.
+  It finds drift between `STATE.md` and the task files, not who made a
+  transition: a status edited by hand passes once `STATE.md` is regenerated)
 - Full local gates: `task check` mirrors the CI `checks` and `build-test` jobs,
   and `task check:planning` mirrors the planning lane. `internal/toolchain`
   tests fail when either drifts from its workflow.

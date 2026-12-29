@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-29T17:25:56Z"
+updated_at: "2026-12-29T17:26:00Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-611-match-the-first-examples-to-the-cli at 2026-12-29T01:12:00Z id 6d32e6afef1bdb19d0cb6e9fc5fe59bd
-last_verification_id: 6d32e6afef1bdb19d0cb6e9fc5fe59bd
-last_verified_completion_id: 6dfb0f965ac704a81e185a2c63af5884
+last_verification_result: pass for T-439-detect-state-projection-drift-in-checks at 2026-12-29T17:26:00Z id 84e09ac009abec531ef0fb238b76da2a
+last_verification_id: 84e09ac009abec531ef0fb238b76da2a
+last_verified_completion_id: 8c7ba5ca70bbdc9e8fd171f7134b21c9
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-611-match-the-first-examples-to-the-cli at 2026-12-29T01:12:00Z id 6d32e6afef1bdb19d0cb6e9fc5fe59bd
+- pass for T-439-detect-state-projection-drift-in-checks at 2026-12-29T17:26:00Z id 84e09ac009abec531ef0fb238b76da2a
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 162
+- todo: 161
 - in_progress: 0
-- completed: 460
+- completed: 461
 - blocked: 0
 - cancelled: 0

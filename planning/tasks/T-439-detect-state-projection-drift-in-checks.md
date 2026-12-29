@@ -1,11 +1,16 @@
 ---
 id: T-439-detect-state-projection-drift-in-checks
 title: Detect STATE.md projection drift in checks
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#canonical-transition-order
 dependencies: []
-updated_at: "2026-10-31T11:39:14Z"
+updated_at: "2026-12-29T17:26:00Z"
+completion_id: "8c7ba5ca70bbdc9e8fd171f7134b21c9"
+last_verification_id: "84e09ac009abec531ef0fb238b76da2a"
+last_verification_result: pass
+last_verified_at: "2026-12-29T17:26:00Z"
+last_verified_completion_id: "8c7ba5ca70bbdc9e8fd171f7134b21c9"
 ---
 
 # T-439-detect-state-projection-drift-in-checks Detect STATE.md projection drift in checks
@@ -30,3 +35,6 @@ hooks needs maintainer approval. Found in the 2026-10-31 critical review of the 
 - Hand-edit a status in a temp repo and confirm the check fails; confirm a clean repo passes.
 
 ## Implementation Notes
+
+- 2026-12-29T17:25:59Z: task check:state already fails on projection drift, in the pre-commit hook and in both CI lanes (284a9d6a). This change documents its limit.
+- 2026-12-29T17:26:00Z: verification pass id 84e09ac009abec531ef0fb238b76da2a previous none completion 8c7ba5ca70bbdc9e8fd171f7134b21c9
