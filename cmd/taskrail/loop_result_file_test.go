@@ -226,7 +226,8 @@ func TestLoopArgumentRefusalsReachTheResultFileOnly(t *testing.T) {
 		{"unresolvable check", invalid, slices.Concat([]string{"--check", filepath.Join(outside, "missing")}, child)},
 		{"JSON requested", invalid, slices.Concat([]string{"--json"}, child)},
 		{"more iterations than parallel", invalid, slices.Concat([]string{"--parallel", "2", "--max-iterations", "3", "--check", "git"}, child)},
-		{"review without a protocol", taskrail.MachineCodeUnsupported, slices.Concat(review, child)},
+		{"review without a timeout", invalid, slices.Concat(review, child)},
+		{"review without a protocol", taskrail.MachineCodeUnsupported, slices.Concat(review, []string{"--timeout", "1m"}, child)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			assertLoopResultRefusal(t, repo, outside, test.code, test.args...)

@@ -1,11 +1,16 @@
 ---
 id: T-440-bound-review-delivery-adapter-calls
 title: Bound review-delivery adapter calls
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#parallel-isolated-clone-batches
 dependencies: []
-updated_at: "2026-10-31T11:39:14Z"
+updated_at: "2026-12-29T18:01:24Z"
+completion_id: "5f6689f7310825fb4a35969e3d193bfd"
+last_verification_id: "98306bb444ade67db91ac935c3098479"
+last_verification_result: pass
+last_verified_at: "2026-12-29T18:01:24Z"
+last_verified_completion_id: "5f6689f7310825fb4a35969e3d193bfd"
 ---
 
 # T-440-bound-review-delivery-adapter-calls Bound review-delivery adapter calls
@@ -31,3 +36,6 @@ review of the loop family at 5672a13.
 - Smoke test for the missing-timeout refusal; unit test with an adapter that writes past the cap.
 
 ## Implementation Notes
+
+- 2026-12-29T18:01:24Z: Executing review delivery now always requires --timeout. The 1 MiB cap on adapter stdout already existed; docs/loop.md states both limits.
+- 2026-12-29T18:01:24Z: verification pass id 98306bb444ade67db91ac935c3098479 previous none completion 5f6689f7310825fb4a35969e3d193bfd

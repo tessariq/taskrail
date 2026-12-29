@@ -218,7 +218,8 @@ func TestCheckedCombinedReviewPublication(t *testing.T) {
 			if mode == "schema-zero" && (batch.Delivery.Operations[0].Result == nil || batch.Delivery.Operations[0].Result.SchemaVersion != 0) {
 				t.Fatalf("structurally decoded unsafe result was lost: %s", data)
 			}
-			if mode == "oversize" && (batch.Delivery.Operations[0].Error == nil || !strings.Contains(*batch.Delivery.Operations[0].Error, "1 MiB")) {
+			if mode == "oversize" && (batch.Delivery.Operations[0].Error == nil || !strings.Contains(*batch.Delivery.Operations[0].Error, "1 MiB") ||
+				!hasLoopIntegrityCode(report.MutationViolations, "adapter_failed")) {
 				t.Fatalf("stdout limit was not enforced: %s", data)
 			}
 			if mode == "final-fail" {

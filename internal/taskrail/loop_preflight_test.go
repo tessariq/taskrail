@@ -126,10 +126,13 @@ func TestLoopPreflightRequiresResultFileForReviewDeliveryWithoutSideEffects(t *t
 	adapterMarker := filepath.Join(t.TempDir(), "adapter-invoked")
 	repositoryBefore := snapshotTree(t, repo)
 	workspaceBefore := snapshotTree(t, workspaceRoot)
+	timeout := time.Minute
 
 	_, err := svc.LoopPreflight(LoopInvocation{
 		MaxIterations:    2,
 		Parallel:         2,
+		Check:            os.Args[0],
+		Timeout:          &timeout,
 		WorkspaceRoot:    workspaceRoot,
 		WorkspaceRootSet: true,
 		Delivery:         "review",

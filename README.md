@@ -93,7 +93,8 @@ same head before local publication. Failed candidate checks roll back without
 blocking later independent work; mutation, an unverified rollback, or a process
 that may still be running stops the batch without publication.
 Parallel `--delivery review` refuses `unsupported` before any adapter call by
-default. Explicit `--review-protocol checked-combined-v1` with `--timeout` opts
+default, or `invalid_arguments` when executed without `--timeout` or
+`--result-file`. Explicit `--review-protocol checked-combined-v1` with both opts
 into a cooperating schema-2 adapter: one combined change preserves per-task
 commits and can advance the target only to the exact aggregate-checked head.
 Checks precede branch/change publication; target/source/check/approval drift

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-29T18:02:18Z"
+updated_at: "2026-12-29T18:09:28Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-403-name-non-portable-review-id-refusals at 2026-12-29T17:53:05Z id 72d7b273a1c4ce5035dde07d9c73cae5
-last_verification_id: 72d7b273a1c4ce5035dde07d9c73cae5
-last_verified_completion_id: ea01f35a0a97300b1aee7e63ba2b3bb6
+last_verification_result: pass for T-440-bound-review-delivery-adapter-calls at 2026-12-29T18:01:24Z id 98306bb444ade67db91ac935c3098479
+last_verification_id: 98306bb444ade67db91ac935c3098479
+last_verified_completion_id: 5f6689f7310825fb4a35969e3d193bfd
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-403-name-non-portable-review-id-refusals at 2026-12-29T17:53:05Z id 72d7b273a1c4ce5035dde07d9c73cae5
+- pass for T-440-bound-review-delivery-adapter-calls at 2026-12-29T18:01:24Z id 98306bb444ade67db91ac935c3098479
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 157
+- todo: 156
 - in_progress: 0
-- completed: 465
+- completed: 466
 - blocked: 0
 - cancelled: 0

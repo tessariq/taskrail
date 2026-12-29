@@ -197,7 +197,7 @@ func TestLoopExecutionRejectsReviewDeliveryWithoutResultFileBeforeWorkspaceActiv
 	}
 
 	_, _, err = runRootSplit(t, "loop", "--max-iterations", "2", "--parallel", "2", "--workspace-root", workspaceRoot,
-		"--delivery", "review", "--review-adapter", adapter, "--", "not-run")
+		"--check", adapter, "--timeout", "1m", "--delivery", "review", "--review-adapter", adapter, "--", "not-run")
 	if err == nil {
 		t.Fatal("review delivery without a result file succeeded")
 	}
@@ -228,7 +228,7 @@ func TestLoopExecutionRejectsReviewDeliveryWithoutResultFileBeforeLocalBootstrap
 	workspaceBefore := readAllFiles(t, workspaceRoot)
 
 	_, _, err = runRootSplit(t, "loop", "--max-iterations", "2", "--parallel", "2", "--workspace-root", workspaceRoot,
-		"--delivery", "review", "--review-adapter", adapter, "--", "not-run")
+		"--check", adapter, "--timeout", "1m", "--delivery", "review", "--review-adapter", adapter, "--", "not-run")
 	if err == nil || taskrail.MachineFailureFor(err).Code != taskrail.MachineCodeInvalidArguments {
 		t.Fatalf("review-delivery refusal error = %v, want invalid_arguments", err)
 	}

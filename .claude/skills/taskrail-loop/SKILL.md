@@ -66,9 +66,10 @@ frontier size. One parallel invocation runs exactly one frontier, so with
 `--delivery review` with a check refuses `unsupported` before workspaces, workers,
 or adapter calls unless the caller explicitly chooses
 `--review-protocol checked-combined-v1`; missing-check refusals take precedence.
-That protocol requires `--timeout`, an external result file, and a cooperating
-schema-2 adapter. Stop if the caller has not chosen the protocol or lacks any of
-these. Never choose it for the caller or assume that an adapter supports it.
+So does a missing `--timeout` or external result file when executing, which is
+`invalid_arguments` with or without that protocol. The protocol also requires a
+cooperating schema-2 adapter. Stop if the caller has not chosen the protocol or
+lacks any of these. Never choose it for the caller or assume that an adapter supports it.
 Dry-run neither calls the adapter nor refuses a missing `--timeout`, so settle
 both before the preview. No remote rollback is implied.
 

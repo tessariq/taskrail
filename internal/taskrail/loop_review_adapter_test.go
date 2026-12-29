@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCheckedCombinedReviewProtocolOptIn(t *testing.T) {
@@ -106,7 +107,8 @@ func TestLoopExecuteRefusesParallelReviewBatchBeforeAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("prepare result file: %v", err)
 	}
-	_, err = svc.LoopExecuteWithPreparedResultFile(context.Background(), LoopInvocation{MaxIterations: 2, Parallel: 2, Check: passingLoopCheck(t),
+	timeout := time.Minute
+	_, err = svc.LoopExecuteWithPreparedResultFile(context.Background(), LoopInvocation{MaxIterations: 2, Parallel: 2, Check: passingLoopCheck(t), Timeout: &timeout,
 		Delivery: "review", DeliverySet: true, ReviewAdapter: "must-not-resolve", ReviewAdapterSet: true,
 		ResultFile: filepath.Join(t.TempDir(), "loop-result.json"), Child: []string{"must-not-launch"}}, result)
 	if MachineFailureFor(err).Code != MachineCodeUnsupported {

@@ -366,6 +366,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - `loop` no longer sets up local storage in a repository without Taskrail before
   it refuses an empty `--allow-prompt-override-sha256`, a `--check` that cannot be
   resolved, or parallel review delivery without `--review-protocol`.
+- Executing `loop --delivery review` without `--timeout` always refuses with
+  `invalid_arguments`. Before, it refused with `unsupported` when
+  `--review-protocol` was missing too, and only the next run named `--timeout`.
 - Parallel loops now ignore exported variables that point Git at a repository,
   such as `GIT_DIR`. Before, workers could commit to the source branch.
 - Sequential loops now refuse with `git_state` when an exported variable such as

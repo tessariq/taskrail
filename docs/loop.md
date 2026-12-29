@@ -183,8 +183,10 @@ Effective width is `min(--parallel, --max-iterations)`, not frontier size. With
 Parallel `--delivery review` still refuses `unsupported` before workspaces,
 workers, or adapter calls unless the caller explicitly supplies
 `--review-protocol checked-combined-v1`. Missing-check refusal takes precedence.
-The opt-in requires `--timeout`, an external result file, and a cooperating
-schema-2 adapter. Width-one parallel-only flag refusals are unchanged.
+So does a missing `--timeout` or `--result-file` when executing, which is
+`invalid_arguments` with or without the protocol. A dry run needs no `--timeout` and
+refuses `--result-file`. The opt-in also requires a cooperating schema-2 adapter.
+Width-one parallel-only flag refusals are unchanged.
 
 After a final per-child `completed_pass`, the check runs once at the repository
 root, with no arguments, no shell, empty stdin, the caller environment without
@@ -329,9 +331,13 @@ deliberately before a new loop invocation; preflight refuses a dirty worktree.
 Local delivery is the default. `--delivery review --review-adapter <path>` sends
 each provider-neutral JSON request directly to one caller-owned executable and
 requires `--result-file <external-path>` so its terminal adapter outcome remains
-durable after the foreground run. It does not embed credentials, provider APIs,
-or shell evaluation. The adapter may wrap tools such as `gh` or `glab`, but owns
-their authentication and provider semantics.
+durable after the foreground run. It also requires `--timeout <duration>`, which
+limits each adapter call. An adapter that writes more than 1 MiB to stdout is
+stopped, and the batch fails with an `adapter_failed` violation. As after a timeout,
+`delivery.publication` is then `unknown` if the call could change remote state.
+Taskrail does not embed credentials, provider APIs, or shell evaluation. The adapter
+may wrap tools such as `gh` or `glab`, but owns their authentication and provider
+semantics.
 
 Checked review delivery first negotiates `checked_combined_ff_v1` with a read-only
 capability request, before workspaces or workers. Legacy, malformed, or

@@ -36,9 +36,11 @@ const loopLongHelp = "Select tracked work deterministically and execute it: the 
 	"must not exceed a --parallel value above one. " +
 	"Parallel --delivery review is unsupported unless explicitly enabled " +
 	"with --review-protocol checked-combined-v1. That protocol requires a " +
-	"cooperating schema-2 adapter and --timeout; it publishes one combined " +
+	"cooperating schema-2 adapter; it publishes one combined " +
 	"change only after the aggregate and final check, using an exact-head " +
-	"conditional fast-forward. Missing-check errors take precedence.\n\n" +
+	"conditional fast-forward. Executing review delivery always requires " +
+	"--timeout and --result-file. Errors about a missing check or about these " +
+	"two flags take precedence over the unsupported refusal.\n\n" +
 	"--parallel greater than one runs that many isolated workers " +
 	"concurrently in private repository clones, and requires committed " +
 	"storage in a clean, attached worktree. Under the default " +
@@ -140,7 +142,7 @@ func newLoopCmd() *cobra.Command {
 	cmd.Flags().Var(&check, "check", "caller-owned read-only gate executable (required for effective parallel width >1)")
 	cmd.Flags().StringVar(&input.AllowPromptOverrideSHA256, "allow-prompt-override-sha256", "", "authorize an exact replacement prompt template")
 	cmd.Flags().IntVar(&maxReviewRounds, "max-review-rounds", 0, "override implementation review rounds (1-2)")
-	cmd.Flags().DurationVar(&timeout, "timeout", 0, "per-child timeout")
+	cmd.Flags().DurationVar(&timeout, "timeout", 0, "per-child timeout (required for --delivery review)")
 	cmd.Flags().StringVar(&input.ResultFile, "result-file", "", "publish the terminal machine envelope outside the repository (required for --delivery review)")
 	addMachineJSONFlag(cmd)
 	return cmd

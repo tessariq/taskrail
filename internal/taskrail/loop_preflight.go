@@ -463,8 +463,8 @@ func validateParallelInvocation(invocation LoopInvocation) error {
 	if invocation.ReviewProtocolSet && (invocation.Delivery != "review" || invocation.ReviewProtocol != "checked-combined-v1") {
 		return invalidArgumentsf("--review-protocol requires --delivery review and checked-combined-v1")
 	}
-	if !invocation.DryRun && invocation.Delivery == "review" && invocation.ReviewProtocol == "checked-combined-v1" && invocation.Timeout == nil {
-		return invalidArgumentsf("checked review delivery requires --timeout")
+	if !invocation.DryRun && invocation.Delivery == "review" && invocation.Timeout == nil {
+		return invalidArgumentsf("--delivery review requires --timeout")
 	}
 	if !invocation.DryRun && invocation.Delivery == "review" && invocation.ResultFile == "" {
 		return invalidArgumentsf("--delivery review requires --result-file")

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParallelCheckRequired(t *testing.T) {
@@ -28,11 +29,12 @@ func TestParallelReviewCheckRefusalBoundaries(t *testing.T) {
 	repo, svc := loopFixture(t)
 	check := passingLoopCheck(t)
 	workspace := t.TempDir()
+	timeout := time.Minute
 	before := snapshotTreeWithoutGitHousekeeping(t, repo)
 	for _, dry := range []bool{false, true} {
 		input := LoopInvocation{DryRun: dry, MaxIterations: 2, Parallel: 2, Delivery: "review", DeliverySet: true,
 			ReviewAdapter: "must-not-resolve-or-run", ReviewAdapterSet: true, ResultFile: filepath.Join(workspace, "result"),
-			Child: []string{"must-not-launch"}}
+			Timeout: &timeout, Child: []string{"must-not-launch"}}
 		if dry {
 			input.ResultFile = ""
 			report, err := svc.LoopDryRun(input)
