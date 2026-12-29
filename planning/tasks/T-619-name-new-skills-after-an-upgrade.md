@@ -1,11 +1,16 @@
 ---
 id: T-619-name-new-skills-after-an-upgrade
 title: Name or install new skills during an upgrade
-status: todo
+status: completed
 priority: medium
 spec_ref: specs/v0.5.0.md#layout-compatibility-and-upgrade
 dependencies: []
-updated_at: "2026-12-29T02:50:25Z"
+updated_at: "2026-12-29T18:30:47Z"
+completion_id: "15aee0b111bc81137061c7b69bba1d2c"
+last_verification_id: "1f128032fd08c2678ee80213f7de334e"
+last_verification_result: pass
+last_verified_at: "2026-12-29T18:30:47Z"
+last_verified_completion_id: "15aee0b111bc81137061c7b69bba1d2c"
 ---
 
 # T-619-name-new-skills-after-an-upgrade Name or install new skills during an upgrade
@@ -33,3 +38,6 @@ Outcome: an upgrade with skills installs the new skills, or names them and the c
 - Real CLI: `init --with-skills` with v0.4.0, commit, upgrade, and compare the skill directories with a fresh project.
 
 ## Implementation Notes
+
+- 2026-12-29T18:30:47Z: The upgrade installs missing packaged skills in its own transaction, in the assistant directories that already have packaged skills, or in both if neither has any. The preview lists them if an installed skill needs the refresh. The spec leaves this open and needed no change.
+- 2026-12-29T18:30:47Z: verification pass id 1f128032fd08c2678ee80213f7de334e previous none completion 15aee0b111bc81137061c7b69bba1d2c

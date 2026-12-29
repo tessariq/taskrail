@@ -46,6 +46,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - On a local Windows drive, commands that change a plan refuse a file behind a junction that leads
   out of the repository, such as a `planning/tasks` junction to another folder. Before, they
   followed it and wrote there.
+- The layout 2 upgrade with `--with-skills` also installs packaged skills that are missing, such as
+  the five that are new since v0.4.0. The preview lists them if an installed skill needs the
+  refresh. Before, they were missing without a message until a second `taskrail init --with-skills`.
 - `taskrail init` with skills behind a link, such as a linked `.claude/skills`, refuses before any
   write and prints steps that keep the link. Before, it failed halfway or blocked the upgrade.
 - `taskrail init` finishes a first `init` that failed or was killed, and works where empty

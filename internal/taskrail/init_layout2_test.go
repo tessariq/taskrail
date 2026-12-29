@@ -167,13 +167,18 @@ func TestInitLayout2UpgradePreviewReportsCompleteDecisions(t *testing.T) {
 		relPath(repo, parityPath):  writeActionPreserve,
 		relPath(repo, stampedPath): writeActionRefresh,
 	}
-	if len(result.Skills) != len(skills) {
-		t.Fatalf("skills = %+v", result.Skills)
-	}
 	for _, skill := range result.Skills {
-		if skills[skill.Path] != skill.Action {
-			t.Fatalf("skill %+v action = %q, want %q", skill, skill.Action, skills[skill.Path])
+		want, installed := skills[skill.Path]
+		if !installed {
+			want = writeActionCreate
 		}
+		if skill.Action != want {
+			t.Fatalf("skill %+v action = %q, want %q", skill, skill.Action, want)
+		}
+		delete(skills, skill.Path)
+	}
+	if len(skills) != 0 {
+		t.Fatalf("preview leaves out the installed skills %v", skills)
 	}
 
 	if result.Validation == nil || !result.Validation.Valid || len(result.Validation.Violations) != 0 {

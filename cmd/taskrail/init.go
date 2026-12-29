@@ -160,7 +160,7 @@ func layout2PreviewSummary(result taskrail.InitResult) string {
 	}
 	for _, skill := range result.Skills {
 		detail := ""
-		if skill.Action == "refresh" {
+		if skill.Action != "preserve" {
 			detail = " (apply requires --with-skills --force)"
 		}
 		if result.Layout2Facts != nil && slices.Contains(result.Layout2Facts.EditedSkills, skill.Path) {

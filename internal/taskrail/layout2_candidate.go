@@ -46,6 +46,7 @@ type MigrationSkillOutcome string
 const (
 	migrationSkillParity  MigrationSkillOutcome = "parity"
 	migrationSkillRefresh MigrationSkillOutcome = "refresh"
+	migrationSkillCreate  MigrationSkillOutcome = "create"
 )
 
 type MigrationSkillCandidate struct {
@@ -53,7 +54,7 @@ type MigrationSkillCandidate struct {
 	Outcome MigrationSkillOutcome
 	Marker  string
 	Version string
-	// PackageRel is the embedded package path whose bytes a refresh publishes,
+	// PackageRel is the embedded package path whose bytes the upgrade publishes,
 	// so the durable apply stamps the exact classified copy.
 	PackageRel string
 	// Original is the classified copy's content, and Edited whether a refresh

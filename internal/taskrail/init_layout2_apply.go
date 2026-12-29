@@ -65,6 +65,9 @@ func (s *Service) applyLayout2Upgrade(in InitInput) (result InitResult, err erro
 	if err != nil {
 		return InitResult{}, err
 	}
+	if err := candidate.addNewSkills(s.paths.RepoRoot, in.WithSkills); err != nil {
+		return InitResult{}, err
+	}
 	if err := validateLayout2UpgradeApplyInputs(in, candidate); err != nil {
 		return InitResult{}, err
 	}
@@ -118,7 +121,7 @@ func recordAppliedContinuationChoice(result *InitResult, in InitInput, candidate
 }
 
 // migrationTransaction assembles the complete durable request: the fenced
-// marker as the fence member, the state and note candidates, every
+// marker as the fence member, the state and note candidates, every new or
 // refresh-classified skill with the backup of an edited one, and the consumed
 // inputs whose byte stability the whole-set comparisons re-prove. It also
 // returns the skill changes the transaction makes, for the applied report.
@@ -257,17 +260,18 @@ func migrationValidator(expected map[string]string, fenceDigest, notesPath strin
 var testHookMigrationCandidateValidated func() error
 
 // migrationSkillMembers stamps the embedded package bytes for every
-// refresh-classified destination, normalizing legacy and dual markers to the
-// nested-only form, after a backup of each edited copy. The returned originals
-// are the digests those paths must hold when the transaction records them,
-// empty for a backup: without them, an edit saved since the classification
-// would be replaced while its backup holds the older text.
+// destination that is new or refresh-classified, normalizing legacy and dual
+// markers to the nested-only form, after a backup of each edited copy. The
+// returned originals are the digests those paths must hold when the transaction
+// records them, empty for a backup and a new skill: without them, an edit saved
+// since the classification would be replaced while its backup holds the older
+// text, and a new file of the user without any backup.
 func (s *Service) migrationSkillMembers(in InitInput, candidate *Layout2MigrationCandidate) ([]durabletx.Member, map[string]string, SkillInstallResult, error) {
 	var members []durabletx.Member
 	originals := map[string]string{}
 	installed := SkillInstallResult{}
 	for _, skill := range candidate.Skills {
-		if skill.Outcome != migrationSkillRefresh {
+		if skill.Outcome == migrationSkillParity {
 			continue
 		}
 		packaged, err := shippableSkillsFS.ReadFile(path.Join(shippableSkillsRoot, skill.PackageRel))
@@ -293,6 +297,11 @@ func (s *Service) migrationSkillMembers(in InitInput, candidate *Layout2Migratio
 		members = append(members, durabletx.Member{
 			Kind: durabletx.Worktree, Reported: skill.Path, Path: skill.Path, Content: stamped,
 		})
+		if skill.Outcome == migrationSkillCreate {
+			originals[skill.Path] = ""
+			installed.Written = append(installed.Written, skill.Path)
+			continue
+		}
 		originals[skill.Path] = digestBytes(skill.Original)
 		if !bytes.Equal(skill.Original, stamped) {
 			installed.Overwritten = append(installed.Overwritten, skill.Path)

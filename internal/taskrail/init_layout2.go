@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -48,6 +50,9 @@ func (s *Service) initLayout2Upgrade(in InitInput) (InitResult, error) {
 		// unsupported legacy input) keep it; strict-decode failures surface as
 		// repository_invalid, the one conclusion that holds for bytes this
 		// command could not read as a migratable layout.
+		return InitResult{}, err
+	}
+	if err := candidate.addNewSkills(s.paths.RepoRoot, in.WithSkills); err != nil {
 		return InitResult{}, err
 	}
 	if !in.Apply {
@@ -200,20 +205,67 @@ func layout2UpgradeWrites(candidate *Layout2MigrationCandidate) []WriteEntry {
 }
 
 // layout2UpgradeSkills maps the candidate's classifications onto the skill
-// inventory vocabulary: a committed parity mirror is preserved, and every
-// stamped, legacy-only, or matching-dual copy is refreshed by the combined
-// forced install. Blocking copies never reach here — classification refused
-// them before the preview could report a decision.
+// inventory vocabulary: a committed parity mirror is preserved, every stamped,
+// legacy-only, or matching-dual copy is refreshed by the combined forced
+// install, and a missing skill is created with them. Blocking copies never reach
+// here — classification refused them before the preview could report a decision.
 func layout2UpgradeSkills(candidate *Layout2MigrationCandidate) []InitSkill {
 	skills := make([]InitSkill, 0, len(candidate.Skills))
 	for _, skill := range candidate.Skills {
 		action := writeActionRefresh
-		if skill.Outcome == migrationSkillParity {
+		switch skill.Outcome {
+		case migrationSkillParity:
 			action = writeActionPreserve
+		case migrationSkillCreate:
+			action = writeActionCreate
 		}
 		skills = append(skills, InitSkill{Path: skill.Path, Action: action})
 	}
 	return skills
+}
+
+// addNewSkills adds the packaged files that a v0.4.0 project does not have, which the
+// upgrade left out without a message (T-619). It does so if the operator asks for skills,
+// or has to because a copy needs the refresh, so that the preview shows them too. An
+// assistant directory without skills stays as it is while the other one has some.
+func (c *Layout2MigrationCandidate) addNewSkills(root string, withSkills bool) error {
+	if !withSkills && !slices.ContainsFunc(c.Skills, func(skill MigrationSkillCandidate) bool {
+		return skill.Outcome == migrationSkillRefresh
+	}) {
+		return nil
+	}
+	files, err := packagedSkillFiles()
+	if err != nil {
+		return err
+	}
+	var added []MigrationSkillCandidate
+	var obstacles skillObstacles
+	for _, target := range shippableSkillTargets {
+		directory := filepath.ToSlash(target)
+		installed := map[string]bool{}
+		for _, skill := range c.Skills {
+			if strings.HasPrefix(skill.Path, directory+"/") {
+				installed[skill.PackageRel] = true
+			}
+		}
+		if len(installed) == 0 && len(c.Skills) > 0 {
+			continue
+		}
+		for _, rel := range files {
+			if installed[rel] {
+				continue
+			}
+			destination := path.Join(directory, rel)
+			obstacles.inspect(root, destination)
+			added = append(added, MigrationSkillCandidate{Path: destination, Outcome: migrationSkillCreate, PackageRel: rel})
+		}
+	}
+	if err := obstacles.refuse(); err != nil {
+		return err
+	}
+	c.Skills = append(c.Skills, added...)
+	slices.SortFunc(c.Skills, func(a, b MigrationSkillCandidate) int { return strings.Compare(a.Path, b.Path) })
+	return nil
 }
 
 // rejectUpgradeApplyInputs keeps the preview honest: the quiescence assertion

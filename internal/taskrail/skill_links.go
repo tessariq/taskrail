@@ -138,7 +138,8 @@ func (o skillObstacles) refuse() error {
 		"%q is not a directory, so Taskrail cannot install skills there; move it to another place, and run the command again", o.file))
 }
 
-// refuseLinksToInstalledSkills serves the upgrade, which refreshes only skills that exist.
+// refuseLinksToInstalledSkills serves the upgrade, which leaves an assistant directory
+// without skills alone; addNewSkills checks the way to the ones that it adds.
 func refuseLinksToInstalledSkills(root string) error {
 	destinations, err := packagedSkillDestinations()
 	if err != nil {

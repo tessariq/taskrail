@@ -93,18 +93,22 @@ func TestLayout2UpgradeBacksUpOnlyEditedSkills(t *testing.T) {
 		}
 	})
 
-	// A skill saved after classification, or a file that appears at the backup
-	// path, would be replaced without a copy, so the transaction must refuse both.
+	// A skill saved after classification, or a file that appears at the path of a
+	// backup or of a new skill, would be replaced without a copy, so the transaction
+	// must refuse all of them.
 	t.Run("change after classification", func(t *testing.T) {
 		candidate, err := buildLayout2MigrationCandidate(repo)
 		if err != nil {
+			t.Fatal(err)
+		}
+		if err := candidate.addNewSkills(repo, true); err != nil {
 			t.Fatal(err)
 		}
 		request, _, err := layout1Service(t, repo).migrationTransaction(InitInput{SkillVersion: "v9.9.9"}, candidate, recoverFixtureID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, path := range []string{skill, skill + stamp} {
+		for _, path := range []string{skill, skill + stamp, ".agents/skills/taskrail-loop/SKILL.md"} {
 			i := slices.IndexFunc(request.Members, func(member durabletx.Member) bool { return member.Reported == path })
 			if i < 0 {
 				t.Fatalf("transaction does not write %s", path)

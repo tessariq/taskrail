@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-29T18:28:19Z"
+updated_at: "2026-12-29T18:35:13Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-459-rekey-active-next-action-on-rename at 2026-12-29T18:05:41Z id de32a1d6c599905a02e1b096dacf5798
-last_verification_id: de32a1d6c599905a02e1b096dacf5798
-last_verified_completion_id: 5c421ba0857c8db098d8a289cb5ee41b
+last_verification_result: pass for T-619-name-new-skills-after-an-upgrade at 2026-12-29T18:30:47Z id 1f128032fd08c2678ee80213f7de334e
+last_verification_id: 1f128032fd08c2678ee80213f7de334e
+last_verified_completion_id: 15aee0b111bc81137061c7b69bba1d2c
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-459-rekey-active-next-action-on-rename at 2026-12-29T18:05:41Z id de32a1d6c599905a02e1b096dacf5798
+- pass for T-619-name-new-skills-after-an-upgrade at 2026-12-29T18:30:47Z id 1f128032fd08c2678ee80213f7de334e
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 154
+- todo: 153
 - in_progress: 0
-- completed: 468
+- completed: 469
 - blocked: 0
 - cancelled: 0

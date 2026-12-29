@@ -19,7 +19,8 @@ the upgrade resolves before anything can apply:
 - committed storage and the default broad review-round maximum,
 - decoded continuation notes with their applicable `extract`/`drop` choices,
 - each installed skill's classification — parity mirrors stay marker-free;
-  stamped copies normalize through a forced refresh.
+  stamped copies normalize through a forced refresh,
+- each packaged skill that the refresh also [installs](#new-skills).
 
 Earlier builds could leave a project with only the layout 1 marker after a failed or
 killed first `init`, with or without an unused `STATE.md`. The upgrade also creates
@@ -49,6 +50,25 @@ and does not track it.
   backups. Under `--json`, the preview does not mark them, and the apply lists each
   backup in `writes` with kind `skill`. A copy counts as edited unless it matches
   v0.4.0 or this version, apart from the version stamp and line endings.
+
+## New skills
+
+An upgrade with `--with-skills` also installs the packaged skills that are missing, such as the
+five that v0.4.0 does not have: `taskrail-loop`, `taskrail-sdd-handoff`, `taskrail-spec-review`,
+`taskrail-task-review`, and `taskrail-workflow-adversarial`. If an installed skill needs the
+refresh, as in every v0.4.0 project with skills, the preview lists each new file with `create`.
+Otherwise the preview cannot know that you will ask for skills, so only the apply lists the new
+files and checks whether something is in their way.
+
+- If only one of `.agents/skills` and `.claude/skills` has packaged skills, only that one gets the
+  new ones. If neither has any, both get all of them.
+- A packaged skill that you deleted comes back, as with every `init --with-skills`. Delete it again
+  after the upgrade if you do not want it.
+- If a file of yours is in the way of a new skill, the upgrade refuses and names it. One with a
+  Taskrail version stamp counts as an installed skill, so an edited one is saved first.
+
+An upgrade without `--with-skills` installs none. To add them later, run
+`taskrail init --with-skills`.
 
 ## A plan that Git still has
 
@@ -116,7 +136,7 @@ their old version. If other projects share that directory, they see the new skil
 local storage, Git hides skills only in `.agents/skills` and `.claude/skills`. If a link leads
 to another directory of the repository, add that one to `.git/info/exclude` yourself.
 
-These work beside a link without the steps: an upgrade if no installed skill is behind it,
+These work beside a link without the steps: an upgrade that has no skill to write behind it,
 `init` without `--with-skills`, `init --with-skills` if it has nothing to write, and all
 commands that do not use skills, such as `validate`, `next`, and `start`.
 
