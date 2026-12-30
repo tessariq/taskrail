@@ -1,11 +1,16 @@
 ---
 id: T-634-complete-the-built-in-prompts-and-skills
 title: Complete the built-in prompts and skills
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#storage-neutral-packaged-skills
 dependencies: []
-updated_at: "2026-12-30T00:29:19Z"
+updated_at: "2026-12-30T01:47:29Z"
+completion_id: "08697fb3dd936ad6a6822291de457fef"
+last_verification_id: "9b41f13402183914f0c56ea788f6ec53"
+last_verification_result: pass
+last_verified_at: "2026-12-30T01:47:29Z"
+last_verified_completion_id: "08697fb3dd936ad6a6822291de457fef"
 ---
 
 # T-634-complete-the-built-in-prompts-and-skills Complete the built-in prompts and skills
@@ -35,3 +40,6 @@ Outcome: an agent that follows a built-in prompt or packaged skill literally wor
 - Compare the prompt with the spec section on the task implementation prompt, rule by rule.
 
 ## Implementation Notes
+
+- 2026-12-30T01:47:28Z: Built-in prompts name the command that reads each managed input and the executable to run; task-implementation has the missing follow-up and evidence rules; packaged skills work with another planning_dir.
+- 2026-12-30T01:47:29Z: verification pass id 9b41f13402183914f0c56ea788f6ec53 previous none completion 08697fb3dd936ad6a6822291de457fef

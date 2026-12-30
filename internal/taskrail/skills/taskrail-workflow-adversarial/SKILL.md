@@ -47,9 +47,11 @@ do not contain the source helper and skip this source-only guard.
    `git add .gitattributes`, `git checkout HEAD -- <planning-dir>/reviews`, and
    `git commit -m "Keep exact line endings" -- .gitattributes`. Then restart this
    step, because the commit changes `HEAD`.
-2. **Read prior memory through Taskrail.** Let `<planning-dir>` be the
-   configured logical planning directory, `planning` by default, and `<memory>`
-   the logical `<planning-dir>/reviews/workflow-adversarial/INDEX.json`. Run
+2. **Read prior memory through Taskrail.** `<planning-dir>` is the logical planning
+   directory, `planning` by default. To find it, take `storage.artifacts_dir` from
+   `status --json` and remove the final `/artifacts`. In local storage, also remove
+   the leading `storage.root` and its slash. `<memory>` is the logical
+   `<planning-dir>/reviews/workflow-adversarial/INDEX.json`. Run
    `${TASKRAIL:-taskrail} review show <memory> --json`. Treat only exact
    `review_not_found` as first-run empty memory and record `absent`; every other
    error stops. On success preserve the returned exact content and SHA-256. Never

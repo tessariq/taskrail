@@ -102,6 +102,8 @@ func TestShippableSkillsUseConfigurableEntryPoint(t *testing.T) {
 	}
 }
 
+var defaultPlanningDirCommand = regexp.MustCompile("`(\\$\\{TASKRAIL:-taskrail\\}|git) [^`]* planning/[^`]*`")
+
 func TestShippableSkillsHaveStorageNeutralInventory(t *testing.T) {
 	// Each entry names the observed command or instruction that proves either
 	// storage-independent behavior or an explicitly mode-specific boundary.
@@ -149,6 +151,13 @@ func TestShippableSkillsHaveStorageNeutralInventory(t *testing.T) {
 		if strings.Contains(body, "planning/artifacts/") {
 			t.Errorf("%s uses a fixed logical artifact root instead of status.storage.artifacts_dir", name)
 		}
+		// T-634: planning_dir is configurable, so a command with the default path fails elsewhere.
+		if command := defaultPlanningDirCommand.FindString(normalized); command != "" {
+			t.Errorf("%s names the default planning directory in the command %s", name, command)
+		}
+		if strings.Contains(body, "<planning-dir>") && !strings.Contains(normalized, "take `storage.artifacts_dir` from `status --json` and remove the final `/artifacts`") {
+			t.Errorf("%s uses <planning-dir> without saying how to find it", name)
+		}
 	}
 
 	verify := readShippableSkill(t, "autonomous-verify")
@@ -180,7 +189,7 @@ func TestShippableSkillsConsumeStructuredResultsAsJSON(t *testing.T) {
 		"taskrail-spec":                 {"} spec list --json", "} spec show <version> --anchors --json", "} spec diff <current-version> <target-version> --json", "} spec activate <version> --json", "} task new --title \"...\" --area", "<anchor> --json", "} task repoint <id> --area <anchor> --dry-run --json", "} task repoint <id> --area <anchor> --json", "} spec add <version> --json", "} validate --json"},
 		"taskrail-spec-review":          {"} spec show <version> --json", "} prompt render spec-consistency --spec <version> --review <proposal-dir>/round-1-consistency.json --json", "} review publish --type spec --proposal <proposal-dir> --destination <planning-dir>/reviews/spec/<version>/<session-id> --spec <version> --expect-spec-sha256 <digest> --json"},
 		"taskrail-decompose":            {"} coverage --json", "} spec show <version> --json", "} spec show <version> --anchors --json", "} prompt render task-decomposition", "} prompt render task-decomposition-adversarial", "} review publish --type decomposition", "--dry-run --json", "} import --apply <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json", "} validate --json"},
-		"taskrail-gap":                  {"} coverage --gaps --json", "} coverage --gaps --area <anchor> --json", "} task new --title \"...\" --area <anchor> --json", "} import --apply <draft.json> --json", "} validate --json"},
+		"taskrail-gap":                  {"} coverage --gaps --json", "} coverage --gaps --area <anchor> --json", "} task new --title \"...\" --area <anchor> --json", "through the complete `taskrail-decompose` flow", "} validate --json"},
 		"taskrail-task-review":          {"} task show <task-id> --json", "} spec show <version> --json", "} coverage --area <spec-anchor> --json", "} prompt render task-review --task <task-id> --review <proposal>/review.json --json", "} review publish --type task --proposal <proposal> --destination <destination> --task <task-id> --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --dry-run --json", "} review publish --type task --proposal <proposal> --destination <destination> --task <task-id> --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --json"},
 		"taskrail-workflow-adversarial": {"} status --json", "} spec show <version> --json", "} task loop list --json", "} task show <task-id> --json", "} review show <memory> --json", "} prompt render workflow-adversarial --spec <version> --memory <memory> --review <proposal>/report.json --json", "} review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest>", "--dry-run --json"},
 	}
@@ -228,6 +237,8 @@ func TestFullTaskSkillsFollowCanonicalLifecycle(t *testing.T) {
 				"local mode",
 				"status --json",
 				"never force-add ignored Taskrail metadata",
+				"Consolidate related observations into the fewest independently meaningful outcomes. When several follow-ups must compose, one names and verifies the integrated result.",
+				"self-reported confidence, or a bare test-suite pass never replaces",
 				"task release",
 				"selected-task `verify --create-followup`",
 				"never invoke `local promote`",
@@ -567,15 +578,14 @@ func TestDecomposeSkillComposesSpecPrimitives(t *testing.T) {
 // The gap skill composes the structural gap detector with an agent's semantic
 // review (T-101): it runs `coverage --gaps --json` for mechanical candidates, then
 // routes the agent's judgement-derived candidates to human promotion via `task new`
-// or `import --apply`, never auto-creating state. Anchoring on resolved subcommand
-// tails (not bare flags) keeps the assertion from passing on unrelated prose; the
-// "structural"/"semantic" terms guard that the mechanical-vs-judgement split stays
-// documented.
+// or the reviewed `taskrail-decompose` flow, never auto-creating state. Anchoring on
+// resolved subcommand tails (not bare flags) keeps the assertion from passing on
+// unrelated prose; the "structural"/"semantic" terms guard that the
+// mechanical-vs-judgement split stays documented.
 func TestGapSkillComposesStructuralAndSemantic(t *testing.T) {
 	assertSkillReferences(t, "taskrail-gap",
 		"} coverage --gaps --json",
 		"} task new",
-		"} import --apply",
 		"structural",
 		"semantic",
 	)

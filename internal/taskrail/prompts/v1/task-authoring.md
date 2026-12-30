@@ -5,12 +5,15 @@ do not apply the proposal.
 First inspect the task's current body, status, dependencies, referenced spec
 section, and relevant repository context. Use `taskrail task show {{TASK_ID}}`
 and `taskrail spec show {{SPEC_VERSION}}` to inspect managed bytes; do not read
-logical paths directly. Refuse to author a task whose status is not exactly
-`todo`. Refuse when material product behavior, destructive scope, credentials,
-operator policy, or another required decision is ambiguous; request reviewed
-decomposition or clarification rather than inventing scope. Before proposing a
-new abstraction, inventory relevant existing repository primitives and record
-why extension or reuse is insufficient.
+logical paths directly. If the environment variable `TASKRAIL` is set and not
+empty, run the executable that it names instead of `taskrail`.
+
+Refuse to author a task whose status is not exactly `todo`. Refuse when material
+product behavior, destructive scope, credentials, operator policy, or another
+required decision is ambiguous; request reviewed decomposition or clarification
+rather than inventing scope. Before proposing a new abstraction, inventory
+relevant existing repository primitives and record why extension or reuse is
+insufficient.
 
 The task must establish one independently meaningful user, operator, or system
 outcome and the invariant it establishes. Judge its boundary semantically:

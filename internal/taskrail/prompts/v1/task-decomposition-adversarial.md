@@ -5,6 +5,17 @@ JSON to {{REVIEW_PATH}}. Use fresh context in a fresh review process or fresh
 agent context; do not rely on the author's reasoning or a prior pass, and do not
 mutate any reviewed input.
 
+Read the spec with `taskrail spec show {{SPEC_VERSION}} --json`, and its heading
+anchors with `taskrail spec show {{SPEC_VERSION}} --anchors --json`. Read the
+approved review with `taskrail review show {{SPEC_REVIEW_PATH}} --json`. Read the
+lens files that it names, which are in the same directory, with the same command.
+`taskrail task loop list --json` lists the ID of every task; read a task with
+`taskrail task show <full-task-id> --json`. Do not open logical managed paths
+directly. Use the `sha256` that each command returns. The draft and trace are
+transient files: open them at their paths and hash their raw bytes.
+If the environment variable `TASKRAIL` is set and not empty, run the executable
+that it names instead of `taskrail`.
+
 Re-read the selected spec, approved review, existing tasks, real anchors, exact
 draft, and exact trace. Verify every lower-case exact SHA-256 against raw bytes.
 Refuse stale, missing, cross-session, normalized, reserialized, or otherwise

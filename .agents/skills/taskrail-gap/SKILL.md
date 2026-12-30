@@ -74,8 +74,9 @@ do not contain the source helper and skip this source-only guard.
    recommendation for a human, not state: the skill never creates tasks on its own.
 4. **Human promotes chosen ones.** A human reviews the list and promotes the ones they
     accept — a single task with `${TASKRAIL:-taskrail} task new --title "..." --area <anchor> --json`,
-    or a reviewed batch through `taskrail-decompose`'s
-    `${TASKRAIL:-taskrail} import --apply <draft.json> --json` path.
+    or a reviewed batch through the complete `taskrail-decompose` flow, which applies
+    a published draft by its digests. That flow needs a published post-spec review.
+    In that flow, draft the accepted gaps instead of the uncovered areas.
    The binary is the only writer, and only under that explicit human-invoked apply.
 5. **Validate.** After any promotion, run `${TASKRAIL:-taskrail} validate --json` and confirm
    the state is valid.
@@ -88,7 +89,7 @@ do not contain the source helper and skip this source-only guard.
 - `coverage --gaps` is read-only and advisory by default; `--fail-on` changes only its
   exit code and never writes state or gates `validate`
 - proposals are candidates for human review, never auto-created tasks; promote only
-  through `${TASKRAIL:-taskrail} task new` or `import --apply`, never by hand-authoring
-  task markdown
+  through `${TASKRAIL:-taskrail} task new` or the `taskrail-decompose` flow, never by
+  hand-authoring task markdown
 - `--min` applies only to normal coverage and is rejected with `--gaps`
 - deep semantic gap inference stays out of the binary by design; it lives here

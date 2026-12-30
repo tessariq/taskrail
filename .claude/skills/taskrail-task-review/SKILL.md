@@ -35,15 +35,21 @@ do not contain the source helper and skip this source-only guard.
    relevant full task ID through `${TASKRAIL:-taskrail} task show <task-id>
    --json`. When the selected task's referenced spec is active, run
    `${TASKRAIL:-taskrail} coverage --area <spec-anchor> --json` to identify its
-   linked same-area tasks. For a historical or future spec, record the exact
+   linked same-area tasks. If it refuses the anchor, use the parent area that the
+   error names. If the error names none, choose related tasks from
+   `${TASKRAIL:-taskrail} task loop list --json`, which lists the ID of every
+   task. For a historical or future spec, record the exact
    related IDs available from the selected task, human-provided context, and
    durable review references; do not require active-spec coverage. Identify only
    repository contracts material to the proposed outcome; never substitute a
    filesystem scan of managed logical paths for these commands.
 3. **Stage one proposal.** Choose a portable lowercase session key and an absent
    destination `<planning-dir>/reviews/task/<task-id>/<session-id>/`. Obtain the
-   current transient artifacts root from `${TASKRAIL:-taskrail} status --json`;
-   create the ignored `review-proposals/task/<session-id>/` directory before
+   current transient artifacts root from `${TASKRAIL:-taskrail} status --json`.
+   `<planning-dir>` is the logical planning directory, `planning` by default. To
+   find it, take `storage.artifacts_dir` from `status --json` and remove the final
+   `/artifacts`. In local storage, also remove the leading `storage.root` and its slash.
+   Create the ignored `review-proposals/task/<session-id>/` directory before
    rendering (rendering refuses a missing proposal directory, so it must already
    exist), then stage only `<proposal>/review.json` beneath it. Render the
    role-mandated instructions with `${TASKRAIL:-taskrail} prompt render

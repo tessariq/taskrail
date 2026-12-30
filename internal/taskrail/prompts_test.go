@@ -64,6 +64,37 @@ func TestRenderPromptValidatesAndSubstitutesDeclaredTokens(t *testing.T) {
 	}
 }
 
+// T-634: a managed path names no file in local storage, so each managed input a
+// prompt declares needs the command that reads it.
+func TestBuiltinPromptsNameTheCommandThatReadsEachManagedInput(t *testing.T) {
+	readers := map[string]string{
+		"TASK_ID":             "`taskrail task show {{TASK_ID}}",
+		"SPEC_VERSION":        "`taskrail spec show {{SPEC_VERSION}}",
+		"ACTIVE_SPEC_VERSION": "`taskrail spec show {{ACTIVE_SPEC_VERSION}}",
+		"SPEC_REVIEW_PATH":    "`taskrail review show {{SPEC_REVIEW_PATH}}",
+		"MEMORY_PATH":         "`taskrail review show {{MEMORY_PATH}}",
+	}
+	for _, definition := range promptRegistry {
+		// Its task and spec values are empty for the aggregate role, and a parallel
+		// loop runs only in committed storage.
+		if definition.id == "loop-integration" {
+			continue
+		}
+		t.Run(definition.id, func(t *testing.T) {
+			content := strings.Join(strings.Fields(string(builtinPromptTemplate(t, definition.id))), " ")
+			for _, token := range promptTokenDeclarations[definition.id] {
+				reader, managed := readers[token]
+				if managed && !strings.Contains(content, reader) {
+					t.Errorf("prompt declares %s but does not contain %q", token, reader)
+				}
+			}
+			if !strings.Contains(content, "the environment variable `TASKRAIL`") {
+				t.Error("prompt does not say which executable `taskrail` stands for")
+			}
+		})
+	}
+}
+
 func TestTaskAuthoringPromptDefinesOutcomeFocusedBodyContract(t *testing.T) {
 	repo := seedFixtureRepo(t)
 	writeTask(t, repo, "T-001-author", "Author", "todo", "high", "specs/v0.1.0.md#summary", nil)
@@ -141,7 +172,7 @@ func TestDecompositionPromptsDefineCompleteReviewedSession(t *testing.T) {
 		"schema-2 declared-round history",
 		"Schema-1 post-spec bundles remain readable as historical records",
 		"final post-spec `manifest.json`",
-		"active spec, use `coverage --json`",
+		"active spec, use `taskrail coverage --json`",
 		"inactive spec, enumerate live anchors",
 		"Every normative requirement needs one exact quote or valid line range",
 	} {
@@ -181,7 +212,7 @@ func TestTaskImplementationPromptDefinesLifecycleCompleteWorkflow(t *testing.T) 
 		{"managed reads", "Use `taskrail task show T-001-implement --json` and `taskrail spec show v0.1.0 --json` to inspect managed bytes; do not read logical paths directly."},
 		{"sizing", "Before `start`, apply the outcome-focused sizing rubric: require one independently meaningful outcome, a bounded observable result, explicit dependencies and operator gates, and clear integrated-behavior ownership."},
 		{"replan", "Stop for reviewed decomposition or clarification rather than implement an arbitrary slice when the task bundles independently useful outcomes, fragments one outcome, or leaves integration ownership unclear."},
-		{"invariants", "Trace acceptance requirements to observable executable or inspectable evidence before implementation."},
+		{"invariants", "Trace requirements to observable acceptance and the cheapest executable or inspectable evidence before implementation."},
 		{"writer freshness", "Before every Taskrail state writer, run the source-checkout freshness guard when the repository provides one; stop and apply its named remedy if it fails. Pass `--json` to every consumed Taskrail command, parse its common result envelope, and check command and writer exits."},
 		{"tdd", "Implement the smallest safe change; begin behavior changes with a failing test whenever practical."},
 		{"simplification", "Inspect the verified implementation for unnecessary complexity and simplify only when behavior is preserved; independent simplification delegation is optional."},
@@ -198,8 +229,9 @@ func TestTaskImplementationPromptDefinesLifecycleCompleteWorkflow(t *testing.T) 
 		{"objective closure", "A final-diff finding needs repair and affected checks; objective closure evidence permits completion without another model review, otherwise leave the task in progress, record failing verification, and stop for operator review."},
 		{"barriers", "For headless ambiguity, credentials, destructive scope, production data, billed resources, live consoles, or operator decisions, stop for a human rather than guessing."},
 		{"follow ups", "Create only newly discovered, independently meaningful out-of-scope follow-ups through selected-task `verify --create-followup`; never defer current-task acceptance, integration, or evidence. There is no arbitrary numeric cap, but each generated follow-up must be named in a fresh selected-task verification report, depend on the selected task, omit `loop_policy` and `loop_reason`, and remain implicitly held."},
+		{"follow-up shape", "Follow-ups must be concrete, spec-anchored outcomes. Reject layer, file, test-only, documentation-only, speculative, duplicate, non-actionable, or numeric-cap fragments, unless that fragment is itself the observable outcome. Consolidate related observations into the fewest independently meaningful outcomes. When several follow-ups must compose, one names and verifies the integrated result. If an independent audit fails the task after its passing verification, do not reopen the task. Record the failure with `verify --result fail`, and add `--create-followup` if action is needed."},
 		{"delegated policy", "A delegated child may use only its granted lifecycle and follow-up write sets; it cannot mutate task-local loop policy or derive unattended authorization from a follow-up body."},
-		{"success lifecycle", "On success, complete before passing verification; check writer exits."},
+		{"success lifecycle", "On success, complete before passing verification; check writer exits. In `verify --details`, name the evidence for each acceptance criterion. Completion language, self-reported confidence, or a bare test-suite pass never replaces the lifecycle and verification postconditions."},
 		{"recovery", "For interrupted or deliberate manual rework, direct an operator to `task release`; a delegated child must not relinquish its selected task."},
 		{"delivery", "In committed mode, run lifecycle first and commit the complete implementation plus generated task and state bytes. In local mode, commit visible product changes only; metadata-only blocked or rework outcomes do not fabricate an empty commit."},
 		{"provenance", "Follow repository-visible commit, identity, attribution, signing, hook, and ref policy without changing Git identity configuration or copying managed paths, review or verification identities, storage details, or Taskrail or agent attribution into commit metadata or unrelated product text. Only a caller-owned instruction outside managed planning may authorize exposing a local Taskrail identity or path."},

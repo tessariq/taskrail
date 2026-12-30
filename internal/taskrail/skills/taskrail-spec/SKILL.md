@@ -42,8 +42,9 @@ do not contain the source helper and skip this source-only guard.
 4. **Advance the active spec (when moving versions).** Run
     `${TASKRAIL:-taskrail} spec activate <version> --json` to repoint `STATE.md`'s active
    spec. It re-renders `STATE.md` and re-validates; it is the CLI-only writer of
-   the active spec and never touches task files or status fields. Check
-   `git status` and stage the regenerated `STATE.md`.
+   the active spec and never touches task files or status fields. In committed
+   storage, check `git status` and stage the regenerated `STATE.md`; in local
+   storage Git ignores it, so stage nothing.
 5. **Author against an active-spec area.** Create a task through the CLI with
    the discovered anchor: `${TASKRAIL:-taskrail} task new --title "..." --area
     <anchor> --json`. `--area` resolves against the active spec; use `--spec-ref
@@ -70,7 +71,7 @@ do not contain the source helper and skip this source-only guard.
 - never hand-edit `planning/STATE.md` frontmatter or task status fields
 - treat `planning/STATE.md` as current state, never as a task/session log; put
   durable context in task implementation notes or follow-up tasks
-- `spec list`, `spec show`, and `spec diff` are read-only; after any writer check
-  `git status` and stage the files the CLI rewrote
+- `spec list`, `spec show`, and `spec diff` are read-only; after any writer in
+  committed storage, check `git status` and stage the files the CLI rewrote
 - `spec add` scaffolds but does not activate; activation is a separate,
   deliberate `spec activate` step

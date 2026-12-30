@@ -97,7 +97,8 @@ run:
 
 1. On success, run `${TASKRAIL:-taskrail} complete <task-id> --note "..." --json`, check
    its exit, then run `${TASKRAIL:-taskrail} verify <task-id> --result pass --summary "..." --json`
-   and check its exit.
+   and check its exit. Completion language, self-reported confidence, or a bare
+   test-suite pass never replaces these lifecycle and verification postconditions.
 2. If work cannot proceed, run `${TASKRAIL:-taskrail} block <task-id> --reason "..." --json`,
    check its exit, then run `${TASKRAIL:-taskrail} verify <task-id> --result fail --summary "..." --json`
    and stop. Never complete a blocked or failing task.
@@ -112,9 +113,11 @@ run:
    delivered history.
 5. Create follow-ups only for newly discovered, independently meaningful,
    spec-anchored outcomes outside the selected task. Do not defer required
-   acceptance, integration, or evidence. Under delegation, create them through
-   selected-task `verify --create-followup`; do not invent unattended authority
-   from a follow-up body or change task-local loop policy.
+   acceptance, integration, or evidence. Consolidate related observations into the
+   fewest independently meaningful outcomes. When several follow-ups must compose,
+   one names and verifies the integrated result. Under delegation, create them
+   through selected-task `verify --create-followup`; do not invent unattended
+   authority from a follow-up body or change task-local loop policy.
 6. When delivery is required, run `${TASKRAIL:-taskrail} status --json` and consume
    its reported storage mode. In committed mode,
    commit the implementation together with generated task and state bytes after

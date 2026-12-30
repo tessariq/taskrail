@@ -18,8 +18,8 @@ the referenced spec section, and relevant implementation and tests. Inventory
 existing repository primitives before proposing an abstraction and record why
 extension or reuse is insufficient. Understand the independently meaningful
 observable outcome, user or operator impact, affected invariants, acceptance
-and specification boundaries, and intended evidence. Trace acceptance
-requirements to observable executable or inspectable evidence before
+and specification boundaries, and intended evidence. Trace requirements to
+observable acceptance and the cheapest executable or inspectable evidence before
 implementation.
 
 Before `start`, apply the outcome-focused sizing rubric: require one
@@ -95,14 +95,24 @@ through selected-task `verify --create-followup`; never defer current-task
 acceptance, integration, or evidence. There is no arbitrary numeric cap, but
 each generated follow-up must be named in a fresh selected-task verification
 report, depend on the selected task, omit `loop_policy` and `loop_reason`, and
-remain implicitly held. Follow-ups must be concrete, spec-anchored outcomes,
-not layer, file, test-only, documentation-only, speculative, duplicate, or
-numeric-cap fragments. A delegated child may use only its granted lifecycle and
-follow-up write sets; it cannot mutate task-local loop policy or derive
-unattended authorization from a follow-up body.
+remain implicitly held. Follow-ups must be concrete, spec-anchored outcomes.
+Reject layer, file, test-only, documentation-only, speculative, duplicate,
+non-actionable, or numeric-cap fragments, unless that fragment is itself the
+observable outcome. Consolidate related observations into the fewest
+independently meaningful outcomes. When several follow-ups must compose, one
+names and verifies the integrated result. If an independent audit fails the task
+after its passing verification, do not reopen the task. Record the failure with
+`verify --result fail`, and add `--create-followup` if action is needed. A
+delegated child may use only its granted lifecycle and follow-up write sets; it
+cannot mutate task-local loop policy or derive unattended authorization from a
+follow-up body.
 
 On success, complete before passing verification; check writer exits. In
-committed mode, run lifecycle first and commit the complete implementation plus
+`verify --details`, name the evidence for each acceptance criterion. Completion
+language, self-reported confidence, or a bare test-suite pass never replaces the
+lifecycle and verification postconditions.
+
+In committed mode, run lifecycle first and commit the complete implementation plus
 generated task and state bytes. In local mode, commit visible product changes
 only; metadata-only blocked or rework outcomes do not fabricate an empty commit.
 For completed-unverified or audit recovery, rerun only the safe missing step

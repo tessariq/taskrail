@@ -82,6 +82,12 @@ All notable user-visible changes to Taskrail will be documented in this file.
   own flags and sparse checkouts do not stop a loop unless the child changes what you hid.
 - The built-in `task-implementation` prompt tells the agent to run Taskrail through `$TASKRAIL`
   if it is set. Before, it did not say so, and `loop` refused changes by `taskrail` from `PATH`.
+- The built-in review and decomposition prompts name the commands that read the spec, tasks, and
+  earlier reviews, and use `$TASKRAIL` if it is set. Before, most named only paths, which do not
+  exist in local storage. `task-implementation` now has all follow-up and evidence rules.
+- The packaged skills work with another `planning_dir`: `taskrail-decompose` and `taskrail-repair`
+  no longer name `planning/` in a command. `taskrail-gap` sends a reviewed batch through
+  `taskrail-decompose`. Before, it named an import command that refuses such a batch.
 - `loop` works with `rerere.enabled=true` in your Git configuration. Before, every parallel
   loop ended as `batch_failed`, and a sequential loop could end as `invalid_postflight`
   after its commit, usually the first one in a repository. Parallel `loop` does not use

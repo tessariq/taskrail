@@ -4,6 +4,12 @@ exclusions, terminology, lifecycle assumptions, prior-version contracts, and
 relevant repository documentation. Do not receive another lens's conclusions as
 facts.
 
+Read the selected spec with `taskrail spec show {{SPEC_VERSION}} --json`; do not
+open its logical path directly. Use the returned `sha256` as `spec_sha256`.
+`taskrail spec list --json` lists the prior versions; read them the same way.
+If the environment variable `TASKRAIL` is set and not empty, run the executable
+that it names instead of `taskrail`.
+
 Write exactly one schema-v1 JSON object to {{REVIEW_PATH}}: no prose, Markdown,
 or code fence. It has exactly `schema_version`, `prompt_id`,
 `prompt_contract_version`, `prompt_template_sha256`, `prompt_source`,

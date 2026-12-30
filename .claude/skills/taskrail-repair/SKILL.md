@@ -54,9 +54,9 @@ files (the source of truth), so the conflict is sidestepped and the file is
 regenerated, not merged:
 
 1. **Take either side.** Resolve the `STATE.md` conflict by accepting one side
-   whole (e.g. `git checkout --theirs planning/STATE.md` or `--ours`); the choice
-   does not matter because the next step overwrites it. Never edit the conflict
-   markers by hand.
+   whole (e.g. `git checkout --theirs -- <path>` or `--ours`, with the path that
+   `git status` shows); the choice does not matter because the next step overwrites
+   it. Never edit the conflict markers by hand.
 2. **Re-project.** Follow the Flow above, including inspection, dry-run, review,
    the source-checkout guard before apply, and revalidation, to rebuild `STATE.md`
    from the merged task files. Distinct task-file edits can merge cleanly; confirm
@@ -72,7 +72,7 @@ deliberately before re-projecting.
 
 Optional at-the-source hardening — a repo may remove the collision entirely by
 treating `STATE.md` as derived: configure a `merge=ours` merge driver on
-`planning/STATE.md` (so git stops conflicting on it) and regenerate with
+the path of `STATE.md` (so git stops conflicting on it) and regenerate with
 `repair --apply` after the merge. This is a repo-level choice and changes no
 Taskrail CLI behaviour.
 

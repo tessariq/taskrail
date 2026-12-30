@@ -10,7 +10,13 @@ paths directly. Resolve and inventory the task's exact dependency IDs, relevant
 same-area tasks, and repository contracts before judging it. Record the raw
 task and spec SHA-256 values from the resolved command results. Inspect each
 relevant task through `taskrail task show <full-task-id> --json`, not through a
-physical task-file path.
+physical task-file path. If the task's spec is active,
+`taskrail coverage --area <spec-anchor> --json` lists its same-area tasks.
+If it refuses the anchor, use the parent area that the error names. If the error
+names none, choose related tasks from `taskrail task loop list --json`, which
+lists the ID of every task.
+If the environment variable `TASKRAIL` is set and not empty, run the executable
+that it names instead of `taskrail`.
 
 Judge one task boundary, not a task set. Cover outcome focus and spec alignment;
 semantic sizing under the shared rubric; overlap; dependency direction;

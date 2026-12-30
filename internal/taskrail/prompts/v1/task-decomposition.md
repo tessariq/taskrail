@@ -5,14 +5,24 @@ Write the strict ImportDraft v2 to {{DRAFT_PATH}} and its requirement trace to
 
 Author in fresh context and bind every conclusion to the exact input snapshot.
 
+Read the spec with `taskrail spec show {{SPEC_VERSION}} --json`, and its heading
+anchors with `taskrail spec show {{SPEC_VERSION}} --anchors --json`. Read the
+approved review with `taskrail review show {{SPEC_REVIEW_PATH}} --json`. Read the
+lens files that it names, which are in the same directory, with the same command.
+`taskrail task loop list --json` lists the ID of every task; read a task with
+`taskrail task show <full-task-id> --json`. Do not open logical managed paths
+directly. Use the `sha256` that each command returns.
+If the environment variable `TASKRAIL` is set and not empty, run the executable
+that it names instead of `taskrail`.
+
 Before authoring, validate the final post-spec `manifest.json`: it must be a
 schema-2 declared-round history that binds the selected exact spec, includes its
 final lenses and dispositions, and leaves no unresolved high or medium finding.
 Schema-1 post-spec bundles remain readable as historical records but cannot
 serve as decomposition evidence. Inspect the selected spec exact bytes, its
 approved post-spec review, existing tasks, and real heading anchors. For an
-active spec, use `coverage --json` to identify uncovered areas. For an inactive
-spec, enumerate live anchors and inspect existing tasks for duplicate or
+active spec, use `taskrail coverage --json` to identify uncovered areas. For an
+inactive spec, enumerate live anchors and inspect existing tasks for duplicate or
 overlapping work. Refuse when the approved review is absent or stale, a
 requirement is ambiguous, an operator decision is missing, or required evidence
 cannot establish the claimed behavior. Do not invent anchors, dependencies,
@@ -64,7 +74,7 @@ array. Each requirement has exactly `requirement_id`, normalized `spec_ref`,
 `source`, `task_keys`, `disposition` (`task` or `no-task`), and non-empty
 `rationale`. Every draft task key must be traced.
 
-Compute every SHA-256 from exact file bytes, never normalized or reserialized
-content. Write only {{DRAFT_PATH}} and {{TRACE_PATH}} in the transient proposal.
+Never compute a SHA-256 from normalized or reserialized content. Write only
+{{DRAFT_PATH}} and {{TRACE_PATH}} in the transient proposal.
 Do not mutate the spec, approved review, tracked tasks, planning state, lifecycle,
 loop policy, or durable review directories.

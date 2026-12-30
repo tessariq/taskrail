@@ -51,8 +51,9 @@ Tracked-work and spec skills (each bullet notes how it creates tasks, if at all)
   applies or synchronizes source artifacts (shipped in T-202).
 - `taskrail-gap` — review covered active-spec areas for missing work: run
   `coverage --gaps --json` for structural candidates, add agent semantic judgement,
-  and propose tasks a human promotes via `task new` / `import --apply` (shipped in
-  T-101). This is a deliberate split: the binary's `coverage --gaps` stays
+  and propose tasks a human promotes via `task new` or the `taskrail-decompose`
+  flow (shipped in T-101). This is a deliberate split: the binary's
+  `coverage --gaps` stays
   **mechanical** — count, graph, and state signals only, **never semantic** "this
    needs a test" inference — and the skill supplies the semantic half. Structural
    signals are candidates to promote, not violations; see the "Coverage vs gap

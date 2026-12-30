@@ -58,6 +58,9 @@ Installed adopter repositories skip this source-only guard.
    An inactive session is draft/review-only: stop before publication or import.
    A human must activate the spec and explicitly start a new session before the
    active-spec publication, apply, validation, and coverage steps.
+   `<planning-dir>` is the logical planning directory, `planning` by default. To
+   find it, take `storage.artifacts_dir` from `status --json` and remove the final
+   `/artifacts`. In local storage, also remove the leading `storage.root` and its slash.
    In committed storage, Git can convert the line endings of published reviews and
    specs on checkout, and publication and import then refuse them.
    `.gitattributes` prevents this with the lines `<planning-dir>/reviews/** -text`
@@ -113,7 +116,7 @@ Installed adopter repositories skip this source-only guard.
    `task-decomposition-adversarial` prompt again. If its source or template digest
    differs from any included pass, abandon the session rather than revise its
    bindings. Then run the source guard
-   and `${TASKRAIL:-taskrail} review publish --type decomposition --proposal <proposal> --destination planning/reviews/decomposition/<version>/<session> --spec <version> --expect-spec-sha256 <spec-sha256> --spec-review <post-spec-manifest> --expect-spec-review-sha256 <review-manifest-sha256> --dry-run --json`.
+   and `${TASKRAIL:-taskrail} review publish --type decomposition --proposal <proposal> --destination <planning-dir>/reviews/decomposition/<version>/<session> --spec <version> --expect-spec-sha256 <spec-sha256> --spec-review <post-spec-manifest> --expect-spec-review-sha256 <review-manifest-sha256> --dry-run --json`.
    Resolve every deterministic refusal before continuing, except source or prompt
    drift, which abandons the session. Do not mutate the candidate after a
    successful preview.

@@ -36,6 +36,9 @@ do not contain the source helper and skip this source-only guard.
    `prompt render`, while the round files inside it stay absent until each lens
    writes them. Do not start this flow while the specification is still
    incoherent or while an operator has not selected the version and session.
+   `<planning-dir>` is the logical planning directory, `planning` by default. To
+   find it, take `storage.artifacts_dir` from `status --json` and remove the final
+   `/artifacts`. In local storage, also remove the leading `storage.root` and its slash.
    In committed storage, Git can convert the line endings of published reviews and
    specs on checkout, and later commands then refuse the review. `.gitattributes`
    prevents this with the lines `<planning-dir>/reviews/** -text` and

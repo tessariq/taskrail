@@ -31,8 +31,11 @@ do not contain the source helper and skip this source-only guard.
    Do the semantic work: give each task one independently meaningful outcome,
    split independently useful results, merge file/layer/phase fragments that only
    establish one result, name the integrated-behavior owner, use real headings,
-   and wire real dependencies and operator gates. The optional legacy `body`
-   member is accepted but ignored by v1 apply.
+   and wire real dependencies and operator gates.
+   `${TASKRAIL:-taskrail} spec show <version> --anchors --json` lists the headings
+   of a versioned spec, and `${TASKRAIL:-taskrail} task loop list --json` lists the
+   existing task IDs. The optional legacy `body` member is accepted but ignored by
+   v1 apply.
 3. Save your JSON to a file, e.g. `draft.json`.
 4. Apply it: `${TASKRAIL:-taskrail} import --apply draft.json --json`. The binary validates the draft
    and writes spec/task files. Each task receives the standard outcome-focused

@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-30T01:40:01Z"
+updated_at: "2026-12-30T01:49:36Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-633-refuse-an-open-code-fence-in-a-task at 2026-12-30T01:22:02Z id dd8b8ebca1164ddeffb481e4d56fab5b
-last_verification_id: dd8b8ebca1164ddeffb481e4d56fab5b
-last_verified_completion_id: f9d92b4a4443be6544aee4234cf97f4b
+last_verification_result: pass for T-634-complete-the-built-in-prompts-and-skills at 2026-12-30T01:47:29Z id 9b41f13402183914f0c56ea788f6ec53
+last_verification_id: 9b41f13402183914f0c56ea788f6ec53
+last_verified_completion_id: 08697fb3dd936ad6a6822291de457fef
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-633-refuse-an-open-code-fence-in-a-task at 2026-12-30T01:22:02Z id dd8b8ebca1164ddeffb481e4d56fab5b
+- pass for T-634-complete-the-built-in-prompts-and-skills at 2026-12-30T01:47:29Z id 9b41f13402183914f0c56ea788f6ec53
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 168
+- todo: 167
 - in_progress: 0
-- completed: 474
+- completed: 475
 - blocked: 0
 - cancelled: 0
