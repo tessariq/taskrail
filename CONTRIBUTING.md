@@ -27,7 +27,8 @@ The same quality gate applies regardless of how the code was produced.
   `.claude/settings.json` or `.claude/rules/`.
 - A check that must run every time belongs in `lefthook.yml` and CI, not in
   prose. Agents must run `mise run setup` before their first commit so the
-  hooks are installed; CI re-checks the commit policy for every pushed range.
+  hooks are installed; CI re-checks attribution and author identity for every
+  pushed range.
 - Add an `AGENTS.md` rule only after an agent repeats a mistake, and cite the
   task or incident that motivated it. Prefer pointing to the check that
   enforces a rule over restating it. Keep the file within the budget that

@@ -36,11 +36,12 @@ Before editing `internal/taskrail/` or the packaged skills, read
 
 | Change | Run before handing off |
 |---|---|
-| Go code | `task check` (mirrors the CI `checks` and `build-test` jobs) |
+| Go code, `Taskfile.yml`, `lefthook.yml`, `mise.toml`, workflows | `task check` (mirrors the CI `checks` and `build-test` jobs) |
 | `planning/`, `specs/`, docs, `AGENTS.md` | `task check:planning` (mirrors the planning CI lane) |
 | Packaged skills | `task skills:regen`, then `task check` |
 
-- While iterating, run one package or test: `go test ./internal/taskrail -run '^TestValidateState$'`.
+- While iterating, run one package or test:
+  `go test ./internal/taskrail -run '^TestValidateStateViolations$'`.
 - A new active-spec area needs a linked task, or `task coverage:gate`
   (`coverage --min 100`) fails even though `validate` passes.
 - Tests pin the wording of `AGENTS.md`, `README.md`, and `docs/`, and full CI
@@ -104,8 +105,9 @@ Before editing `internal/taskrail/` or the packaged skills, read
   Batch findings and fixes, and do not start another wave because files changed
   or to gain confidence
   ([review cadence](docs/workflow/agent-steering.md#review-cadence)).
-- Unshipped active-spec review workflows describe future product behavior, not
-  contributor checks, unless a task or maintainer invokes them.
+- The packaged review skills (`taskrail-spec-review`, `taskrail-task-review`,
+  `taskrail-workflow-adversarial`) are product features, not contributor checks,
+  unless a task or maintainer invokes them.
 
 ## Notes On Repository Behavior
 
@@ -140,8 +142,8 @@ Intentional decisions; do not "fix" them. Details in `docs/commands.md`.
 - Update `CHANGELOG.md` under Unreleased for user-visible changes
   ([policy](docs/workflow/changelog.md)). When a command changes, update
   `docs/commands.md` (including Command effects) and `README.md`.
-- Never bypass hooks with `--no-verify`; CI re-checks the commit policy for
-  every pushed range.
+- Never bypass hooks with `--no-verify`: CI re-checks attribution and author
+  identity for every pushed range, but not the subject and body format.
 
 ## Ask First
 

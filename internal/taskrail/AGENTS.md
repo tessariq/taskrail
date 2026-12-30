@@ -2,10 +2,9 @@
 
 - The packaged skills' only source is `internal/taskrail/skills/`, which is
   embedded with `//go:embed skills` and installed by `taskrail init
-  --with-skills`. Never edit the committed copies under `.agents/skills/` or
-  `.claude/skills/`. After changing a packaged skill, run `task skills:regen`,
-  which regenerates both copies and re-runs the parity check (`task
-  check:skills`). Contract: `docs/workflow/skills-productization.md`.
+  --with-skills`. After changing a packaged skill, run `task skills:regen`,
+  which regenerates the committed copies under `.agents/skills/` and
+  `.claude/skills/`. Contract: `docs/workflow/skills-productization.md`.
 - Put no other file in `internal/taskrail/skills/`: everything there ships to
   adopters.
 - Packaged skills call the binary through `"${TASKRAIL:-taskrail}"`, never
