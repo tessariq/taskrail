@@ -28,19 +28,26 @@ it can be incomplete or sensitive and must not override the terminal envelope.
 
 ## Gather Unresolved Choices
 
+First tell the operator, even if the caller already chose one of them:
+**`--parallel` above one and `--delivery review` are experimental in v0.5.**
+
 Ask only for choices not already supplied by the caller. State these safe defaults
 before asking:
 
 - Sequential execution: `--parallel 1`.
 - One task: `--max-iterations 1`.
-- One broad implementation-review round: omit `--max-review-rounds` unless the
-  caller explicitly needs `1` or `2`.
+- Configured implementation-review rounds: omit `--max-review-rounds` unless the
+  caller explicitly needs `1` or `2`. Without it, Taskrail uses the repository's
+  `implementation_review_max_rounds`, which is `1` unless someone changed it.
+  The prompt gives the agent this limit; Taskrail does not count reviews.
 - No Taskrail deadline: omit `--timeout` unless the caller selects a positive
-  duration. Review delivery requires one.
+  duration. Without it, a child that hangs blocks the loop until an interrupt.
+  Review delivery requires one.
 - No caller-owned check: omit `--check` unless the caller supplies a read-only
   executable for a sequential run. Effective parallel widths above one require
   a caller-supplied check; stop if it is missing. Never infer a check command.
-- Parallel clone depth `1` and workspace retention `failure`.
+- Parallel clone depth `1`, workspace retention `failure`, and the temporary
+  directory of the system as workspace root.
 - Local delivery: `--delivery local`; remote CI is `not_checked` unless the
   caller supplies a separate read-only CI observer.
 
@@ -74,8 +81,20 @@ Dry-run neither calls the adapter nor refuses a missing `--timeout`, so settle
 both before the preview. No remote rollback is implied.
 
 For parallel execution, ask for a positive width, an optional existing private
-workspace root outside the repository, clone depth, and retention policy. For
-review delivery, require `--delivery review`, one explicit caller-owned
+workspace root outside the repository, clone depth, and retention policy. The
+root must belong to the caller, give no access to others (`chmod 700`), and have
+no symbolic link in its path. On Windows, do not offer a root: Taskrail always
+refuses `--workspace-root` there. With retention `failure`, unpublished work
+stays in a worker or integration workspace. Warn that with `never` all workspaces
+are deleted and unpublished work can be lost.
+
+At an effective width of one, omit `--workspace-root`, `--clone-depth`,
+`--keep-workspaces`, `--delivery`, `--review-adapter`, and `--review-protocol`:
+Taskrail refuses them, even with their default values. If the caller chose
+one of them with a value other than its default, do not drop it silently: ask for
+an effective width above one, or stop.
+
+For review delivery, require `--delivery review`, one explicit caller-owned
 `--review-adapter <path>`, `--review-protocol checked-combined-v1`,
 `--timeout <duration>`, and a new `--result-file <absolute-external-path>`;
 reject adapter intent in local mode. Ask whether the operator requires only

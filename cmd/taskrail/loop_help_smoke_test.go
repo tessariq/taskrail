@@ -86,6 +86,39 @@ func TestLoopSkillNamesEveryLoopFlag(t *testing.T) {
 	}
 }
 
+// T-626: users who read only the help or the skill missed limits that docs/loop.md states.
+func TestLoopHelpAndSkillStateLimitsOfTheDocs(t *testing.T) {
+	const label = "`--parallel` above one and `--delivery review` are experimental in v0.5."
+	help, err := runRoot(t, "loop", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(help, strings.ReplaceAll(label, "`", "")) {
+		t.Errorf("loop help lacks the experimental label: %q", help)
+	}
+	for flag, wants := range map[string][]string{
+		"max-review-rounds": {"default implementation_review_max_rounds in .taskrail/config.yml"},
+		"workspace-root":    {"default the temporary directory of the system", "always refused on Windows"},
+	} {
+		line := regexp.MustCompile(`(?m)^ +--` + flag + ` .*$`).FindString(help)
+		for _, want := range wants {
+			if !strings.Contains(line, want) {
+				t.Errorf("help of --%s lacks %q: %q", flag, want, line)
+			}
+		}
+	}
+
+	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "taskrail", "skills", "taskrail-loop", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := strings.Join(strings.Fields(string(data)), " ")
+	labelAt, askAt := strings.Index(skill, label), strings.Index(skill, "Ask only for choices")
+	if labelAt < 0 || askAt < labelAt {
+		t.Errorf("taskrail-loop skill must state the experimental label before it asks: label at %d, first question at %d", labelAt, askAt)
+	}
+}
+
 func TestRenderLoopDryRunIncludesResolvedCheck(t *testing.T) {
 	for _, selected := range []*taskrail.TaskLoopRow{nil, {TaskID: "T-001-ready"}} {
 		report := taskrail.LoopDryRunResult{Action: "run", Reason: "ready", SelectedTask: selected}

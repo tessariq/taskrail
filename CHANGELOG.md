@@ -73,6 +73,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   Before, it reported `invalid_status` and named the active task.
 - The packaged `taskrail-loop` skill can run checked review delivery if you choose
   `--review-protocol checked-combined-v1`. Before, it said that this always refuses, and stopped.
+- `taskrail loop --help` and the packaged `taskrail-loop` skill say that `--parallel` above one and
+  `--delivery review` are experimental, and name the defaults of `--max-review-rounds` and
+  `--workspace-root`, which Windows always refuses. Before, only the documentation did.
 - `loop` stops with `invalid_postflight`, and a parallel worker fails, if the child hides an edit
   of a tracked file with `git update-index --skip-worktree` or `--assume-unchanged`. The reason
   names the file. Before, the loop reported success although no commit contained the edit. Your

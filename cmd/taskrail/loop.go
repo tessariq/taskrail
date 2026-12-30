@@ -19,8 +19,9 @@ const loopLongHelp = "Select tracked work deterministically and execute it: the 
 	"writes the rendered prompt to its stdin, and validates the repository " +
 	"state that child leaves behind. Use --dry-run for the preview-only " +
 	"mode, which accepts no child command and reports the selected task and " +
-	"rendered prompt without launching one. Execution inside the Taskrail " +
-	"source checkout is unsupported.\n\n" +
+	"rendered prompt without launching one. Only --dry-run accepts --json, and it " +
+	"refuses --result-file. " +
+	"Execution inside the Taskrail source checkout is unsupported.\n\n" +
 	"--check names an optional caller-owned read-only executable gate " +
 	"for sequential runs: after each delivered completed pass it runs " +
 	"once with no arguments or shell, using --timeout and the caller " +
@@ -41,6 +42,7 @@ const loopLongHelp = "Select tracked work deterministically and execute it: the 
 	"conditional fast-forward. Executing review delivery always requires " +
 	"--timeout and --result-file. Errors about a missing check or about these " +
 	"two flags take precedence over the unsupported refusal.\n\n" +
+	"--parallel above one and --delivery review are experimental in v0.5. " +
 	"--parallel greater than one runs that many isolated workers " +
 	"concurrently in private repository clones, and requires committed " +
 	"storage in a clean, attached worktree. Under the default " +
@@ -50,7 +52,19 @@ const loopLongHelp = "Select tracked work deterministically and execute it: the 
 	"to the integrated head; it never pushes, merges, or opens pull " +
 	"requests itself. Under --delivery review, publishing, opening, and " +
 	"merging changes is performed by the caller-owned --review-adapter " +
-	"executable that Taskrail invokes."
+	"executable that Taskrail invokes.\n\n" +
+	"A --workspace-root must belong to you, give no access to others " +
+	"(chmod 700), and have no symbolic link in its path. With " +
+	"--keep-workspaces failure, unpublished work stays in a worker or " +
+	"integration workspace; with never, all workspaces are deleted and " +
+	"unpublished work can be lost. " +
+	"At an effective width of one, " +
+	"--workspace-root, --clone-depth, --keep-workspaces, --delivery, " +
+	"--review-adapter, and --review-protocol are refused.\n\n" +
+	"Without --timeout, a child that hangs blocks the loop until you " +
+	"interrupt it. --max-review-rounds only changes the limit that the prompt " +
+	"gives the agent; Taskrail does not count reviews. A replacement prompt is " +
+	"refused without --allow-prompt-override-sha256."
 
 func newLoopCmd() *cobra.Command {
 	var input taskrail.LoopInvocation
@@ -132,18 +146,18 @@ func newLoopCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&input.DryRun, "dry-run", false, "report the selected task without launching a child")
 	cmd.Flags().IntVar(&input.MaxIterations, "max-iterations", 1, "maximum tasks to run")
 	input.Parallel, input.CloneDepth, input.KeepWorkspaces, input.Delivery = 1, "1", "failure", "local"
-	cmd.Flags().Var(&parallel, "parallel", "concurrently executed isolated tasks")
-	cmd.Flags().Var(&workspaceRoot, "workspace-root", "existing private root for parallel workspaces")
+	cmd.Flags().Var(&parallel, "parallel", "concurrently executed isolated tasks; experimental above one")
+	cmd.Flags().Var(&workspaceRoot, "workspace-root", "existing private directory outside the repository for parallel workspaces; always refused on Windows (default the temporary directory of the system)")
 	cmd.Flags().Var(&cloneDepth, "clone-depth", "parallel clone depth or full")
-	cmd.Flags().Var(&keepWorkspaces, "keep-workspaces", "parallel workspace retention")
-	cmd.Flags().Var(&delivery, "delivery", "parallel delivery mode")
-	cmd.Flags().Var(&reviewAdapter, "review-adapter", "caller-owned review delivery adapter")
+	cmd.Flags().Var(&keepWorkspaces, "keep-workspaces", "parallel workspaces to keep: never, failure, or always")
+	cmd.Flags().Var(&delivery, "delivery", "parallel delivery mode: local or review; review is experimental")
+	cmd.Flags().Var(&reviewAdapter, "review-adapter", "caller-owned review delivery adapter (required for --delivery review)")
 	cmd.Flags().Var(&reviewProtocol, "review-protocol", "opt into checked-combined-v1 review delivery")
 	cmd.Flags().Var(&check, "check", "caller-owned read-only gate executable (required for effective parallel width >1)")
 	cmd.Flags().StringVar(&input.AllowPromptOverrideSHA256, "allow-prompt-override-sha256", "", "authorize an exact replacement prompt template")
-	cmd.Flags().IntVar(&maxReviewRounds, "max-review-rounds", 0, "override implementation review rounds (1-2)")
-	cmd.Flags().DurationVar(&timeout, "timeout", 0, "per-child timeout (required for --delivery review)")
-	cmd.Flags().StringVar(&input.ResultFile, "result-file", "", "publish the terminal machine envelope outside the repository (required for --delivery review)")
+	cmd.Flags().IntVar(&maxReviewRounds, "max-review-rounds", 0, "override implementation review rounds, 1 or 2 (default implementation_review_max_rounds in .taskrail/config.yml, 1 unless changed)")
+	cmd.Flags().DurationVar(&timeout, "timeout", 0, "separate time limit for each child, check, and review adapter call (required for --delivery review)")
+	cmd.Flags().StringVar(&input.ResultFile, "result-file", "", "publish the terminal machine envelope to a new file outside the repository (required for --delivery review)")
 	addMachineJSONFlag(cmd)
 	return cmd
 }
