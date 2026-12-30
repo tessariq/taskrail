@@ -3,6 +3,14 @@ The active specification is {{ACTIVE_SPEC_VERSION}} at {{ACTIVE_SPEC_PATH}}.
 The implementation-review maximum is {{IMPLEMENTATION_REVIEW_MAX_ROUNDS}} and
 storage mode is {{STORAGE_MODE}}.
 
+Run every Taskrail command with the executable that the environment variable
+`TASKRAIL` names, if it is set and not empty. Otherwise, use the repository's
+documented Taskrail binary invocation. If that is `taskrail`,
+`"${TASKRAIL:-taskrail}" status` covers both cases in a POSIX shell. In
+PowerShell, use `& $env:TASKRAIL status` for the first case. This prompt writes
+`taskrail` for short. A loop sets the variable and refuses state changes from
+any other copy, even an identical one on `PATH`.
+
 Use `taskrail task show {{TASK_ID}} --json` and `taskrail spec show
 {{ACTIVE_SPEC_VERSION}} --json` to inspect managed bytes; do not read logical
 paths directly. Read repository instructions, the selected task, its dependencies,
@@ -22,9 +30,8 @@ slice when the task bundles independently useful outcomes, fragments one
 outcome, or leaves integration ownership unclear. Do not rewrite scope after
 lifecycle work begins.
 
-Use the repository's documented Taskrail binary invocation. Before every
-Taskrail state writer, run the source-checkout freshness guard when the
-repository provides one; stop and apply its named remedy if it fails. Pass
+Before every Taskrail state writer, run the source-checkout freshness guard when
+the repository provides one; stop and apply its named remedy if it fails. Pass
 `--json` to every consumed Taskrail command, parse its common result envelope,
 and check command and writer exits. Start the selected task. Implement the
 smallest safe change; begin

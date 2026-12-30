@@ -42,8 +42,10 @@ In the commands, replace `T-001-add-a-login-page` with the full ID of your task,
    directory of the repository, and **writes the prompt to its standard input**. The agent
    must start, complete, and verify the task, and **leave exactly one new commit** on
    top of the current one, with nothing uncommitted. The prompt describes the task and
-   these lifecycle steps. For Taskrail commands, the agent can use the program that
-   `$TASKRAIL` names.
+   these lifecycle steps. For every Taskrail command that changes state, the agent
+   **must use the program that `$TASKRAIL` names**. The loop refuses any other copy, even
+   an identical `taskrail` on `PATH`. The built-in prompt says so; a
+   [replacement](#replacement-prompts) must say it too.
 
 4. Read the result.
 
@@ -502,6 +504,11 @@ To replace a prompt, write the complete new template to
 with local storage. With committed storage, commit the file, because a loop refuses a
 dirty worktree. Every loop uses `task-implementation`; a parallel loop also uses
 `loop-integration`.
+
+A replacement for `task-implementation` must tell the agent to run Taskrail as
+`"${TASKRAIL:-taskrail}"`, with the quotes, or as `& $env:TASKRAIL` in PowerShell. In one
+for `loop-integration`, use `taskrail` from `PATH`, and only for commands that read:
+`$TASKRAIL` is empty there, and commands that write are refused.
 
 A replacement requires its exact template SHA-256 through
 `--allow-prompt-override-sha256`; `taskrail prompt show <prompt-id> --json` reports it

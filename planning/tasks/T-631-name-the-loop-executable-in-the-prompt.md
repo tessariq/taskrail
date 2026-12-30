@@ -1,11 +1,16 @@
 ---
 id: T-631-name-the-loop-executable-in-the-prompt
 title: Name the loop executable in the implementation prompt
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#task-implementation-prompt
 dependencies: []
-updated_at: "2026-12-30T00:29:14Z"
+updated_at: "2026-12-30T01:03:35Z"
+completion_id: "b89537267aad1461b812e0b3b9da0c47"
+last_verification_id: "a240c8d9d8e751d4ae32363cb678863c"
+last_verification_result: pass
+last_verified_at: "2026-12-30T01:03:35Z"
+last_verified_completion_id: "b89537267aad1461b812e0b3b9da0c47"
 ---
 
 # T-631-name-the-loop-executable-in-the-prompt Name the loop executable in the implementation prompt
@@ -31,3 +36,6 @@ Outcome: a loop child that follows the built-in prompt literally uses the execut
 - Real CLI: a scripted child that takes its command from the rendered prompt completes a sequential loop and a parallel worker, in committed and local storage. The control with `taskrail` from `PATH` is still refused.
 
 ## Implementation Notes
+
+- 2026-12-30T01:03:34Z: The built-in task-implementation prompt names the TASKRAIL executable before its first command, with a POSIX and a PowerShell form, and falls back to the documented invocation. docs/loop.md says must, and says what replacement prompts need.
+- 2026-12-30T01:03:35Z: verification pass id a240c8d9d8e751d4ae32363cb678863c previous none completion b89537267aad1461b812e0b3b9da0c47

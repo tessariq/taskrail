@@ -77,6 +77,8 @@ All notable user-visible changes to Taskrail will be documented in this file.
   of a tracked file with `git update-index --skip-worktree` or `--assume-unchanged`. The reason
   names the file. Before, the loop reported success although no commit contained the edit. Your
   own flags and sparse checkouts do not stop a loop unless the child changes what you hid.
+- The built-in `task-implementation` prompt tells the agent to run Taskrail through `$TASKRAIL`
+  if it is set. Before, it did not say so, and `loop` refused changes by `taskrail` from `PATH`.
 - `loop` works with `rerere.enabled=true` in your Git configuration. Before, every parallel
   loop ended as `batch_failed`, and a sequential loop could end as `invalid_postflight`
   after its commit, usually the first one in a repository. Parallel `loop` does not use

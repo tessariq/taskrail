@@ -175,6 +175,9 @@ func TestTaskImplementationPromptDefinesLifecycleCompleteWorkflow(t *testing.T) 
 		name string
 		want string
 	}{
+		// T-631: a loop refuses writes from any other copy. The rule must precede the first command.
+		{"loop executable", "storage mode is committed. Run every Taskrail command with the executable that the environment variable `TASKRAIL` names, if it is set and not empty. Otherwise, use the repository's documented Taskrail binary invocation."},
+		{"executable syntax", "If that is `taskrail`, `\"${TASKRAIL:-taskrail}\" status` covers both cases in a POSIX shell. In PowerShell, use `& $env:TASKRAIL status` for the first case. This prompt writes `taskrail` for short."},
 		{"managed reads", "Use `taskrail task show T-001-implement --json` and `taskrail spec show v0.1.0 --json` to inspect managed bytes; do not read logical paths directly."},
 		{"sizing", "Before `start`, apply the outcome-focused sizing rubric: require one independently meaningful outcome, a bounded observable result, explicit dependencies and operator gates, and clear integrated-behavior ownership."},
 		{"replan", "Stop for reviewed decomposition or clarification rather than implement an arbitrary slice when the task bundles independently useful outcomes, fragments one outcome, or leaves integration ownership unclear."},
