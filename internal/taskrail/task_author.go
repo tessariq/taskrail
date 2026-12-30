@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -221,6 +222,9 @@ func validateTaskAuthorProposal(data []byte) error {
 	if len(lines) > 0 && lines[0] == "---" {
 		return fmt.Errorf("body proposal contains frontmatter")
 	}
+	if err := refuseOpenFence("body proposal", string(data)); err != nil {
+		return err
+	}
 	expected := []string{"Description", "Acceptance", "Verification Notes"}
 	seen := make([]int, 0, len(expected))
 	for i, line := range lines {
@@ -267,7 +271,7 @@ func authorTaskBytes(before []byte, taskID string, proposal []byte) ([]byte, str
 	if err != nil {
 		return nil, "", err
 	}
-	sectionStart, notesStart, err := authorableTaskSectionBounds(body, newline, taskID)
+	sectionStart, notesStart, err := authorableTaskSectionBounds(body, taskID, strings.Count(frontmatter, "\n"))
 	if err != nil {
 		return nil, "", err
 	}
@@ -285,19 +289,27 @@ func authorTaskBytes(before []byte, taskID string, proposal []byte) ([]byte, str
 	return after, parsed, err
 }
 
+var markdownLineBreak = regexp.MustCompile(`\r\n|\r|\n`)
+
 // authorableTaskSectionBounds finds only real level-two headings, rejecting a
 // target where an unrelated heading would otherwise be silently deleted.
-func authorableTaskSectionBounds(body, newline, taskID string) (int, int, error) {
-	rawLines := strings.Split(body, newline)
-	safeLines := markdownLinesWithoutFencedContent(strings.ReplaceAll(body, "\r\n", "\n"))
+// linesBefore counts the file's lines above body.
+func authorableTaskSectionBounds(body, taskID string, linesBefore int) (int, int, error) {
+	// The breaks that normalizeNewlines replaces, so that they fit the scanned lines
+	// also in a file that mixes them.
+	breaks := markdownLineBreak.FindAllStringIndex(body, -1)
+	safeLines, openFenceLine := scanMarkdownFences(normalizeNewlines(body))
 	expected := []string{"Description", "Acceptance", "Verification Notes", "Implementation Notes"}
 	positions := make([]int, len(expected))
 	for i := range positions {
 		positions[i] = -1
 	}
 	offset := 0
-	for i, raw := range rawLines {
-		level, heading := markdownATXHeading(safeLines[i])
+	for i, line := range safeLines {
+		if i > 0 {
+			offset = breaks[i-1][1]
+		}
+		level, heading := markdownATXHeading(line)
 		if level == 2 {
 			match := -1
 			for j, want := range expected {
@@ -315,13 +327,12 @@ func authorableTaskSectionBounds(body, newline, taskID string) (int, int, error)
 				return 0, 0, fmt.Errorf("task %s has a level-two heading between Description and Implementation Notes", taskID)
 			}
 		}
-		offset += len(raw)
-		if i < len(rawLines)-1 {
-			offset += len(newline)
-		}
 	}
 	for i, position := range positions {
 		if position < 0 {
+			if openFenceLine > 0 {
+				return 0, 0, openFenceError(fmt.Sprintf("task %s does not contain authorable section %q; its file", taskID, expected[i]), linesBefore+openFenceLine)
+			}
 			return 0, 0, fmt.Errorf("task %s does not contain authorable section %q", taskID, expected[i])
 		}
 		if i > 0 && positions[i-1] >= position {

@@ -1,11 +1,16 @@
 ---
 id: T-633-refuse-an-open-code-fence-in-a-task
 title: Refuse an open code fence in a task body
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#outcome-focused-task-authoring
 dependencies: []
-updated_at: "2026-12-30T00:29:17Z"
+updated_at: "2026-12-30T01:22:02Z"
+completion_id: "f9d92b4a4443be6544aee4234cf97f4b"
+last_verification_id: "dd8b8ebca1164ddeffb481e4d56fab5b"
+last_verification_result: pass
+last_verified_at: "2026-12-30T01:22:02Z"
+last_verified_completion_id: "f9d92b4a4443be6544aee4234cf97f4b"
 ---
 
 # T-633-refuse-an-open-code-fence-in-a-task Refuse an open code fence in a task body
@@ -31,3 +36,6 @@ Outcome: a body that Taskrail accepts does not make a loop reject correct work b
 - Real CLI: author each form, then run a one-task loop on every accepted body.
 
 ## Implementation Notes
+
+- 2026-12-30T01:22:01Z: task author, review publish --type decomposition, and the reviewed import refuse a body with an open code fence and name its line. task author also keeps all Implementation Notes of a file with mixed line endings.
+- 2026-12-30T01:22:02Z: verification pass id dd8b8ebca1164ddeffb481e4d56fab5b previous none completion f9d92b4a4443be6544aee4234cf97f4b

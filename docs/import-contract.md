@@ -178,10 +178,10 @@ compatibility schema. Each reviewed task requires one exact body
 containing exactly one non-empty `## Description`, `## Acceptance`, and
 `## Verification Notes` section in that order. One optional
 `## Implementation Notes` section may appear only last and may be empty. Other
-H2s, duplicates, and reordering are rejected; H3+ detail and fenced examples are
-allowed. Decoding and apply preserve exact body bytes, including CRLF and
-whitespace. V2 task objects also forbid loop-policy members and remain implicitly
-held.
+H2s, duplicates, reordering, and a code fence that is never closed are rejected;
+H3+ detail and closed fenced examples are allowed. Decoding and apply preserve
+exact body bytes, including CRLF and whitespace. V2 task objects also forbid
+loop-policy members and remain implicitly held.
 
 The selected post-spec review subject must use its schema-2 declared-round
 manifest. Schema-1 post-spec bundles remain readable as historical records, but

@@ -206,6 +206,8 @@ func TestValidateReviewedBodyRequiresExactOrderedSections(t *testing.T) {
 		{"content after implementation", "## Description\n\nD.\n\n## Acceptance\n\nA.\n\n## Verification Notes\n\nV.\n\n## Implementation Notes\n\nI.\n\n## Other\n\nNo.", "unrelated H2"},
 		{"empty description", "## Description\n\n## Acceptance\n\nA.\n\n## Verification Notes\n\nV.", "is empty"},
 		{"duplicate implementation", "## Description\n\nD.\n\n## Acceptance\n\nA.\n\n## Verification Notes\n\nV.\n\n## Implementation Notes\n\n## Implementation Notes\n", "exactly one"},
+		{"open fence hiding sections", "## Description\n\n```sh\ngo test\n\n## Acceptance\n\nA.\n\n## Verification Notes\n\nV.", "code fence at line 3 "},
+		{"open fence after a lone CR", "## Description\n\nD.\r```sh\ngo test\n\n## Acceptance\n\nA.\n\n## Verification Notes\n\nV.", "code fence at line 4 "},
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {

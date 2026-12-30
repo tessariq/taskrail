@@ -66,7 +66,8 @@ file, a note or reason of one line that alone would read as a verification recor
 is quoted too.
 
 Text that an older version wrote into a task file is not changed, so a heading or
-an open code fence in it can still affect that task. An older `STATE.md` with a
+an open code fence in it can still affect that task
+([close an open fence](#applying-a-reviewed-task-body)). An older `STATE.md` with a
 block reason of more than one line, or with `## Notes` in a reason or title, gets
 its new form from the next command that writes `STATE.md`. Until then `repair`
 reports the difference, and `repair --apply` fixes it.
@@ -850,12 +851,29 @@ taskrail task author T-215-apply-reviewed-bodies --body reviewed-body.md --expec
 The proposal is repository-relative UTF-8 Markdown containing exactly non-empty
 `## Description`, `## Acceptance`, and `## Verification Notes` sections in that
 order. It cannot contain frontmatter, an H1, `## Implementation Notes`, another
-level-two heading, or reside under `planning/artifacts/`. Apply takes the writer
-lock and rechecks the target bytes and `todo` status before atomically replacing
-only those sections. Frontmatter, the H1, and Implementation Notes remain exact;
-`STATE.md` is not rewritten. Dry run and apply report the same candidate SHA-256
+level-two heading, or reside under `planning/artifacts/`. A code fence that is never
+closed is refused with `invalid_proposal` and the line where it opens, because it
+would hide the headings after it. `review publish --type decomposition` and the
+reviewed import refuse such a body too. Apply takes the writer lock and rechecks
+the target bytes and `todo` status before atomically replacing only those sections.
+Frontmatter, the H1, and Implementation Notes remain exact; `STATE.md` is not
+rewritten. Dry run and apply report the same candidate SHA-256
 values and unified diff, while a stale digest or concurrent edit refuses without
 writing.
+
+Put an opening fence on its own line, indented by at most three spaces. Taskrail does
+not see one that follows a list marker, as in ``- ```sh``. It then takes the closing
+fence for an opening one, so it can refuse the body, also for a missing section.
+
+A task file that already has an open fence, for example from an older version, stays
+readable and is not changed. `validate` does not report it, but a loop can reject
+correct work on it with `selected_task_mutation`. Before you start the task, close the
+fence in the task file with an editor: after the last line of the code, add a line with
+the same characters, at least as many as open it. If the opening fence follows a list
+marker, do not add a line, but move that fence to its own line. Then run
+`taskrail validate`, and with committed storage commit the file. `task author` cannot
+make this repair if the fence hides a section heading; it then names the line in the
+file.
 
 ## Releasing interrupted active work
 

@@ -304,6 +304,11 @@ All notable user-visible changes to Taskrail will be documented in this file.
   `validate` fail, a `loop` reject finished work, or `verify` refuse a follow-up.
   Text of more than one line is now written as a quote. `## Notes` in a block
   reason or task title no longer removes sections from `STATE.md`.
+- `task author`, `review publish --type decomposition`, and the reviewed import refuse a
+  task body with a code fence that is never closed, and name its line. Before, `validate`
+  passed, and then a `loop` rejected finished work as `selected_task_mutation`.
+- `task author` keeps all Implementation Notes of a task file with mixed line endings. Before,
+  applying LF bodies twice to a CRLF task could delete the heading and notes without a message.
 - A `loop` no longer ends as a success when a sequential child, a `--check`, or the
   aggregate child replaced, edited, or deleted its staged executable (`$TASKRAIL`). It
   reports `executable_changed` once and releases the mutation lock. Before, it could

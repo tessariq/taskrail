@@ -1,7 +1,9 @@
 package taskrail
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,7 +78,8 @@ func TestTaskAuthorRefusesInvalidProposalAndStaleDigestWithoutWriting(t *testing
 		digest   string
 		code     string
 	}{
-		{"extra heading", "## Description\n\nBody.\n\n## Acceptance\n\n- Works.\n\n## Verification Notes\n\n- Test.\n\n## Other\n\nNo.\n", strings.Repeat("a", 64), MachineCodeInvalidProposal},
+		{"open fence", "## Description\n\nBody.\n\n## Acceptance\n\n- Works.\n\n## Verification Notes\n\n```sh\ngo test\n", "", MachineCodeInvalidProposal},
+		{"extra heading", "## Description\n\nBody.\n\n## Acceptance\n\n- Works.\n\n## Verification Notes\n\n- Test.\n\n## Other\n\nNo.\n", "", MachineCodeInvalidProposal},
 		{"stale digest", "## Description\n\nBody.\n\n## Acceptance\n\n- Works.\n\n## Verification Notes\n\n- Test.\n", strings.Repeat("a", 64), MachineCodeWriteConflict},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -89,17 +92,16 @@ func TestTaskAuthorRefusesInvalidProposalAndStaleDigestWithoutWriting(t *testing
 			before := mustReadFile(t, taskPath)
 			proposal := filepath.Join(repo, "proposal.md")
 			writeFile(t, proposal, test.proposal)
-			digest := test.digest
-			if test.name == "extra heading" {
-				digest = digestRaw(before)
-			}
+			digest := cmp.Or(test.digest, digestRaw(before))
 			svc, err := NewService(repo)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = svc.TaskAuthor(TaskAuthorInput{TaskID: "T-215-author", BodyPath: "proposal.md", ExpectSHA256: digest})
-			if err == nil || MachineFailureFor(err).Code != test.code {
-				t.Fatalf("TaskAuthor error = %v, code = %q, want %q", err, MachineFailureFor(err).Code, test.code)
+			for _, dryRun := range []bool{true, false} {
+				_, err = svc.TaskAuthor(TaskAuthorInput{TaskID: "T-215-author", BodyPath: "proposal.md", ExpectSHA256: digest, DryRun: dryRun})
+				if err == nil || MachineFailureFor(err).Code != test.code {
+					t.Fatalf("TaskAuthor(dry run %t) error = %v, code = %q, want %q", dryRun, err, MachineFailureFor(err).Code, test.code)
+				}
 			}
 			if got := mustReadFile(t, taskPath); string(got) != string(before) {
 				t.Fatalf("task changed after refusal:\n%s", got)
@@ -345,6 +347,72 @@ sentinel_marker: original
 	}
 	if got := string(mustReadFile(t, sentinel)); !strings.Contains(got, "sentinel_marker: externally-updated") {
 		t.Fatalf("TaskAuthor overwrote the external task bytes:\n%s", got)
+	}
+}
+
+// A body is accepted only if the headings after it stay headings for the readers
+// that share the fence rule, such as the loop's check of the selected task (T-633).
+func TestValidateTaskAuthorProposalJudgesFencesAsMarkdown(t *testing.T) {
+	const proposal = "## Description\n\n%s\n\n## Acceptance\n\n- Works.\n\n## Verification Notes\n\n- Test.\n"
+	for _, test := range []struct {
+		name        string
+		description string
+		openLine    int
+	}{
+		{"backticks", "```sh\ngo test\n```", 0},
+		{"tildes", "~~~\ngo test\n~~~", 0},
+		{"longer closing fence", "```\ngo test\n`````", 0},
+		{"shorter fence inside", "````md\n```sh\n````", 0},
+		{"other fence inside", "~~~\n```\n~~~", 0},
+		{"indented by three", "   ```\n   go test\n   ```", 0},
+		{"indented by four is code", "    ```sh", 0},
+		{"backtick in the info string", "```no fence```", 0},
+		{"never closed", "```sh\ngo test", 3},
+		{"never closed with CRLF", "~~~\r\ngo test\r\n", 3},
+		{"never closed after a lone CR", "- Run:\r```sh\rgo test\n", 4},
+		{"shorter closing fence", "````\ngo test\n```", 3},
+		{"closed by the other character", "```\ngo test\n~~~", 3},
+		{"text after the closing fence", "```\ngo test\n``` end", 3},
+		{"closing fence indented by four", "```\ngo test\n    ```", 3},
+		{"second fence open", "```\na\n```\n\n   ~~~\nb", 7},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := validateTaskAuthorProposal(fmt.Appendf(nil, proposal, test.description))
+			if test.openLine == 0 {
+				if err != nil {
+					t.Fatalf("closed body refused: %v", err)
+				}
+				return
+			}
+			if want := fmt.Sprintf("code fence at line %d ", test.openLine); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("error = %v, want containing %q", err, want)
+			}
+		})
+	}
+}
+
+func TestTaskAuthorNamesTheOpenFenceThatHidesTargetSections(t *testing.T) {
+	const task = "---\nid: T-1-a\n---\n\n# T-1-a A\n\n## Description\n\nBody.\r```sh\ngo test\n\n## Acceptance\n\n- Works.\n"
+	_, _, err := authorTaskBytes([]byte(task), "T-1-a", []byte("## Description\n"))
+	if err == nil || !strings.Contains(err.Error(), "code fence at line 10 ") {
+		t.Fatalf("error = %v, want the line in the task file", err)
+	}
+}
+
+// An LF body in a CRLF task leaves both line breaks in the file. Authoring it again
+// then cut inside Implementation Notes, which lost notes and could open a fence (T-633).
+func TestTaskAuthorKeepsNotesOfATaskWithMixedLineBreaks(t *testing.T) {
+	notes := "## Implementation Notes\r\n\r\n```\r\n" + strings.Repeat("- Kept.\r\n", 20) + "```\r\n"
+	task := []byte("---\r\nid: T-1-a\r\n---\r\n\r\n# T-1-a A\r\n\r\n## Description\r\n\r\nD.\r\n\r\n## Acceptance\r\n\r\nA.\r\n\r\n## Verification Notes\r\n\r\nV.\r\n\r\n" + notes)
+	for run := 1; run <= 2; run++ {
+		var err error
+		task, _, err = authorTaskBytes(task, "T-1-a", []byte("## Description\n\nD.\n\n## Acceptance\n\nA.\n\n## Verification Notes\n\nV.\n"))
+		if err != nil {
+			t.Fatalf("run %d: %v", run, err)
+		}
+		if !strings.HasSuffix(string(task), notes) {
+			t.Fatalf("run %d changed the notes:\n%q", run, task)
+		}
 	}
 }
 

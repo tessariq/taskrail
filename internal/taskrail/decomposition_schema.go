@@ -778,6 +778,9 @@ func validateReviewedBody(body, what string) error {
 	if len(lines) > 0 && lines[0] == "---" {
 		return fmt.Errorf("%s body contains frontmatter", what)
 	}
+	if err := refuseOpenFence(what+" body", body); err != nil {
+		return err
+	}
 	for i, line := range lines {
 		level, _ := markdownATXHeading(line)
 		setextCandidate := i > 0 && markdownSetextTextCandidate(lines[i-1])
