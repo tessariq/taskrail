@@ -135,6 +135,7 @@ dependencies:
     - T-635-finish-the-user-texts-for-v0-5-0
     - T-615-refuse-a-new-file-that-a-child-excludes
     - T-626-complete-the-loop-help-and-skill
+    - T-641-quote-the-taskrail-command-in-the-skills
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail

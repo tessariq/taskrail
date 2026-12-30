@@ -11,6 +11,7 @@ dependencies:
     - T-632-accept-ordinary-words-in-local-commits
     - T-633-refuse-an-open-code-fence-in-a-task
     - T-634-complete-the-built-in-prompts-and-skills
+    - T-641-quote-the-taskrail-command-in-the-skills
 updated_at: "2026-12-30T00:29:20Z"
 ---
 
