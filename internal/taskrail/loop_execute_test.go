@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -107,28 +109,45 @@ func reworkTask(t *testing.T, svc *Service, taskID string) string {
 }
 
 // Validation accepts a missing report, so the workspace that claims a fresh pass
-// must itself insist on the report (T-491). The same child hides an edit from Git
-// status, which must be a reason of its own (T-609).
+// must itself insist on the report (T-491). The same child hides an edit and a new
+// file from Git status, which must be reasons of their own (T-609, T-615).
 func TestLoopExecuteRefusesPassWithoutItsFreshReport(t *testing.T) {
 	clearLoopChildEnvironment(t)
 	t.Setenv("GO_WANT_LOOP_CHILD", "1")
 	binary := buildTaskrailExecutable(t)
+	config := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(config, "missing"))
+	t.Setenv("XDG_CONFIG_HOME", config)
 	previous := loopExecutablePath
-	loopExecutablePath = func() (string, error) { return binary, nil }
 	t.Cleanup(func() { loopExecutablePath = previous })
 	check := passingLoopCheck(t)
 	t.Setenv("LOOP_CHILD_HIDE_EDIT", "README.md")
-	namesHiddenEdit := func(violations []MachineViolation) bool {
-		return slices.ContainsFunc(violations, func(violation MachineViolation) bool {
-			return violation.Code == "delivery_dirty" && strings.Contains(violation.Message, `"README.md"`)
-		})
+	t.Setenv("LOOP_CHILD_HIDE_FILE", "helper.txt")
+	namesHidden := func(violations []MachineViolation) bool {
+		names := func(file string) bool {
+			return slices.ContainsFunc(violations, func(violation MachineViolation) bool {
+				return violation.Code == "delivery_dirty" && strings.HasSuffix(violation.Message, fmt.Sprintf(": %q", file))
+			})
+		}
+		return names("README.md") && names("helper.txt")
 	}
 	for _, width := range []int{1, 2} {
 		t.Run(fmt.Sprintf("parallel %d", width), func(t *testing.T) {
+			// The rule for the hidden file appears after the loop has started and before a worker
+			// has its clone. The child of another worker can be that early.
+			writeFile(t, filepath.Join(config, "git", "ignore"), "")
+			var once sync.Once
+			loopExecutablePath = func() (string, error) {
+				once.Do(func() { writeFile(t, filepath.Join(config, "git", "ignore"), "helper.txt\n") })
+				return binary, nil
+			}
 			repo, svc := loopFixture(t)
 			for _, id := range []string{"T-001-ready", "T-002-ready"} {
 				writeTask(t, repo, id, "Ready", "todo", "high", "specs/v0.1.0.md#summary", nil)
 				setLoopPolicy(t, repo, id, "allow", "independent work")
+			}
+			if width == 2 { // clones do not have this setting
+				runGit(t, repo, "config", "core.excludesFile", filepath.Join(config, "of-the-source"))
 			}
 			t.Setenv("LOOP_CHILD_KEEP_ONLY_REPORT", reworkTask(t, svc, "T-001-ready"))
 			runGit(t, repo, "add", ".")
@@ -142,7 +161,7 @@ func TestLoopExecuteRefusesPassWithoutItsFreshReport(t *testing.T) {
 			}
 			if width == 1 {
 				if report.Outcome != "invalid_postflight" || report.LastIteration.LifecycleCandidate != nil || report.LastIteration.Check != nil ||
-					!hasLoopIntegrityCode(report.MutationViolations, "verification_report_missing") || !namesHiddenEdit(report.MutationViolations) {
+					!hasLoopIntegrityCode(report.MutationViolations, "verification_report_missing") || !namesHidden(report.MutationViolations) {
 					t.Fatalf("report = %+v, iteration = %+v", report, report.LastIteration)
 				}
 				return
@@ -151,9 +170,9 @@ func TestLoopExecuteRefusesPassWithoutItsFreshReport(t *testing.T) {
 				t.Fatalf("report = %+v", report)
 			}
 			for _, worker := range report.Parallel.Workers {
-				// For the second worker, the hidden edit is the only reason.
+				// For the second worker, the hidden files are the only reason.
 				if worker.Outcome != "invalid_postflight" || worker.CandidateCommit != nil || worker.Integrated ||
-					hasLoopIntegrityCode(worker.Violations, "verification_report_missing") != (worker.Task.TaskID == "T-001-ready") || !namesHiddenEdit(worker.Violations) {
+					hasLoopIntegrityCode(worker.Violations, "verification_report_missing") != (worker.Task.TaskID == "T-001-ready") || !namesHidden(worker.Violations) {
 					t.Fatalf("worker = %+v", worker)
 				}
 			}
@@ -391,12 +410,17 @@ func TestNextLoopIterationSnapshotAdvancesGitEvidence(t *testing.T) {
 		t.Fatalf("preflight: %v", err)
 	}
 	runGit(t, repo, "commit", "--allow-empty", "-m", "delivered first task")
+	writeFile(t, filepath.Join(repo, ".git", "info", "exclude"), "helper.txt\n")
 	after, err := svc.nextLoopIterationSnapshot(before)
 	if err != nil {
 		t.Fatalf("next iteration snapshot: %v", err)
 	}
 	if after.Git().Head == before.Git().Head || after.Git().Head == "" {
 		t.Fatalf("Git evidence did not advance: before=%+v after=%+v", before.Git(), after.Git())
+	}
+	// The rule of the first child may hide a file of the second (T-615).
+	if !reflect.DeepEqual(after.ignored, before.ignored) {
+		t.Fatalf("ignore rules = %+v, want those of the start %+v", after.ignored, before.ignored)
 	}
 }
 

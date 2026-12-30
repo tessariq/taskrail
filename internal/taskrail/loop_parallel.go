@@ -182,6 +182,9 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 		return LoopDiagnostic{}, err
 	}
 	maximum := s.frozenTaskNumericMaximum(snapshot)
+	// Clones do not have the configuration of the source, which may name another file. If
+	// Git cannot tell, the rules that the source uses stay.
+	_ = snapshot.ignored.readGlobal(plan.Workspace.Root)
 	ownership, err := s.beginLoopOwnership(ctx)
 	if err != nil {
 		return LoopDiagnostic{}, err
@@ -216,7 +219,7 @@ func (s *Service) loopParallelExecute(ctx context.Context, invocation LoopInvoca
 	}
 	root := owner.path
 	stdout, stderr := &lockedLoopWriter{w: os.Stdout}, &lockedLoopWriter{w: os.Stderr}
-	diagnostic.IterationsCompleted = s.loopParallelRunWorkers(ctx, invocation, plan, maximum, snapshot.prompt, root, &batch, stdout, stderr)
+	diagnostic.IterationsCompleted = s.loopParallelRunWorkers(ctx, invocation, plan, maximum, snapshot, root, &batch, stdout, stderr)
 
 	integrationRoot := filepath.Join(root, "integration")
 	if !batch.interrupted(ctx, "before its workers finished", nil) && hasParallelCandidate(batch.Workers) {

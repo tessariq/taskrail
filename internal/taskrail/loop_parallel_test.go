@@ -879,6 +879,11 @@ func runParallelLoopChild(conflictMode string) int {
 			return 94
 		}
 	}
+	if hidden := os.Getenv("LOOP_CHILD_HIDE_FILE"); hidden != "" {
+		if os.WriteFile(hidden, nil, 0o600) != nil {
+			return 94
+		}
+	}
 	commands := [][]string{
 		{os.Getenv("TASKRAIL"), "start", taskID},
 		{os.Getenv("TASKRAIL"), "complete", taskID, "--note", "parallel test"},

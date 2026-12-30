@@ -22,7 +22,7 @@ func (s *Service) sourceUntracked(ctx context.Context, options ...string) ([]str
 	if err != nil {
 		return nil, fmt.Errorf("list untracked files: %w", err)
 	}
-	return strings.FieldsFunc(output, func(r rune) bool { return r == 0 }), nil
+	return nulFields(output), nil
 }
 
 // refuseUntrackedLoss fails if a fast-forward from base to head would overwrite or

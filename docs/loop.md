@@ -321,9 +321,9 @@ In a sequential loop, the staged copy of Taskrail must also be unchanged.
 
 **A passing check does not prove that the commit is complete.** The check of a
 sequential loop runs in your worktree, so it also sees ignored files that the commit
-does not contain. If a child writes a new file and hides it with a rule in
-`.git/info/exclude`, the loop and its check can pass although the commit lacks the
-file. This is a known limit.
+does not contain. If the work needs a file that a committed `.gitignore` or one of your
+own ignore rules hides, the check passes there and fails in a clone. The loop stops only
+if the rule is new, see [scratch files](#scratch-files-of-a-child).
 
 A failed check stops with `check_failed` and non-zero exit; it is never retried.
 Taskrail preserves the delivered commit, completion, and verification. It does not
@@ -337,6 +337,38 @@ use the empty-byte digest. A setup/spawn failure has null exit and signal with a
 process violation. Inspect this evidence and the current repository before
 deciding on any recovery. Without `--check`, the sequential workflow is unchanged
 apart from the nullable evidence member.
+
+## Scratch files of a child
+
+**A child must not hide a new file with an ignore rule that no commit contains.** Such a
+file is missing from the commit, and `git status` does not show it. A sequential loop then
+stops with `invalid_postflight`, a parallel worker is not integrated, and `delivery_dirty`
+names the file. This covers a new rule in `.git/info/exclude` or in your global ignore
+file, also one that an earlier or parallel child of the same loop added, and a new or
+changed `.gitignore` that hides itself.
+
+A child can keep scratch files in these places:
+
+- a directory outside the repository
+- a path that a committed `.gitignore` ignores, also if the child commits the rule with
+  its work
+- a path that one of your own rules ignored before the loop started; for a parallel loop,
+  only your global ignore file counts, because clones lack the rules in `.git/info/exclude`
+- `planning/artifacts/`, for verification and manual-test evidence
+
+It can also delete them before it exits. A new rule that hides no new file does not stop a
+loop, and files from before the loop never count.
+
+Tools such as pytest and virtualenv put a `.gitignore` with the rule `*` into a directory
+of their own. A `.gitignore` that hides itself therefore counts only if its directory has
+tracked files. The loop does not notice a child that hides a whole new directory this way,
+or a new file in a submodule. A parallel loop can miss a rule if one child sets another
+`core.excludesFile` while the clone of another worker does not exist yet. The loop also
+misses a file if the child changes a `.gitignore` from before the loop that hides itself
+and adds a new rule for its directory elsewhere.
+
+After `child_failed`, the report does not name hidden files, and the next loop takes them
+for yours.
 
 ## Parallel clone frontier
 
@@ -611,7 +643,7 @@ explanation:
   select or prepare the next task. `source_drift` says that the source changed during
   the batch.
 - `delivery_dirty` says that the child left changes that its commit does not contain.
-  Usually `git status` shows them. If the message names files, `skip-worktree` or
+  Usually `git status` shows them. If the message names edited files, `skip-worktree` or
   `assume-unchanged` hides the changes from `git status`, and `git.clean` can be `true`.
   In the root directory of the repository, or of the retained workspace of a parallel
   worker, run
@@ -623,6 +655,11 @@ explanation:
   stop a loop. A sequential loop stops if such a file has other content after the child,
   whoever changed it. If the message says that the child replaced local edits, your
   earlier edit is gone from the file, and Taskrail has no copy of it.
+  If the message names new files, an ignore rule hides them. `git check-ignore -v <file>`
+  shows the rule. Remove it, then commit or delete the files, also before the next loop,
+  which otherwise takes the rule for yours. If they are personal settings that your agent
+  wrote with a rule in your global ignore file, you can keep both and start the loop again.
+  See [scratch files](#scratch-files-of-a-child).
 - `postflight_evidence_missing` says that part of the repository could not be read at
   some point. If the last look at Git state failed, `git.clean` is `false` and means
   "not confirmed"; otherwise it says what the loop saw. If `git.descendant` is `false`

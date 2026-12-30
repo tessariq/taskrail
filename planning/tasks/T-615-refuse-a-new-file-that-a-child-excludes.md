@@ -1,11 +1,16 @@
 ---
 id: T-615-refuse-a-new-file-that-a-child-excludes
 title: Refuse a new file that a child hides with an exclude rule
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-28T23:33:00Z"
+updated_at: "2026-12-30T02:12:54Z"
+completion_id: "e5997916e93da82e8ae1f000e819d32f"
+last_verification_id: "313bc95b277d57d44aa663e1fb981bb8"
+last_verification_result: pass
+last_verified_at: "2026-12-30T02:12:54Z"
+last_verified_completion_id: "e5997916e93da82e8ae1f000e819d32f"
 ---
 
 # T-615-refuse-a-new-file-that-a-child-excludes Refuse a new file that a child hides with an exclude rule
@@ -39,3 +44,6 @@ Outcome: a loop does not report success while its child hides a new file with an
 - Real CLI with a scripted child: the rule in `.git/info/exclude` and in the global ignore file, committed and local storage, with and without `--check`, and the control without a rule.
 
 ## Implementation Notes
+
+- 2026-12-30T02:12:52Z: A loop compares, after each child, the ignore rules and untracked files with those from its start. If a new rule in the exclude file, in the global ignore file, or in a .gitignore that hides itself among tracked files hides a new file, a sequential loop ends in invalid_postflight, a parallel worker is not integrated, and delivery_dirty names the file. Old rules and files, committed rules, tool directories, and planning/artifacts stop nothing. docs/loop.md says where a child can keep scratch files.
+- 2026-12-30T02:12:54Z: verification pass id 313bc95b277d57d44aa663e1fb981bb8 previous none completion e5997916e93da82e8ae1f000e819d32f

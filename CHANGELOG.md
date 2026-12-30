@@ -88,6 +88,12 @@ All notable user-visible changes to Taskrail will be documented in this file.
 - The packaged skills work with another `planning_dir`: `taskrail-decompose` and `taskrail-repair`
   no longer name `planning/` in a command. `taskrail-gap` sends a reviewed batch through
   `taskrail-decompose`. Before, it named an import command that refuses such a batch.
+- `loop` stops with `invalid_postflight`, and a parallel worker fails, if the child hides a new
+  file with a new rule in `.git/info/exclude`, in your global ignore file, or in a `.gitignore`
+  that hides itself among tracked files. The reason names the file. Before, the loop and its
+  `--check` passed although the commit lacked the file. Ignored files from before the loop, files
+  that your own rules or a committed `.gitignore` ignore, and verification artifacts do not stop
+  a loop.
 - `loop` works with `rerere.enabled=true` in your Git configuration. Before, every parallel
   loop ended as `batch_failed`, and a sequential loop could end as `invalid_postflight`
   after its commit, usually the first one in a repository. Parallel `loop` does not use

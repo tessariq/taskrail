@@ -95,7 +95,7 @@ func differingFromEntries(root, entries string) ([]string, error) {
 	}
 	// A build may write untracked files into a submodule. See also submoduleEdit.
 	output, err := git("", "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=untracked")
-	return strings.FieldsFunc(output, func(r rune) bool { return r == 0 }), err
+	return nulFields(output), err
 }
 
 // hiddenEditFingerprint has no error, because git status does not read a flagged file.
