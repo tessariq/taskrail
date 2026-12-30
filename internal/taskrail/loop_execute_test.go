@@ -411,6 +411,7 @@ func TestNextLoopIterationSnapshotAdvancesGitEvidence(t *testing.T) {
 	}
 	runGit(t, repo, "commit", "--allow-empty", "-m", "delivered first task")
 	writeFile(t, filepath.Join(repo, ".git", "info", "exclude"), "helper.txt\n")
+	runGit(t, repo, "config", "user.name", "Agent") // the first child's identity must not become the operator's
 	after, err := svc.nextLoopIterationSnapshot(before)
 	if err != nil {
 		t.Fatalf("next iteration snapshot: %v", err)
@@ -421,6 +422,9 @@ func TestNextLoopIterationSnapshotAdvancesGitEvidence(t *testing.T) {
 	// The rule of the first child may hide a file of the second (T-615).
 	if !reflect.DeepEqual(after.ignored, before.ignored) {
 		t.Fatalf("ignore rules = %+v, want those of the start %+v", after.ignored, before.ignored)
+	}
+	if len(before.identities) != 2 || !slices.Equal(after.identities, before.identities) {
+		t.Fatalf("Git identities changed: before=%v after=%v", before.identities, after.identities)
 	}
 }
 
@@ -547,6 +551,7 @@ func TestLoopExecuteDeliversLocalLifecycleWithOneProductCommit(t *testing.T) {
 	source := realGitRepo(t)
 	repo := filepath.Join(t.TempDir(), "local-loop")
 	runGit(t, source, "worktree", "add", "-b", "local-loop", repo)
+	runGit(t, source, "config", "user.name", "Release Agent") // configured before the run, so not invented (T-632)
 	requireRecoveryDirectoryDurability(t, repo)
 	initialHead := strings.TrimSpace(gitOutput(t, repo, "rev-parse", "HEAD"))
 	initial := newTestService(t, repo, time.Now())

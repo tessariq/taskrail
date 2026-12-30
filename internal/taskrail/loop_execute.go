@@ -471,7 +471,7 @@ func (s *Service) nextLoopIterationSnapshot(previous LoopPreflightSnapshot) (Loo
 	// What was ignored stays that of the start, because an earlier child may have added
 	// a rule that hides a file of the next (T-615).
 	return LoopPreflightSnapshot{invocation: previous.Invocation(), inputs: inputs, git: git, ignored: previous.ignored,
-		storage: previous.Storage(), review: previous.Review(), lock: previous.Lock(), rootRefs: rootRefs, gitConfig: gitConfig, hidden: hidden, check: previous.check, prompt: previous.prompt}, nil
+		storage: previous.Storage(), review: previous.Review(), lock: previous.Lock(), rootRefs: rootRefs, gitConfig: gitConfig, hidden: hidden, check: previous.check, prompt: previous.prompt, identities: previous.identities}, nil
 }
 
 func (s *Service) authorizeLoopExecutionPrompts(snapshot LoopPreflightSnapshot, ids ...string) error {

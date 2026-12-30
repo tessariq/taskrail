@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-30T03:09:42Z"
+updated_at: "2026-12-31T18:15:49Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-634-complete-the-built-in-prompts-and-skills at 2026-12-30T01:47:29Z id 9b41f13402183914f0c56ea788f6ec53
-last_verification_id: 9b41f13402183914f0c56ea788f6ec53
-last_verified_completion_id: 08697fb3dd936ad6a6822291de457fef
+last_verification_result: pass for T-632-accept-ordinary-words-in-local-commits at 2026-12-31T18:15:49Z id 87c765576c27974e143cc59a4a0e11f7
+last_verification_id: 87c765576c27974e143cc59a4a0e11f7
+last_verified_completion_id: eed655d7c6725cff31852bcee4f3baa4
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-634-complete-the-built-in-prompts-and-skills at 2026-12-30T01:47:29Z id 9b41f13402183914f0c56ea788f6ec53
+- pass for T-632-accept-ordinary-words-in-local-commits at 2026-12-31T18:15:49Z id 87c765576c27974e143cc59a4a0e11f7
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 165
+- todo: 164
 - in_progress: 0
-- completed: 477
+- completed: 478
 - blocked: 0
 - cancelled: 0

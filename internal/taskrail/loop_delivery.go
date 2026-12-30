@@ -129,8 +129,12 @@ func validateLocalLoopDelivery(evidence loopDeliveryEvidence, delivery LoopDeliv
 	if loopDeliveryHasManagedPath(paths, evidence) {
 		return append(violations, loopDeliveryViolation("delivery_metadata_exposed", "local delivery commit contains Taskrail metadata"))
 	}
-	if loopDeliveryMetadataLeaks(evidence.Root, delivery.HeadAfter, evidence) {
-		return append(violations, loopDeliveryViolation("delivery_metadata_exposed", "local delivery commit metadata exposes Taskrail provenance"))
+	leak, err := loopDeliveryMetadataLeak(delivery.HeadAfter, evidence)
+	if err != nil {
+		return append(violations, loopDeliveryViolation("delivery_evidence_missing", "cannot inspect local delivery commit metadata"))
+	}
+	if leak != "" {
+		return append(violations, loopDeliveryViolation("delivery_metadata_exposed", "local delivery commit metadata names the plan, Taskrail, or an invented identity: "+leak))
 	}
 	if loopDeliveryHasUnexpectedProductPath(paths, evidence) {
 		return append(violations, loopDeliveryViolation("delivery_product_path_unexpected", "local delivery changed a product path outside frozen policy"))
@@ -189,44 +193,6 @@ func loopDeliveryTrackedPaths(root string) (map[string]bool, bool) {
 		return nil, false
 	}
 	return loopDeliveryPathSet(output), true
-}
-
-func loopDeliveryMetadataLeaks(root, commit string, evidence loopDeliveryEvidence) bool {
-	output, err := gitCommand(root, "show", "-s", "--format=%B%x1e%an <%ae>%x1e%cn <%ce>", commit)
-	if err != nil {
-		return true
-	}
-	metadata := strings.ToLower(output)
-	for _, value := range loopDeliveryMetadataTerms(evidence) {
-		if strings.Contains(metadata, value) {
-			return true
-		}
-	}
-	return false
-}
-
-func loopDeliveryMetadataTerms(evidence loopDeliveryEvidence) []string {
-	terms := map[string]bool{"taskrail": true, "agent": true, "delegation": true}
-	for _, value := range []string{evidence.SelectedTask, evidence.PlanningDir, evidence.VerifyDir} {
-		if value != "" {
-			terms[strings.ToLower(value)] = true
-		}
-	}
-	if storageRoot := evidence.Preflight.Storage().Root; storageRoot != "" && storageRoot != "." {
-		terms[strings.ToLower(storageRoot)] = true
-	}
-	for inputPath := range evidence.Preflight.Inputs() {
-		terms[strings.ToLower(inputPath)] = true
-	}
-	for inputPath := range evidence.PostflightInputs {
-		terms[strings.ToLower(inputPath)] = true
-	}
-	values := make([]string, 0, len(terms))
-	for term := range terms {
-		values = append(values, term)
-	}
-	sort.Strings(values)
-	return values
 }
 
 func loopDeliveryPathSet(output string) map[string]bool {

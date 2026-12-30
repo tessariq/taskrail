@@ -61,6 +61,7 @@ type LoopPreflightSnapshot struct {
 	ignored    loopIgnored
 	check      *LoopCheck
 	prompt     *loopFrozenPrompt // nil until execution freezes it (T-471)
+	identities []string          // see loopGitIdentities
 }
 
 type LoopGitSnapshot struct {
@@ -368,7 +369,7 @@ func (s *Service) LoopPreflight(invocation LoopInvocation) (LoopPreflightSnapsho
 	}
 	return LoopPreflightSnapshot{invocation: cloneLoopInvocation(invocation), inputs: cloneLoopBytes(inputs), git: cloneLoopGit(git),
 		storage: LoopStorageSnapshot{Mode: string(s.paths.Storage.Mode), Root: s.paths.Storage.Root},
-		review:  review, lock: LoopLockSnapshot{Available: true}, rootRefs: cloneLoopBytes(rootRefs), gitConfig: cloneLoopGitConfig(gitConfig), hidden: hidden, ignored: ignored, check: check}, nil
+		review:  review, lock: LoopLockSnapshot{Available: true}, rootRefs: cloneLoopBytes(rootRefs), gitConfig: cloneLoopGitConfig(gitConfig), hidden: hidden, ignored: ignored, check: check, identities: loopGitIdentities(s.paths.WorktreeRoot)}, nil
 }
 
 // ResolveLoopArguments makes the argument refusals that come before repository
