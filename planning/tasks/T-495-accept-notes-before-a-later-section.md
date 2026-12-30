@@ -28,6 +28,8 @@ The writers append a note at the end of the file, while the loop lets only a las
 Implementation Notes section grow. The child's commit stays on the branch, but the
 loop stops and does not count the task as delivered. New task files from Taskrail
 end with Implementation Notes and are not affected.
+The T-174 gate check found another effect of a later section: if an earlier verification failed,
+`complete` can leave a plan that `validate` rejects until the next passing `verify`.
 
 Outcome: a note that the CLI writes never makes the loop reject the task, wherever
 the Implementation Notes section is and however its heading is spelled.
@@ -36,6 +38,7 @@ the Implementation Notes section is and however its heading is spelled.
 
 - A one-task loop whose child completes with a plain note ends as `completed_pass` for a task file with a later section, and for each valid spelling of the heading.
 - A heading or contract section that a child adds or edits by hand is still `selected_task_mutation` in these files.
+- `complete` after a failed verification leaves a valid plan in these files.
 - A task file that ends with a standard Implementation Notes section gets the same bytes as before.
 
 ## Verification Notes

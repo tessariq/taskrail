@@ -128,6 +128,13 @@ dependencies:
     - T-611-match-the-first-examples-to-the-cli
     - T-619-name-new-skills-after-an-upgrade
     - T-630-keep-a-task-when-its-rename-is-killed
+    - T-631-name-the-loop-executable-in-the-prompt
+    - T-632-accept-ordinary-words-in-local-commits
+    - T-633-refuse-an-open-code-fence-in-a-task
+    - T-634-complete-the-built-in-prompts-and-skills
+    - T-635-finish-the-user-texts-for-v0-5-0
+    - T-615-refuse-a-new-file-that-a-child-excludes
+    - T-626-complete-the-loop-help-and-skill
 updated_at: "2026-09-09T14:07:00Z"
 last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
 last_verification_result: fail

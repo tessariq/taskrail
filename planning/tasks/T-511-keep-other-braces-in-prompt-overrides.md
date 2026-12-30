@@ -16,6 +16,9 @@ Bug, reported at 13417a4 by the final acceptance check. A prompt replacement tha
 contains `{{ no }}`, `{{name}}` or `${{ github.sha }}` passes `prompt show` but
 `prompt render` refuses it as malformed. The spec defines a token as `{{NAME}}` with
 upper-case letters, digits and underscores, and says that other braces are literal.
+A second gap, found by the T-174 gate check: a replacement with an unknown token such as `{{NOPE}}` is
+shown as valid by `prompt list` and `prompt show`, and a review can be published with it. Only
+`prompt render` refuses it.
 
 Outcome: a replacement may contain other double braces, such as workflow expressions.
 
@@ -23,7 +26,8 @@ Outcome: a replacement may contain other double braces, such as workflow express
 
 - Text in braces that does not match the token grammar is rendered unchanged.
 - An unknown token that matches the grammar is still refused.
-- `prompt show` and `prompt render` agree on which replacements are valid.
+- Review publication refuses a replacement that `prompt render` refuses.
+- `prompt list`, `prompt show`, and `prompt render` agree on which replacements are valid.
 
 ## Verification Notes
 
