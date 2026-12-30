@@ -16,7 +16,7 @@ Requires the installed `taskrail` binary on `PATH`.
 Before every command that can write tracked state, check whether the repository
 is the Taskrail source checkout (it contains both `Taskfile.yml` and
 `internal/toolchain/cmd/freshcheck`). If so, run `task taskrail:check`
-immediately before the writer. This checks the exact `${TASKRAIL:-taskrail}`
+immediately before the writer. This checks the exact `"${TASKRAIL:-taskrail}"`
 binary the workflow will invoke. If it fails, stop, apply the remedy it names,
 and rerun the guard; do not run the writer first. Installed adopter repositories
 do not contain the source helper and skip this source-only guard.
@@ -24,7 +24,7 @@ do not contain the source helper and skip this source-only guard.
 ## Flow
 
 1. Emit the prompt for the source and target:
-   `${TASKRAIL:-taskrail} import <source.md> --to <tasks|spec|planning> --emit-prompt`
+   `"${TASKRAIL:-taskrail}" import <source.md> --to <tasks|spec|planning> --emit-prompt`
    `--emit-prompt` is an exact-text exception because its prompt bytes are the
    workflow input, not a structured result.
 2. Follow that prompt and produce one compatibility ImportDraft v1 JSON object.
@@ -32,16 +32,16 @@ do not contain the source helper and skip this source-only guard.
    split independently useful results, merge file/layer/phase fragments that only
    establish one result, name the integrated-behavior owner, use real headings,
    and wire real dependencies and operator gates.
-   `${TASKRAIL:-taskrail} spec show <version> --anchors --json` lists the headings
-   of a versioned spec, and `${TASKRAIL:-taskrail} task loop list --json` lists the
+   `"${TASKRAIL:-taskrail}" spec show <version> --anchors --json` lists the headings
+   of a versioned spec, and `"${TASKRAIL:-taskrail}" task loop list --json` lists the
    existing task IDs. The optional legacy `body` member is accepted but ignored by
    v1 apply.
 3. Save your JSON to a file, e.g. `draft.json`.
-4. Apply it: `${TASKRAIL:-taskrail} import --apply draft.json --json`. The binary validates the draft
+4. Apply it: `"${TASKRAIL:-taskrail}" import --apply draft.json --json`. The binary validates the draft
    and writes spec/task files. Each task receives the standard outcome-focused
    Description, Acceptance, Verification Notes, and Implementation Notes
    scaffold. The scaffold is structural and does not certify semantic sizing.
-5. Review the created files. Run `${TASKRAIL:-taskrail} validate --json`.
+5. Review the created files. Run `"${TASKRAIL:-taskrail}" validate --json`.
 
 Apply publishes the validated draft as one repository-locked transaction. A
 source or destination race refuses with `write_conflict`; handled publication

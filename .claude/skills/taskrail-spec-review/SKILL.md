@@ -18,16 +18,16 @@ repository root.
 Before every command that can write tracked state, check whether the repository
 is the Taskrail source checkout (it contains both `Taskfile.yml` and
 `internal/toolchain/cmd/freshcheck`). If so, run `task taskrail:check`
-immediately before the writer. This checks the exact `${TASKRAIL:-taskrail}`
+immediately before the writer. This checks the exact `"${TASKRAIL:-taskrail}"`
 binary the workflow will invoke. If it fails, stop, apply the remedy it names,
 and rerun the guard; do not run the writer first. Installed adopter repositories
 do not contain the source helper and skip this source-only guard.
 
 ## Flow
 
-1. **Select an exact subject.** Run `${TASKRAIL:-taskrail} spec show <version> --json`
+1. **Select an exact subject.** Run `"${TASKRAIL:-taskrail}" spec show <version> --json`
    and consume its `path`, exact content, and reported `sha256`; do not reopen or
-   re-hash the logical or local-overlay path. Run `${TASKRAIL:-taskrail} status --json`
+   re-hash the logical or local-overlay path. Run `"${TASKRAIL:-taskrail}" status --json`
    and consume its exact `storage.artifacts_dir`. Choose one portable lowercase
    `<session-id>` and create its effectively ignored proposal directory
    `<proposal-dir>` beneath that reported transient directory at
@@ -57,10 +57,10 @@ do not contain the source helper and skip this source-only guard.
    `<proposal-dir>/round-<n>-<lens>.json`. For each lens, render its own prompt
    with the same selected version, proposal output file, and session, for
    example round 1:
-   `${TASKRAIL:-taskrail} prompt render spec-consistency --spec <version> --review <proposal-dir>/round-1-consistency.json --json`
-   `${TASKRAIL:-taskrail} prompt render spec-gaps --spec <version> --review <proposal-dir>/round-1-gaps.json --json`
-   `${TASKRAIL:-taskrail} prompt render spec-additions --spec <version> --review <proposal-dir>/round-1-additions.json --json`
-   `${TASKRAIL:-taskrail} prompt render spec-adversarial --spec <version> --review <proposal-dir>/round-1-adversarial.json --json`
+   `"${TASKRAIL:-taskrail}" prompt render spec-consistency --spec <version> --review <proposal-dir>/round-1-consistency.json --json`
+   `"${TASKRAIL:-taskrail}" prompt render spec-gaps --spec <version> --review <proposal-dir>/round-1-gaps.json --json`
+   `"${TASKRAIL:-taskrail}" prompt render spec-additions --spec <version> --review <proposal-dir>/round-1-additions.json --json`
+   `"${TASKRAIL:-taskrail}" prompt render spec-adversarial --spec <version> --review <proposal-dir>/round-1-adversarial.json --json`
    Consume each JSON envelope. Give each reviewer the selected specification and
    relevant repository contracts, but no other lens observations: when supported,
    use separate contexts; otherwise record `same-context`, without earlier
@@ -122,7 +122,7 @@ do not contain the source helper and skip this source-only guard.
 6. **Publish the complete bundle.** After rechecking the final spec digest,
    immediately before the non-dry-run publisher, apply the source-checkout guard.
    Then use the only publication boundary:
-   `${TASKRAIL:-taskrail} review publish --type spec --proposal <proposal-dir> --destination <planning-dir>/reviews/spec/<version>/<session-id> --spec <version> --expect-spec-sha256 <digest> --json`
+   `"${TASKRAIL:-taskrail}" review publish --type spec --proposal <proposal-dir> --destination <planning-dir>/reviews/spec/<version>/<session-id> --spec <version> --expect-spec-sha256 <digest> --json`
    It atomically publishes only the declared round files plus `manifest.json` to
    an absent destination. A publication refusal for a stale subject, prompt,
    digest, alias, hidden unchanged-byte repeat, or existing destination requires

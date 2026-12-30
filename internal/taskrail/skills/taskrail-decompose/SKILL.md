@@ -19,9 +19,9 @@ historical records, but cannot serve as decomposition evidence.
 
 The caller must provide an already initialized layout-version-2 repository.
 Before the flow, perform a read-only preflight: run
-`${TASKRAIL:-taskrail} status --json` and `${TASKRAIL:-taskrail} validate --json`,
+`"${TASKRAIL:-taskrail}" status --json` and `"${TASKRAIL:-taskrail}" validate --json`,
 and consume only its reported storage root. Do not run
-`${TASKRAIL:-taskrail} init`, apply a layout migration, inspect storage
+`"${TASKRAIL:-taskrail}" init`, apply a layout migration, inspect storage
 configuration directly, or treat fixture, seed, provenance, or helper metadata
 as authority to do any of those things. Repository initialization and migration
 are caller-owned operations outside this skill. If the repository is not already
@@ -40,18 +40,18 @@ Installed adopter repositories skip this source-only guard.
 ## Flow
 
 1. **Validate and freeze sources.** First run
-   `${TASKRAIL:-taskrail} review show <post-spec-manifest> --json` and validate
+   `"${TASKRAIL:-taskrail}" review show <post-spec-manifest> --json` and validate
    the final post-spec manifest: require its schema version to be 2, then check
    its exact digest, selected-spec digest, final four lens entries, every
    disposition, and no unresolved high/medium finding. Schema-1 post-spec
    bundles remain readable historical records, but cannot serve as decomposition
    evidence.
-   Then run `${TASKRAIL:-taskrail} spec show <version> --json` and preserve its
+   Then run `"${TASKRAIL:-taskrail}" spec show <version> --json` and preserve its
    exact content bytes and reported `sha256` (the exact SHA-256); do not reopen or re-hash the
    logical or local-overlay path. If the selected spec is active, use
-   `${TASKRAIL:-taskrail} coverage --json` to find uncovered areas. If it is
+   `"${TASKRAIL:-taskrail}" coverage --json` to find uncovered areas. If it is
    inactive, enumerate its live anchors with
-   `${TASKRAIL:-taskrail} spec show <version> --anchors --json` and inspect
+   `"${TASKRAIL:-taskrail}" spec show <version> --anchors --json` and inspect
    existing tasks for duplicate or overlapping work. Anchors-only output does not
    carry content but retains the same reported digest. Stop on a mismatch, absent
    final manifest, or unresolved high/medium review work.
@@ -74,13 +74,13 @@ Installed adopter repositories skip this source-only guard.
    `<planning-dir>/reviews` holds committed files, both directory commands name it
    too. Leave the specs out if a published review binds a spec with CRLF. Then
    restart this step.
-2. **Create an ignored proposal directory.** Run `${TASKRAIL:-taskrail} status
+2. **Create an ignored proposal directory.** Run `"${TASKRAIL:-taskrail}" status
    --json` and consume its exact `storage.artifacts_dir`. Choose one portable
    session ID and an effectively ignored directory under the reported transient
    root at `<artifacts-dir>/review-proposals/decomposition/<session>/`. Never stage
    or publish from a non-ignored proposal.
 3. **Render the author prompt.** Run
-   `${TASKRAIL:-taskrail} prompt render task-decomposition --spec <version> --spec-review <post-spec-manifest> --draft <proposal>/draft.json --trace <proposal>/trace.json --json`.
+   `"${TASKRAIL:-taskrail}" prompt render task-decomposition --spec <version> --spec-review <post-spec-manifest> --draft <proposal>/draft.json --trace <proposal>/trace.json --json`.
    Preserve its reported template source and exact template SHA-256.
 4. **Author v2 draft and trace.** In fresh context follow the rendered prompt.
    Produce strict `draft.json` schema 2 and `trace.json` schema 1. Every
@@ -94,7 +94,7 @@ Installed adopter repositories skip this source-only guard.
    Taskrail and compare exact digests before review. Any source change invalidates
    this candidate and stops the session; do not silently regenerate bindings.
 6. **Run adversarial pass 1.** Render
-   `${TASKRAIL:-taskrail} prompt render task-decomposition-adversarial --spec <version> --spec-review <post-spec-manifest> --draft <proposal>/draft.json --trace <proposal>/trace.json --review <proposal>/review-1.json --json`.
+   `"${TASKRAIL:-taskrail}" prompt render task-decomposition-adversarial --spec <version> --spec-review <post-spec-manifest> --draft <proposal>/draft.json --trace <proposal>/trace.json --review <proposal>/review-1.json --json`.
    A fresh-context reviewer writes only `review-1.json`, bound to exact spec,
    draft, trace, and prompt-template bytes. The reviewer never edits inputs.
 7. **Disposition once.** Human-disposition every finding. High and medium findings
@@ -116,7 +116,7 @@ Installed adopter repositories skip this source-only guard.
    `task-decomposition-adversarial` prompt again. If its source or template digest
    differs from any included pass, abandon the session rather than revise its
    bindings. Then run the source guard
-   and `${TASKRAIL:-taskrail} review publish --type decomposition --proposal <proposal> --destination <planning-dir>/reviews/decomposition/<version>/<session> --spec <version> --expect-spec-sha256 <spec-sha256> --spec-review <post-spec-manifest> --expect-spec-review-sha256 <review-manifest-sha256> --dry-run --json`.
+   and `"${TASKRAIL:-taskrail}" review publish --type decomposition --proposal <proposal> --destination <planning-dir>/reviews/decomposition/<version>/<session> --spec <version> --expect-spec-sha256 <spec-sha256> --spec-review <post-spec-manifest> --expect-spec-review-sha256 <review-manifest-sha256> --dry-run --json`.
    Resolve every deterministic refusal before continuing, except source or prompt
    drift, which abandons the session. Do not mutate the candidate after a
    successful preview.
@@ -128,15 +128,15 @@ Installed adopter repositories skip this source-only guard.
     returned exact digests. `<published>` is the logical destination from step
     10 in both storage modes; never prepend a storage root. Preview the import,
     which writes nothing:
-    `${TASKRAIL:-taskrail} import <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json`.
+    `"${TASKRAIL:-taskrail}" import <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json`.
     It checks the same inputs and resulting tasks as the apply and reports
     `applied:false` with the task IDs, paths, and resulting coverage. Stop on a
     refusal or an unexpected task or coverage result. Then run the source guard
     and execute the same operands with `--apply`:
-    `${TASKRAIL:-taskrail} import --apply <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json`.
+    `"${TASKRAIL:-taskrail}" import --apply <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json`.
     Never apply proposal bytes or substitute freshly serialized content.
-12. **Validate.** Run `${TASKRAIL:-taskrail} validate --json` and
-    `${TASKRAIL:-taskrail} coverage --json`. Confirm every created task preserves
+12. **Validate.** Run `"${TASKRAIL:-taskrail}" validate --json` and
+    `"${TASKRAIL:-taskrail}" coverage --json`. Confirm every created task preserves
     its reviewed body, has no `loop_policy`/`loop_reason`, and is implicitly held.
 
 ## Rules

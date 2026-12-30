@@ -31,7 +31,7 @@ func TestRecoverySkillsShareInstalledProcedure(t *testing.T) {
 			if err != nil {
 				t.Fatalf("resolve installed canonical procedure: %v", err)
 			}
-			if !strings.Contains(body, "Read and follow") || strings.Contains(body, "} repair") {
+			if !strings.Contains(body, "Read and follow") || strings.Contains(strings.Join(strings.Fields(body), " "), skillEntryPoint+" repair") {
 				t.Error("recovery must delegate, not retain a second repair recipe")
 			}
 			for name, text := range map[string]string{"entry": body, "owner": string(owner)} {

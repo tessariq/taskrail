@@ -8,7 +8,7 @@
   check:skills`). Contract: `docs/workflow/skills-productization.md`.
 - Put no other file in `internal/taskrail/skills/`: everything there ships to
   adopters.
-- Packaged skills call the binary through `${TASKRAIL:-taskrail}`, never
+- Packaged skills call the binary through `"${TASKRAIL:-taskrail}"`, never
   `go run`.
 - The full package test suite takes a few minutes. Iterate with
   `go test ./internal/taskrail -run '^TestName$'`, and use `task test:short`

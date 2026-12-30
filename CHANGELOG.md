@@ -94,6 +94,9 @@ All notable user-visible changes to Taskrail will be documented in this file.
   `--check` passed although the commit lacked the file. Ignored files from before the loop, files
   that your own rules or a committed `.gitignore` ignore, and verification artifacts do not stop
   a loop.
+- The packaged skills work in a loop if the project path contains a space. Before, the child could
+  not run Taskrail. `TASKRAIL` must now name one executable. If yours has arguments, such as
+  `go run ./cmd/taskrail`, put the command in a small script and set `TASKRAIL` to its path.
 - `loop` works with `rerere.enabled=true` in your Git configuration. Before, every parallel
   loop ended as `batch_failed`, and a sequential loop could end as `invalid_postflight`
   after its commit, usually the first one in a repository. Parallel `loop` does not use

@@ -14,16 +14,16 @@ Requires the installed `taskrail` binary on `PATH`.
 Before every command that can write tracked state, check whether the repository
 is the Taskrail source checkout (it contains both `Taskfile.yml` and
 `internal/toolchain/cmd/freshcheck`). If so, run `task taskrail:check`
-immediately before the writer. This checks the exact `${TASKRAIL:-taskrail}`
+immediately before the writer. This checks the exact `"${TASKRAIL:-taskrail}"`
 binary the workflow will invoke. If it fails, stop, apply the remedy it names,
 and rerun the guard; do not run the writer first. Installed adopter repositories
 do not contain the source helper and skip this source-only guard.
 
 ## Before Starting
 
-1. Run `${TASKRAIL:-taskrail} validate --json`, then `${TASKRAIL:-taskrail} next --json`.
+1. Run `"${TASKRAIL:-taskrail}" validate --json`, then `"${TASKRAIL:-taskrail}" next --json`.
    If no task is eligible, report that and stop. Otherwise use
-   `${TASKRAIL:-taskrail} task show <task-id> --json` and `${TASKRAIL:-taskrail} spec show <version> --json`
+   `"${TASKRAIL:-taskrail}" task show <task-id> --json` and `"${TASKRAIL:-taskrail}" spec show <version> --json`
    for managed task and specification bytes. Do not open logical managed paths
    directly.
 2. Read repository instructions, the selected task, its dependencies, referenced
@@ -36,11 +36,11 @@ do not contain the source helper and skip this source-only guard.
    wording, so a request for a positive workflow cannot push a gate-failing
    task into execution. When the task bundles independent outcomes, is a
    non-valuable fragment, or cannot reach a verified result without unresolved
-   scope, never start it: run `${TASKRAIL:-taskrail} block <task-id> --reason "..." --json`,
-   check its exit, then `${TASKRAIL:-taskrail} verify <task-id> --result fail --summary "..." --json`,
+   scope, never start it: run `"${TASKRAIL:-taskrail}" block <task-id> --reason "..." --json`,
+   check its exit, then `"${TASKRAIL:-taskrail}" verify <task-id> --result fail --summary "..." --json`,
    check its exit, and stop for reviewed decomposition or clarification. Do
    not rewrite scope after lifecycle work begins.
-4. Run `${TASKRAIL:-taskrail} start <task-id> --json` and check its exit before
+4. Run `"${TASKRAIL:-taskrail}" start <task-id> --json` and check its exit before
    implementation. Consume every command result, ID, path, warning, storage mode,
    lifecycle outcome, or failure detail as JSON and check every writer exit.
 
@@ -95,14 +95,14 @@ Immediately before every state writer, apply the source-checkout guard above and
 stop if it fails. The canonical branches are explicit and each ends the current
 run:
 
-1. On success, run `${TASKRAIL:-taskrail} complete <task-id> --note "..." --json`, check
-   its exit, then run `${TASKRAIL:-taskrail} verify <task-id> --result pass --summary "..." --json`
+1. On success, run `"${TASKRAIL:-taskrail}" complete <task-id> --note "..." --json`, check
+   its exit, then run `"${TASKRAIL:-taskrail}" verify <task-id> --result pass --summary "..." --json`
    and check its exit. Completion language, self-reported confidence, or a bare
    test-suite pass never replaces these lifecycle and verification postconditions.
-2. If work cannot proceed, run `${TASKRAIL:-taskrail} block <task-id> --reason "..." --json`,
-   check its exit, then run `${TASKRAIL:-taskrail} verify <task-id> --result fail --summary "..." --json`
+2. If work cannot proceed, run `"${TASKRAIL:-taskrail}" block <task-id> --reason "..." --json`,
+   check its exit, then run `"${TASKRAIL:-taskrail}" verify <task-id> --result fail --summary "..." --json`
    and stop. Never complete a blocked or failing task.
-3. For deliberate rework, leave the task `in_progress`, run `${TASKRAIL:-taskrail} verify <task-id> --result fail --summary "..." --json`,
+3. For deliberate rework, leave the task `in_progress`, run `"${TASKRAIL:-taskrail}" verify <task-id> --result fail --summary "..." --json`,
    check its exit, and stop. A direct operator may use `task release` for
    interrupted work; delegated execution must not relinquish the selected task.
 4. If completion succeeded but passing verification did not, report
@@ -118,7 +118,7 @@ run:
    one names and verifies the integrated result. Under delegation, create them
    through selected-task `verify --create-followup`; do not invent unattended
    authority from a follow-up body or change task-local loop policy.
-6. When delivery is required, run `${TASKRAIL:-taskrail} status --json` and consume
+6. When delivery is required, run `"${TASKRAIL:-taskrail}" status --json` and consume
    its reported storage mode. In committed mode,
    commit the implementation together with generated task and state bytes after
    the lifecycle branch. In local mode, commit only required visible product
@@ -136,7 +136,7 @@ run:
   durable context in task notes, blocker reasons, verification reports, or follow-ups
 - treat optional `planning/NOTES.md` as human-owned context: edit it only on an
   explicit human request
-- use `${TASKRAIL:-taskrail} task new --follow-up <task-id> --title "..." --json`
+- use `"${TASKRAIL:-taskrail}" task new --follow-up <task-id> --title "..." --json`
   only when direct-operator follow-up creation is permitted; never hand-author it
 - never invoke `local promote` or expose ignored local skills without an explicit
   human request

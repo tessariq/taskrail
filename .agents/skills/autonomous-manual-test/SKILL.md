@@ -12,11 +12,11 @@ Requires the installed `taskrail` binary on `PATH`.
 
 ## Required Flow
 
-1. Run `${TASKRAIL:-taskrail} validate --json`.
+1. Run `"${TASKRAIL:-taskrail}" validate --json`.
 2. Read the target task and extract its acceptance criteria with
-   `${TASKRAIL:-taskrail} task show <task-id> --json`; consume its returned
+   `"${TASKRAIL:-taskrail}" task show <task-id> --json`; consume its returned
    content instead of opening the logical task path directly.
-3. Run `${TASKRAIL:-taskrail} status --json` and use its exact
+3. Run `"${TASKRAIL:-taskrail}" status --json` and use its exact
    `storage.artifacts_dir` as the transient root. Create a manual test plan at
    `<artifacts-dir>/manual-test/<task-id>/<timestamp>/plan.md`.
 4. Read the adopting repository's documented manual-test modes and derive

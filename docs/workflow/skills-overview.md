@@ -66,7 +66,7 @@ Tracked-work and spec skills (each bullet notes how it creates tasks, if at all)
   an isolated sandbox and publish only the strict Git/spec/product-bound report
   and Taskrail-derived serial memory (shipped in T-306).
 
-Onboarding skills (create tasks with `${TASKRAIL:-taskrail} import --apply`):
+Onboarding skills (create tasks with `"${TASKRAIL:-taskrail}" import --apply`):
 
 - `taskrail-import` — notes/draft -> compatibility ImportDraft v1 -> scaffolded,
   implicitly held spec/task import; legacy v1 task bodies are ignored on apply.
@@ -75,14 +75,29 @@ Onboarding skills (create tasks with `${TASKRAIL:-taskrail} import --apply`):
 
 ## Configurable Entry Point
 
-Skills invoke the binary through `${TASKRAIL:-taskrail}` (T-051), never
+Skills invoke the binary through `"${TASKRAIL:-taskrail}"` (T-051), never
 `go run ./cmd/taskrail`. In this repository the bare `taskrail` fallback is made
 correct by building the working-tree binary onto the mise PATH — run
 `mise run setup` (T-074). See `docs/binary-resolution-findings.md` for the staleness trap this avoids.
 
+Keep the quotes: a loop sets `TASKRAIL` to a path inside the project, and without
+them a shell splits a path that contains a space. `TASKRAIL` must therefore name
+**one executable**. A value with arguments, such as `go run ./cmd/taskrail` or
+`mise exec -- taskrail`, does not work. Put such a command in a small script, make
+it executable, and set `TASKRAIL` to its absolute path:
+
+```sh
+#!/bin/sh
+exec mise exec -- taskrail "$@"
+```
+
+In this repository, set `TASKRAIL` to the absolute path of `bin/taskrail` instead:
+`task taskrail:check` compares the file that `TASKRAIL` names with that build, so
+it refuses a script.
+
 ## Required Behavior
 
-- all skills invoke the binary via `${TASKRAIL:-taskrail}` and never `go run`
+- all skills invoke the binary via `"${TASKRAIL:-taskrail}"` and never `go run`
 - implementation skills must keep changes scoped to one selected task
 - verification skills must point to concrete artifact paths
 - skills use `--json` for consumed IDs, paths, warnings, eligibility, previews,

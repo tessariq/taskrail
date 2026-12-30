@@ -18,7 +18,7 @@ repository other than this one.
 
 Since T-055 this is the only rule: the bespoke `skills/` source was retired and
 this repository adopts the packaged set like any adopter, invoking the binary via
-the configurable entry point `${TASKRAIL:-taskrail}` (T-051). The dogfooding-vs-
+the configurable entry point `"${TASKRAIL:-taskrail}"` (T-051). The dogfooding-vs-
 shipped portability split no longer exists.
 
 ### Adopter examples in packaged text

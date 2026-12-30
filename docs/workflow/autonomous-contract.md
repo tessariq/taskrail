@@ -17,7 +17,7 @@ Deterministic tracked-work contract for Taskrail repository planning and impleme
   skill set.
 - `.agents/skills/` and `.claude/skills/` are committed parity copies of the
   package source.
-- `${TASKRAIL:-taskrail}` is the transition path used by packaged skills.
+- `"${TASKRAIL:-taskrail}"` is the transition path used by packaged skills.
 
 ## Lifecycle
 

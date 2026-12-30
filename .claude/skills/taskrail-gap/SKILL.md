@@ -46,24 +46,24 @@ not change the report or write state. Gap findings never make `validate` fail.
 Before every command that can write tracked state, check whether the repository
 is the Taskrail source checkout (it contains both `Taskfile.yml` and
 `internal/toolchain/cmd/freshcheck`). If so, run `task taskrail:check`
-immediately before the writer. This checks the exact `${TASKRAIL:-taskrail}`
+immediately before the writer. This checks the exact `"${TASKRAIL:-taskrail}"`
 binary the workflow will invoke. If it fails, stop, apply the remedy it names,
 and rerun the guard; do not run the writer first. Installed adopter repositories
 do not contain the source helper and skip this source-only guard.
 
 ## Flow
 
-1. **Get structural candidates.** Run `${TASKRAIL:-taskrail} coverage --gaps --json`.
+1. **Get structural candidates.** Run `"${TASKRAIL:-taskrail}" coverage --gaps --json`.
    Each entry in `signals` is a mechanical candidate: `kind`, the area `anchor`, and a
    human-readable `detail`. `coverage` is read-only and writes nothing. To focus a
    single area, compose with area scoping:
-   `${TASKRAIL:-taskrail} coverage --gaps --area <anchor> --json` — it uses the same
+   `"${TASKRAIL:-taskrail}" coverage --gaps --area <anchor> --json` — it uses the same
    area resolution and rejection rules as normal coverage scoping. Do not pass `--min`.
    Use `--fail-on <category>` only when the repository explicitly wants matching
    structural candidates to produce a non-zero exit code.
 2. **Review semantically.** For each structural signal, decide whether it is a real
-   gap and why. Read the active spec through `${TASKRAIL:-taskrail} spec show
-   <version> --json` and each linked task through `${TASKRAIL:-taskrail} task show
+   gap and why. Read the active spec through `"${TASKRAIL:-taskrail}" spec show
+   <version> --json` and each linked task through `"${TASKRAIL:-taskrail}" task show
    <task-id> --json`; consume returned content rather than opening logical paths.
    Then name gaps the binary cannot detect — missing edge-case handling, absent
    rollout/migration/cleanup work, verification that exists but is too shallow,
@@ -73,12 +73,12 @@ do not contain the source helper and skip this source-only guard.
    the `spec_ref` anchor each belongs to, and a one-line rationale. This is a
    recommendation for a human, not state: the skill never creates tasks on its own.
 4. **Human promotes chosen ones.** A human reviews the list and promotes the ones they
-    accept — a single task with `${TASKRAIL:-taskrail} task new --title "..." --area <anchor> --json`,
+    accept — a single task with `"${TASKRAIL:-taskrail}" task new --title "..." --area <anchor> --json`,
     or a reviewed batch through the complete `taskrail-decompose` flow, which applies
     a published draft by its digests. That flow needs a published post-spec review.
     In that flow, draft the accepted gaps instead of the uncovered areas.
    The binary is the only writer, and only under that explicit human-invoked apply.
-5. **Validate.** After any promotion, run `${TASKRAIL:-taskrail} validate --json` and confirm
+5. **Validate.** After any promotion, run `"${TASKRAIL:-taskrail}" validate --json` and confirm
    the state is valid.
 
 ## Rules
@@ -89,7 +89,7 @@ do not contain the source helper and skip this source-only guard.
 - `coverage --gaps` is read-only and advisory by default; `--fail-on` changes only its
   exit code and never writes state or gates `validate`
 - proposals are candidates for human review, never auto-created tasks; promote only
-  through `${TASKRAIL:-taskrail} task new` or the `taskrail-decompose` flow, never by
+  through `"${TASKRAIL:-taskrail}" task new` or the `taskrail-decompose` flow, never by
   hand-authoring task markdown
 - `--min` applies only to normal coverage and is rejected with `--gaps`
 - deep semantic gap inference stays out of the binary by design; it lives here

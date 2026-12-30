@@ -1,12 +1,17 @@
 ---
 id: T-641-quote-the-taskrail-command-in-the-skills
 title: Quote the Taskrail command in the skills
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#storage-neutral-packaged-skills
 dependencies:
     - T-634-complete-the-built-in-prompts-and-skills
-updated_at: "2026-12-30T01:39:56Z"
+updated_at: "2026-12-30T03:07:40Z"
+completion_id: "2b6dfe3d717c5588bcbea304b2c841a2"
+last_verification_id: "38e84f0219f72290ba01b2fe085db802"
+last_verification_result: pass
+last_verified_at: "2026-12-30T03:07:40Z"
+last_verified_completion_id: "2b6dfe3d717c5588bcbea304b2c841a2"
 ---
 
 # T-641-quote-the-taskrail-command-in-the-skills Quote the Taskrail command in the skills
@@ -36,3 +41,6 @@ Outcome: an agent that follows a packaged skill reaches Taskrail in a project wh
 - Run the commands with `TASKRAIL` unset, so that `taskrail` comes from `PATH`.
 
 ## Implementation Notes
+
+- 2026-12-30T03:07:39Z: All packaged skills call "${TASKRAIL:-taskrail}" with quotes. A test rejects any other form in every packaged file, and the checks that forbid a command match the quoted form. TASKRAIL must name one executable; skills-overview.md and the changelog say what to use instead of a value with arguments.
+- 2026-12-30T03:07:40Z: verification pass id 38e84f0219f72290ba01b2fe085db802 previous none completion 2b6dfe3d717c5588bcbea304b2c841a2

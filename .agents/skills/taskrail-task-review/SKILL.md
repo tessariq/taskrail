@@ -18,26 +18,26 @@ repository root.
 Before every command that can write tracked state, check whether the repository
 is the Taskrail source checkout (it contains both `Taskfile.yml` and
 `internal/toolchain/cmd/freshcheck`). If so, run `task taskrail:check`
-immediately before the writer. This checks the exact `${TASKRAIL:-taskrail}`
+immediately before the writer. This checks the exact `"${TASKRAIL:-taskrail}"`
 binary the workflow will invoke. If it fails, stop, apply the remedy it names,
 and rerun the guard; do not run the writer first. Installed adopter repositories
 do not contain the source helper and skip this source-only guard.
 
 ## Review Flow
 
-1. **Resolve one task.** Run `${TASKRAIL:-taskrail} task show <task-id> --json`.
+1. **Resolve one task.** Run `"${TASKRAIL:-taskrail}" task show <task-id> --json`.
    Require the exact full persisted ID. Consume the returned `task_id`,
    `task_path`, content, and `sha256`; do not open the logical task path
    directly. Parse its `spec_ref`, status, and exact dependency IDs from the
-   returned content. Run `${TASKRAIL:-taskrail} spec show <version> --json` for
+   returned content. Run `"${TASKRAIL:-taskrail}" spec show <version> --json` for
    the referenced version and consume its exact content and SHA-256 result.
 2. **Inventory related context.** Inspect every declared dependency and other
-   relevant full task ID through `${TASKRAIL:-taskrail} task show <task-id>
+   relevant full task ID through `"${TASKRAIL:-taskrail}" task show <task-id>
    --json`. When the selected task's referenced spec is active, run
-   `${TASKRAIL:-taskrail} coverage --area <spec-anchor> --json` to identify its
+   `"${TASKRAIL:-taskrail}" coverage --area <spec-anchor> --json` to identify its
    linked same-area tasks. If it refuses the anchor, use the parent area that the
    error names. If the error names none, choose related tasks from
-   `${TASKRAIL:-taskrail} task loop list --json`, which lists the ID of every
+   `"${TASKRAIL:-taskrail}" task loop list --json`, which lists the ID of every
    task. For a historical or future spec, record the exact
    related IDs available from the selected task, human-provided context, and
    durable review references; do not require active-spec coverage. Identify only
@@ -45,14 +45,14 @@ do not contain the source helper and skip this source-only guard.
    filesystem scan of managed logical paths for these commands.
 3. **Stage one proposal.** Choose a portable lowercase session key and an absent
    destination `<planning-dir>/reviews/task/<task-id>/<session-id>/`. Obtain the
-   current transient artifacts root from `${TASKRAIL:-taskrail} status --json`.
+   current transient artifacts root from `"${TASKRAIL:-taskrail}" status --json`.
    `<planning-dir>` is the logical planning directory, `planning` by default. To
    find it, take `storage.artifacts_dir` from `status --json` and remove the final
    `/artifacts`. In local storage, also remove the leading `storage.root` and its slash.
    Create the ignored `review-proposals/task/<session-id>/` directory before
    rendering (rendering refuses a missing proposal directory, so it must already
    exist), then stage only `<proposal>/review.json` beneath it. Render the
-   role-mandated instructions with `${TASKRAIL:-taskrail} prompt render
+   role-mandated instructions with `"${TASKRAIL:-taskrail}" prompt render
    task-review --task <task-id> --review <proposal>/review.json --json`. Use
    the resolved prompt's `source` and `template_sha256`, task/spec paths and
    SHA-256 values, and the rendered instructions to produce exactly one
@@ -80,17 +80,17 @@ do not contain the source helper and skip this source-only guard.
    save them first, because the checkout discards them), add the line,
    `git add .gitattributes`, `git checkout HEAD -- <planning-dir>/reviews`, and
    `git commit -m "Keep exact line endings" -- .gitattributes`.
-   Then run `${TASKRAIL:-taskrail} review publish --type task
+   Then run `"${TASKRAIL:-taskrail}" review publish --type task
    --proposal <proposal> --destination <destination> --task <task-id>
    --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --dry-run --json`.
    Consume validation and subjects. `validation` covers the whole repository:
    report its violations, but they do not block this review. If the preview
-   returns a result and the destination remains absent, publish the same candidate with `${TASKRAIL:-taskrail} review publish
+   returns a result and the destination remains absent, publish the same candidate with `"${TASKRAIL:-taskrail}" review publish
    --type task --proposal <proposal> --destination <destination> --task <task-id>
    --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --json`. The
    publisher rechecks task, spec, proposal, configuration, and resolved prompt
    bytes under its writer lock; source drift requires a new observation, never
-   metadata repair. Then inspect the durable bytes with `${TASKRAIL:-taskrail}
+   metadata repair. Then inspect the durable bytes with `"${TASKRAIL:-taskrail}"
    review show <destination>/review.json --json`.
 
 ## Semantic sizing criteria
@@ -130,11 +130,11 @@ This skill is advisory and never changes task status, task-local loop policy,
 specs, dependencies, or task bodies directly.
 
 - Accepted body-only clarification is a human-approved, digest-bound
-  `${TASKRAIL:-taskrail} task author <task-id> --body <proposal.md>
+  `"${TASKRAIL:-taskrail}" task author <task-id> --body <proposal.md>
   --expect-sha256 <digest> --json` handoff. Only `todo` tasks may be authored.
 - An accepted one-edge correction is a human-approved exact-ID
-  `${TASKRAIL:-taskrail} task dependency add <task-id> <dependency-id> --json`
-  or `${TASKRAIL:-taskrail} task dependency remove <task-id> <dependency-id>
+  `"${TASKRAIL:-taskrail}" task dependency add <task-id> <dependency-id> --json`
+  or `"${TASKRAIL:-taskrail}" task dependency remove <task-id> <dependency-id>
   --json` handoff.
 - A genuine new outcome, split, or consolidation routes through a reviewed
   task-producing flow. Create any new work as a reviewed implicit-hold follow-up;

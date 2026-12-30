@@ -32,7 +32,7 @@ A non-interactive shell — such as a coding agent's `Bash` tool — gets neithe
 Diagnostics in the agent shell: `$PATH` contains no `<repo>/bin` entry, and both
 `MISE_SHELL` and `__MISE_DIFF` are unset.
 
-So `${TASKRAIL:-taskrail}` — the fallback the packaged skills use (T-051) — silently
+So `"${TASKRAIL:-taskrail}"` — the fallback the packaged skills use (T-051) — silently
 resolved to the shipped v0.3.0 release. This is exactly the trap `AGENTS.md` documents;
 what is new is that it lands on the *agent*, in the one shell least likely to have mise
 activated, and it surfaced only when a v0.4.0-era flag was rejected:
@@ -122,10 +122,10 @@ moved here from `AGENTS.md`, which now keeps only the rule.
 
 | Symptom | Cause | Remedy |
 |---|---|---|
-| New flag rejected: `taskrail task new --slug ...` fails with `unknown flag: --slug` | The binary `${TASKRAIL:-taskrail}` resolves to a shipped release older than the working tree | `mise run setup` (builds the working tree onto PATH), or export an absolute `TASKRAIL` |
+| New flag rejected: `taskrail task new --slug ...` fails with `unknown flag: --slug` | The binary `"${TASKRAIL:-taskrail}"` resolves to a shipped release older than the working tree | `mise run setup` (builds the working tree onto PATH), or export an absolute `TASKRAIL` |
 | State writer succeeds but task files carry old behavior | Same as above, silently; assume this is happening until a guard clears it | Same as above; inspect and re-run affected writers with the fresh binary |
 | `task taskrail:install` fails | The build succeeded but its output is not reachable as `taskrail`: a resolution problem, not a build problem | `mise run setup`, or export an absolute `TASKRAIL` for that shell; rebuilding changes nothing |
-| `task taskrail:check` fires | The binary `${TASKRAIL:-taskrail}` would run differs from the working-tree build (an exported `TASKRAIL` wins over PATH) | Read which cause it names: repoint or unset `TASKRAIL`; fix PATH; rerun both builds under `mise exec --` when the Go toolchains differ (`mise.toml` floats `go = "1.26"`); or `task taskrail:install` when the source moved on |
+| `task taskrail:check` fires | The binary `"${TASKRAIL:-taskrail}"` would run differs from the working-tree build (an exported `TASKRAIL` wins over PATH) | Read which cause it names: repoint or unset `TASKRAIL`; fix PATH; rerun both builds under `mise exec --` when the Go toolchains differ (`mise.toml` floats `go = "1.26"`); or `task taskrail:install` when the source moved on |
 
 The T-109–T-118 incident is the reason the opt-in `pre-commit` hook runs
 `task taskrail:check`: an older `./bin` build silently wrote the duplicate

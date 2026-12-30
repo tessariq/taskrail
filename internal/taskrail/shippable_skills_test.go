@@ -78,31 +78,37 @@ func TestShippableSkillsNeverUseGoRun(t *testing.T) {
 	}
 }
 
-// Shippable skills invoke the binary through the configurable entry point
-// (${TASKRAIL:-taskrail}, T-051) and never hardcode a `taskrail <cmd>` prefix,
-// which would defeat the override and, in this repo, silently resolve a stale
-// installed binary. Prose references to the `taskrail` binary (no trailing
-// subcommand) are fine; only backtick-prefixed invocations are forbidden.
+// skillEntryPoint is the only form in which a packaged skill may name the
+// configurable binary (T-051). A loop sets TASKRAIL to a path inside the project,
+// which a shell splits at a space without the quotes (T-641). Checks that forbid
+// a command build on this constant, so that they cannot silently match nothing.
+const skillEntryPoint = `"${TASKRAIL:-taskrail}"`
+
+// Shippable skills invoke the binary through skillEntryPoint and never hardcode
+// a `taskrail <cmd>` prefix, which would defeat the override and, in this repo,
+// silently resolve a stale installed binary. Prose references to the `taskrail`
+// binary (no trailing subcommand) are fine.
 func TestShippableSkillsUseConfigurableEntryPoint(t *testing.T) {
-	const entryPoint = "${TASKRAIL:-taskrail}"
-	// A backtick-prefixed invocation: a code span opening on the binary name
-	// followed by a subcommand. \s (not a literal space) also catches an
-	// invocation that word-wraps immediately after `taskrail`. The trailing
-	// whitespace is what distinguishes it from a bare `taskrail` prose
-	// reference, whose closing backtick abuts the name.
-	hardcoded := regexp.MustCompile("`taskrail\\s")
 	for _, name := range shippableSkills {
-		body := readShippableSkill(t, name)
-		if !strings.Contains(body, entryPoint) {
-			t.Errorf("shippable skill %s must invoke the binary via %q", name, entryPoint)
+		if !strings.Contains(readShippableSkill(t, name), skillEntryPoint) {
+			t.Errorf("shippable skill %s must invoke the binary via %s", name, skillEntryPoint)
 		}
-		if loc := hardcoded.FindString(body); loc != "" {
-			t.Errorf("shippable skill %s must not hardcode a `taskrail <cmd>` invocation (%q); use %q", name, loc, entryPoint)
+	}
+	// An invocation opens a code span or starts a line of a code block. \s (not a
+	// literal space) also catches one that word-wraps immediately after `taskrail`.
+	// It is what distinguishes an invocation from a bare `taskrail` prose
+	// reference, whose closing backtick abuts the name.
+	hardcoded := regexp.MustCompile("(?m)(?:`|^[ \t]*)taskrail\\s.*")
+	otherForm := regexp.MustCompile(`.*\$\{?TASKRAIL\b.*`)
+	for path, content := range embeddedSkillFiles(t) {
+		rest := strings.ReplaceAll(content, skillEntryPoint, "")
+		for _, line := range append(hardcoded.FindAllString(rest, -1), otherForm.FindAllString(rest, -1)...) {
+			t.Errorf("%s must invoke the binary only as %s: %q", path, skillEntryPoint, line)
 		}
 	}
 }
 
-var defaultPlanningDirCommand = regexp.MustCompile("`(\\$\\{TASKRAIL:-taskrail\\}|git) [^`]* planning/[^`]*`")
+var defaultPlanningDirCommand = regexp.MustCompile("`(" + regexp.QuoteMeta(skillEntryPoint) + "|git) [^`]* planning/[^`]*`")
 
 func TestShippableSkillsHaveStorageNeutralInventory(t *testing.T) {
 	// Each entry names the observed command or instruction that proves either
@@ -177,21 +183,21 @@ func TestShippableSkillsHaveStorageNeutralInventory(t *testing.T) {
 
 func TestShippableSkillsConsumeStructuredResultsAsJSON(t *testing.T) {
 	required := map[string][]string{
-		"autonomous-backlog":            {"} validate --json", "} next --json", "} start <task-id> --json", "} verify <task-id> --result pass --summary \"...\" --json", "} verify <task-id> --result fail --summary \"...\" --json", "} task new --follow-up <task-id> --title \"...\" --json", "} complete <task-id> --note \"...\" --json", "} block <task-id> --reason \"...\" --json"},
-		"autonomous-task":               {"} validate --json", "} start <task-id> --json", "} verify <task-id> --result pass --summary \"...\" --json", "} verify <task-id> --result fail --summary \"...\" --json", "} task new --follow-up <task-id> --title \"...\" --json", "} complete <task-id> --note \"...\" --json", "} block <task-id> --reason \"...\" --json"},
-		"autonomous-verify":             {"} validate --json", "} verify <task-id> --result pass --summary \"...\" --json", "} verify <task-id> --result fail --summary \"...\" --json", "} task new --follow-up <task-id> --title \"...\" --json", "} verify <task-id> --result fail --summary \"...\" --create-followup --json"},
+		"autonomous-backlog":            {"}\" validate --json", "}\" next --json", "}\" start <task-id> --json", "}\" verify <task-id> --result pass --summary \"...\" --json", "}\" verify <task-id> --result fail --summary \"...\" --json", "}\" task new --follow-up <task-id> --title \"...\" --json", "}\" complete <task-id> --note \"...\" --json", "}\" block <task-id> --reason \"...\" --json"},
+		"autonomous-task":               {"}\" validate --json", "}\" start <task-id> --json", "}\" verify <task-id> --result pass --summary \"...\" --json", "}\" verify <task-id> --result fail --summary \"...\" --json", "}\" task new --follow-up <task-id> --title \"...\" --json", "}\" complete <task-id> --note \"...\" --json", "}\" block <task-id> --reason \"...\" --json"},
+		"autonomous-verify":             {"}\" validate --json", "}\" verify <task-id> --result pass --summary \"...\" --json", "}\" verify <task-id> --result fail --summary \"...\" --json", "}\" task new --follow-up <task-id> --title \"...\" --json", "}\" verify <task-id> --result fail --summary \"...\" --create-followup --json"},
 		"autonomous-recovery":           {"../taskrail-repair/SKILL.md"},
-		"autonomous-manual-test":        {"} validate --json"},
-		"taskrail-loop":                 {"} loop --dry-run --json", "} loop", "--result-file <absolute-external-path>", "--parallel <n>", "--workspace-root <absolute-external-path>", "--clone-depth <n|full>", "--keep-workspaces <never|failure|always>", "--delivery <local|review>", "--review-adapter <path>", "--allow-prompt-override-sha256 <digest>", "-- <child-command> <args...>", "} lock status --json", "} recover <transaction-id>", "--take-over-lock <lock-id> --expect-sha256 <digest> --json", "--apply"},
-		"taskrail-import":               {"} import --apply draft.json --json", "} validate --json"},
-		"taskrail-retrofit":             {"} retrofit <notes.md> --json", "} retrofit --json", "} retrofit <notes.md> --apply --json", "} import --apply draft.json --json", "} validate --json"},
-		"taskrail-repair":               {"} validate --json", "} repair --json", "} repair --apply --json"},
-		"taskrail-spec":                 {"} spec list --json", "} spec show <version> --anchors --json", "} spec diff <current-version> <target-version> --json", "} spec activate <version> --json", "} task new --title \"...\" --area", "<anchor> --json", "} task repoint <id> --area <anchor> --dry-run --json", "} task repoint <id> --area <anchor> --json", "} spec add <version> --json", "} validate --json"},
-		"taskrail-spec-review":          {"} spec show <version> --json", "} prompt render spec-consistency --spec <version> --review <proposal-dir>/round-1-consistency.json --json", "} review publish --type spec --proposal <proposal-dir> --destination <planning-dir>/reviews/spec/<version>/<session-id> --spec <version> --expect-spec-sha256 <digest> --json"},
-		"taskrail-decompose":            {"} coverage --json", "} spec show <version> --json", "} spec show <version> --anchors --json", "} prompt render task-decomposition", "} prompt render task-decomposition-adversarial", "} review publish --type decomposition", "--dry-run --json", "} import --apply <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json", "} validate --json"},
-		"taskrail-gap":                  {"} coverage --gaps --json", "} coverage --gaps --area <anchor> --json", "} task new --title \"...\" --area <anchor> --json", "through the complete `taskrail-decompose` flow", "} validate --json"},
-		"taskrail-task-review":          {"} task show <task-id> --json", "} spec show <version> --json", "} coverage --area <spec-anchor> --json", "} prompt render task-review --task <task-id> --review <proposal>/review.json --json", "} review publish --type task --proposal <proposal> --destination <destination> --task <task-id> --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --dry-run --json", "} review publish --type task --proposal <proposal> --destination <destination> --task <task-id> --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --json"},
-		"taskrail-workflow-adversarial": {"} status --json", "} spec show <version> --json", "} task loop list --json", "} task show <task-id> --json", "} review show <memory> --json", "} prompt render workflow-adversarial --spec <version> --memory <memory> --review <proposal>/report.json --json", "} review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest>", "--dry-run --json"},
+		"autonomous-manual-test":        {"}\" validate --json"},
+		"taskrail-loop":                 {"}\" loop --dry-run --json", "}\" loop", "--result-file <absolute-external-path>", "--parallel <n>", "--workspace-root <absolute-external-path>", "--clone-depth <n|full>", "--keep-workspaces <never|failure|always>", "--delivery <local|review>", "--review-adapter <path>", "--allow-prompt-override-sha256 <digest>", "-- <child-command> <args...>", "}\" lock status --json", "}\" recover <transaction-id>", "--take-over-lock <lock-id> --expect-sha256 <digest> --json", "--apply"},
+		"taskrail-import":               {"}\" import --apply draft.json --json", "}\" validate --json"},
+		"taskrail-retrofit":             {"}\" retrofit <notes.md> --json", "}\" retrofit --json", "}\" retrofit <notes.md> --apply --json", "}\" import --apply draft.json --json", "}\" validate --json"},
+		"taskrail-repair":               {"}\" validate --json", "}\" repair --json", "}\" repair --apply --json"},
+		"taskrail-spec":                 {"}\" spec list --json", "}\" spec show <version> --anchors --json", "}\" spec diff <current-version> <target-version> --json", "}\" spec activate <version> --json", "}\" task new --title \"...\" --area", "<anchor> --json", "}\" task repoint <id> --area <anchor> --dry-run --json", "}\" task repoint <id> --area <anchor> --json", "}\" spec add <version> --json", "}\" validate --json"},
+		"taskrail-spec-review":          {"}\" spec show <version> --json", "}\" prompt render spec-consistency --spec <version> --review <proposal-dir>/round-1-consistency.json --json", "}\" review publish --type spec --proposal <proposal-dir> --destination <planning-dir>/reviews/spec/<version>/<session-id> --spec <version> --expect-spec-sha256 <digest> --json"},
+		"taskrail-decompose":            {"}\" coverage --json", "}\" spec show <version> --json", "}\" spec show <version> --anchors --json", "}\" prompt render task-decomposition", "}\" prompt render task-decomposition-adversarial", "}\" review publish --type decomposition", "--dry-run --json", "}\" import --apply <published>/draft.json --expect-sha256 <draft-sha256> --review-manifest <published>/manifest.json --expect-review-sha256 <manifest-sha256> --json", "}\" validate --json"},
+		"taskrail-gap":                  {"}\" coverage --gaps --json", "}\" coverage --gaps --area <anchor> --json", "}\" task new --title \"...\" --area <anchor> --json", "through the complete `taskrail-decompose` flow", "}\" validate --json"},
+		"taskrail-task-review":          {"}\" task show <task-id> --json", "}\" spec show <version> --json", "}\" coverage --area <spec-anchor> --json", "}\" prompt render task-review --task <task-id> --review <proposal>/review.json --json", "}\" review publish --type task --proposal <proposal> --destination <destination> --task <task-id> --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --dry-run --json", "}\" review publish --type task --proposal <proposal> --destination <destination> --task <task-id> --expect-task-sha256 <digest> --expect-spec-sha256 <digest> --json"},
+		"taskrail-workflow-adversarial": {"}\" status --json", "}\" spec show <version> --json", "}\" task loop list --json", "}\" task show <task-id> --json", "}\" review show <memory> --json", "}\" prompt render workflow-adversarial --spec <version> --memory <memory> --review <proposal>/report.json --json", "}\" review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest>", "--dry-run --json"},
 	}
 	for _, name := range shippableSkills {
 		body := strings.Join(strings.Fields(readShippableSkill(t, name)), " ")
@@ -300,7 +306,7 @@ func TestFullTaskSkillsFollowCanonicalLifecycle(t *testing.T) {
 func TestFullTaskSkillsShareOnePreStartGateBranch(t *testing.T) {
 	const (
 		gateOpen  = "Apply the outcome-focused sizing rubric"
-		gateClose = "Run `${TASKRAIL:-taskrail} start <task-id> --json`"
+		gateClose = "Run `" + skillEntryPoint + " start <task-id> --json`"
 	)
 	regions := map[string]string{}
 	for _, name := range []string{"autonomous-backlog", "autonomous-task"} {
@@ -365,7 +371,7 @@ func TestManualTestSkillExercisesAdopterProduct(t *testing.T) {
 		"except the run's owned disposable test sandbox",
 		"stop for a human rather than guessing",
 	)
-	if strings.Contains(readShippableSkill(t, "autonomous-manual-test"), "Exercise normal `${TASKRAIL:-taskrail} ...` flows") {
+	if strings.Contains(readShippableSkill(t, "autonomous-manual-test"), "Exercise normal `"+skillEntryPoint+" ...` flows") {
 		t.Error("manual testing must exercise the adopter's product, not default to Taskrail flows")
 	}
 }
@@ -458,7 +464,7 @@ func TestDecomposeSkillTreatsRepositorySetupAsCallerOwned(t *testing.T) {
 		"Repository Preflight",
 		"already initialized",
 		"read-only preflight",
-		"Do not run `${TASKRAIL:-taskrail} init`",
+		"Do not run `"+skillEntryPoint+" init`",
 		"Stop without changing repository state",
 	)
 }
@@ -545,11 +551,11 @@ func TestImportSkillDocumentsV1CompatibilityAndImplicitHold(t *testing.T) {
 // Shippable skills create tasks through the real command, not hand-authored
 // markdown (Decision 3 in the productization contract). Matches the resolved
 // subcommand tail, not the binary prefix, since the entry point renders as
-// `${TASKRAIL:-taskrail} task new` (T-051).
+// `"${TASKRAIL:-taskrail}" task new` (T-051).
 func TestShippableSkillsUseTaskNew(t *testing.T) {
 	for _, name := range taskAuthoringSkills {
-		if !strings.Contains(readShippableSkill(t, name), "} task new") {
-			t.Errorf("shippable skill %s must reference '} task new' for task creation", name)
+		if !strings.Contains(readShippableSkill(t, name), "}\" task new") {
+			t.Errorf("shippable skill %s must reference '}\" task new' for task creation", name)
 		}
 	}
 }
@@ -557,7 +563,7 @@ func TestShippableSkillsUseTaskNew(t *testing.T) {
 // The import skill drives the agent-in-the-loop import path (T-034): it invokes
 // the installed binary's emit-prompt and apply steps, never a built-in LLM call.
 func TestImportSkillInvokesImportCommand(t *testing.T) {
-	assertSkillReferences(t, "taskrail-import", "} import", "--emit-prompt", "--apply")
+	assertSkillReferences(t, "taskrail-import", "}\" import", "--emit-prompt", "--apply")
 }
 
 // The decompose skill composes the shipped spec-decomposition primitives (T-098):
@@ -568,10 +574,10 @@ func TestImportSkillInvokesImportCommand(t *testing.T) {
 // tails (not bare flags) keeps the assertion from passing on unrelated prose.
 func TestDecomposeSkillComposesSpecPrimitives(t *testing.T) {
 	assertSkillReferences(t, "taskrail-decompose",
-		"} coverage --json",
-		"} spec show <version> --anchors",
-		"} import --apply",
-		"} validate",
+		"}\" coverage --json",
+		"}\" spec show <version> --anchors",
+		"}\" import --apply",
+		"}\" validate",
 	)
 }
 
@@ -584,8 +590,8 @@ func TestDecomposeSkillComposesSpecPrimitives(t *testing.T) {
 // mechanical-vs-judgement split stays documented.
 func TestGapSkillComposesStructuralAndSemantic(t *testing.T) {
 	assertSkillReferences(t, "taskrail-gap",
-		"} coverage --gaps --json",
-		"} task new",
+		"}\" coverage --gaps --json",
+		"}\" task new",
 		"structural",
 		"semantic",
 	)
@@ -666,10 +672,10 @@ func TestRetrofitSkillDrivesGuidedFlow(t *testing.T) {
 	// would also match the Rules prose, so the assertion must not pass if the
 	// apply/emit-prompt workflow steps were dropped.
 	assertSkillReferences(t, "taskrail-retrofit",
-		"} retrofit <notes.md> --apply",
-		"} retrofit <notes.md> --emit-prompt",
-		"} import --apply",
-		"} validate",
+		"}\" retrofit <notes.md> --apply",
+		"}\" retrofit <notes.md> --emit-prompt",
+		"}\" import --apply",
+		"}\" validate",
 	)
 }
 
@@ -678,9 +684,9 @@ func TestRetrofitSkillDrivesGuidedFlow(t *testing.T) {
 // the CLI (skills-productization.md, T-050).
 func TestRepairSkillDrivesConservativeLoop(t *testing.T) {
 	assertSkillReferences(t, "taskrail-repair",
-		"} repair",
-		"} repair --apply",
-		"} validate",
+		"}\" repair",
+		"}\" repair --apply",
+		"}\" validate",
 	)
 }
 
@@ -695,7 +701,7 @@ func TestRepairSkillCoversStateConflict(t *testing.T) {
 	assertSkillReferences(t, "taskrail-repair",
 		"conflict",
 		"take either side",
-		"} repair --apply",
+		"}\" repair --apply",
 		"task file",
 	)
 }
@@ -703,14 +709,14 @@ func TestRepairSkillCoversStateConflict(t *testing.T) {
 // The spec skill must cover the packaged spec workflow command surface.
 func TestSpecSkillCoversSpecCommands(t *testing.T) {
 	assertSkillReferences(t, "taskrail-spec",
-		"} spec show",
+		"}\" spec show",
 		"--anchors",
-		"} spec list",
-		"} spec diff",
-		"} spec activate",
-		"} spec add",
-		"} task new",
-		"} task repoint",
+		"}\" spec list",
+		"}\" spec diff",
+		"}\" spec activate",
+		"}\" spec add",
+		"}\" task new",
+		"}\" task repoint",
 		"--area",
 	)
 }

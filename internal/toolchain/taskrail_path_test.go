@@ -243,7 +243,7 @@ func TestStateWritingSkillsGuardSourceCheckoutBinaryFreshness(t *testing.T) {
 				"## Source Checkout Guard",
 				"internal/toolchain/cmd/freshcheck",
 				"task taskrail:check",
-				"${TASKRAIL:-taskrail}",
+				`"${TASKRAIL:-taskrail}"`,
 				"Installed adopter repositories",
 			} {
 				if !strings.Contains(skill, want) {

@@ -31,7 +31,7 @@ verification report, or follow-up.
 ## Taskrail Source Checkout
 
 The `go run ./cmd/taskrail ...` commands above always build the current source.
-Before using `${TASKRAIL:-taskrail}` instead for `next`, `start`, `verify`,
+Before using `"${TASKRAIL:-taskrail}"` instead for `next`, `start`, `verify`,
 `complete`, `block`, or any other state writer in Taskrail's own source checkout,
 run `task taskrail:check`. It checks the exact binary the command will invoke and
 must pass before any tracked bytes change. If it fails, stop and apply the named

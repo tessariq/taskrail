@@ -52,7 +52,7 @@ provenance store, or format conversion to Taskrail core.
    digest-bound apply boundaries; this handoff introduces no parallel spec, task,
    lifecycle, review, or apply format.
 5. **Resolve live anchors before proposing tasks.** For an existing local
-   Taskrail specification, run `${TASKRAIL:-taskrail} spec show <version> --anchors
+   Taskrail specification, run `"${TASKRAIL:-taskrail}" spec show <version> --anchors
    --json` and use only returned headings for proposed `spec_ref` values. Stop for
    operator review when no live heading expresses the intended outcome. Proposed
    task bodies remain outcome-focused; imports and decomposition omit

@@ -21,27 +21,27 @@ repository's root.
 Before every command that can write tracked state, check whether the repository
 is the Taskrail source checkout (it contains both `Taskfile.yml` and
 `internal/toolchain/cmd/freshcheck`). If so, run `task taskrail:check`
-immediately before the writer. This checks the exact `${TASKRAIL:-taskrail}`
+immediately before the writer. This checks the exact `"${TASKRAIL:-taskrail}"`
 binary the workflow will invoke. If it fails, stop, apply the remedy it names,
 and rerun the guard; do not run the writer first. Installed adopter repositories
 do not contain the source helper and skip this source-only guard.
 
 ## Flow
 
-1. **Inspect.** Run `${TASKRAIL:-taskrail} validate --json` and read the violations. Repair
+1. **Inspect.** Run `"${TASKRAIL:-taskrail}" validate --json` and read the violations. Repair
    only heals mechanical STATE.md drift; other violations (a missing `spec_ref`, a
    dependency cycle, more than one in_progress task) need human judgement. If state
    is ambiguous or non-mechanical, stop and report it before applying; do not
    choose a task or invent a correction.
-2. **Dry-run.** Run `${TASKRAIL:-taskrail} repair --json`. This defaults to a dry run: it reports the
+2. **Dry-run.** Run `"${TASKRAIL:-taskrail}" repair --json`. This defaults to a dry run: it reports the
    proposed frontmatter corrections and the STATE.md body diff and writes nothing.
 3. **Review.** Confirm every proposed change follows the task files (the source of
    truth) and only touches STATE.md. If a change would advance a status or
    fabricate work, stop — repair does not do that, so an unexpected proposal means
    the drift is not mechanical and needs manual investigation.
-4. **Apply.** Run `${TASKRAIL:-taskrail} repair --apply --json` to write STATE.md and re-run
+4. **Apply.** Run `"${TASKRAIL:-taskrail}" repair --apply --json` to write STATE.md and re-run
    validation.
-5. **Re-validate.** Run `${TASKRAIL:-taskrail} validate --json` and confirm the state is valid. Any
+5. **Re-validate.** Run `"${TASKRAIL:-taskrail}" validate --json` and confirm the state is valid. Any
    violation that remains was outside repair's mechanical scope; resolve it
    deliberately, never by editing STATE.md by hand.
 
@@ -79,11 +79,11 @@ Taskrail CLI behaviour.
 ## Rules
 
 - never hand-edit `planning/STATE.md` frontmatter or task status fields; route
-  every correction through `${TASKRAIL:-taskrail} repair`
+  every correction through `"${TASKRAIL:-taskrail}" repair`
 - treat `planning/STATE.md` as current state, never as a task/session log; repair
   never appends continuation prose
 - never hand-resolve `STATE.md` merge-conflict markers; take either side, then
-  `${TASKRAIL:-taskrail} repair --apply` re-projects it from the task files
+  `"${TASKRAIL:-taskrail}" repair --apply` re-projects it from the task files
 - dry-run and review before `--apply`
 - repair only reconciles mechanical drift; it never advances status or invents work
 - inconsistencies repair leaves untouched are surfaced by validation — fix them

@@ -20,7 +20,7 @@ local bootstrap.
 Before every command that can write tracked state, check whether the repository
 is the Taskrail source checkout (it contains both `Taskfile.yml` and
 `internal/toolchain/cmd/freshcheck`). If so, run `task taskrail:check`
-immediately before the writer. This checks the exact `${TASKRAIL:-taskrail}`
+immediately before the writer. This checks the exact `"${TASKRAIL:-taskrail}"`
 binary the workflow will invoke. If it fails, stop, apply the remedy it names,
 and rerun the guard; do not run the writer first. Installed adopter repositories
 do not contain the source helper and skip this source-only guard.
@@ -28,8 +28,8 @@ do not contain the source helper and skip this source-only guard.
 ## Flow
 
 1. **Resolve storage and freeze the subject.** Run
-   `${TASKRAIL:-taskrail} status --json` and consume the reported storage mode and
-   `artifacts_dir`. Run `${TASKRAIL:-taskrail} spec show <version> --json`; preserve
+   `"${TASKRAIL:-taskrail}" status --json` and consume the reported storage mode and
+   `artifacts_dir`. Run `"${TASKRAIL:-taskrail}" spec show <version> --json`; preserve
    its exact content. Require a clean attached source worktree: reject detached
    HEAD, a bare repository, staged, unstaged, or untracked changes, and an unresolved Git
    operation. Record the full `HEAD` object ID. These rules apply in both committed
@@ -52,15 +52,15 @@ do not contain the source helper and skip this source-only guard.
    `status --json` and remove the final `/artifacts`. In local storage, also remove
    the leading `storage.root` and its slash. `<memory>` is the logical
    `<planning-dir>/reviews/workflow-adversarial/INDEX.json`. Run
-   `${TASKRAIL:-taskrail} review show <memory> --json`. Treat only exact
+   `"${TASKRAIL:-taskrail}" review show <memory> --json`. Treat only exact
    `review_not_found` as first-run empty memory and record `absent`; every other
    error stops. On success preserve the returned exact content and SHA-256. Never
    create a placeholder index.
 3. **Choose one bounded review.** Inspect the selected spec, completed tasks,
    implementation, tests, and prior memory. Enumerate tasks through
-   `${TASKRAIL:-taskrail} task loop list --json`, select completed rows relevant
+   `"${TASKRAIL:-taskrail}" task loop list --json`, select completed rows relevant
    to the chosen surface, and read each exact managed task with
-   `${TASKRAIL:-taskrail} task show <task-id> --json`; never open a logical task
+   `"${TASKRAIL:-taskrail}" task show <task-id> --json`; never open a logical task
    path directly. Select at most three normalized
    surface keys, preferring untested, stale, or shallow rows and each row's
    `next_angle`. Use a fresh context when supported; otherwise record
@@ -74,7 +74,7 @@ do not contain the source helper and skip this source-only guard.
    rendering refuses a missing proposal directory, so it must already exist
    before `prompt render`, while its sole eventual file `report.json` stays
    absent until this review stages it. Run
-   `${TASKRAIL:-taskrail} prompt render workflow-adversarial --spec <version> --memory <memory> --review <proposal>/report.json --json`.
+   `"${TASKRAIL:-taskrail}" prompt render workflow-adversarial --spec <version> --memory <memory> --review <proposal>/report.json --json`.
    Consume the rendered content, source, contract version, and template SHA-256.
    The absent canonical memory path is valid only for the exact first-run case.
 5. **Capture the product snapshot.** Compute `product_sha256` from the recorded
@@ -118,7 +118,7 @@ do not contain the source helper and skip this source-only guard.
    never stage or publish it yourself.
 9. **Preview the public boundary.** Recheck the clean source and every frozen
    digest, then run the applicable exact command:
-   `${TASKRAIL:-taskrail} review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest> --expect-memory-absent --dry-run --json`
+   `"${TASKRAIL:-taskrail}" review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest> --expect-memory-absent --dry-run --json`
    or replace `--expect-memory-absent` with
    `--expect-memory-sha256 <digest>`. The destination is the absent logical
    `<planning-dir>/reviews/workflow-adversarial/runs/<version>/<review-id>.json`.
@@ -127,7 +127,7 @@ do not contain the source helper and skip this source-only guard.
    prompt, memory, product, or destination drift abandons this review ID.
 10. **Publish unchanged evidence.** After a successful preview, immediately before
     the non-dry-run publisher, apply the source-checkout guard. Run the identical
-    `${TASKRAIL:-taskrail} review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest> --json`
+    `"${TASKRAIL:-taskrail}" review publish --type workflow --proposal <proposal> --memory <memory> --destination <destination> --spec <version> --expect-spec-sha256 <digest> --expect-head <head> --expect-product-sha256 <digest> --json`
     command with the same memory expectation and `--json`, but without
     `--dry-run`. Consume the returned report and index paths and digests. Re-read
     both with `review show` and verify the exact published bytes. Remove the

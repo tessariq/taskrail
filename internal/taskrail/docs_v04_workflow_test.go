@@ -25,7 +25,7 @@ func TestWorkflowDocsKeepArtifactsEphemeral(t *testing.T) {
 func TestAutonomousContractNamesCurrentSkillAndBinarySources(t *testing.T) {
 	path := filepath.Join("..", "..", "docs", "workflow", "autonomous-contract.md")
 	body := readWorkflowDoc(t, path)
-	for _, phrase := range []string{"`internal/taskrail/skills/`", "`.agents/skills/`", "`.claude/skills/`", "`${TASKRAIL:-taskrail}`"} {
+	for _, phrase := range []string{"`internal/taskrail/skills/`", "`.agents/skills/`", "`.claude/skills/`", "`" + skillEntryPoint + "`"} {
 		if !strings.Contains(body, phrase) {
 			t.Errorf("%s missing current workflow source %s", path, phrase)
 		}

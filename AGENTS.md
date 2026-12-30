@@ -56,7 +56,7 @@ Before editing `internal/taskrail/` or the packaged skills, read
 
 - In this checkout, prefer `go run ./cmd/taskrail <command>`: it always builds
   the current source.
-- If you run bare `taskrail` (the packaged skills use `${TASKRAIL:-taskrail}`),
+- If you run bare `taskrail` (the packaged skills use `"${TASKRAIL:-taskrail}"`),
   run `task taskrail:check` immediately before every state writer and apply the
   remedy it prints. A binary older than the working tree writes old behavior
   into task files without erroring (T-123; background in

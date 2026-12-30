@@ -12,7 +12,7 @@ reprojects state, updates refs, and publishes its result. A caller-owned review
 adapter owns its own external provider credentials and operations.
 
 Require the installed `taskrail` binary on `PATH`. Invoke it only through
-`${TASKRAIL:-taskrail}`. Never use a source-tree runner.
+`"${TASKRAIL:-taskrail}"`. Never use a source-tree runner.
 
 ## Authority Boundaries
 
@@ -111,7 +111,7 @@ Build and run the exact dry-run corresponding to the resolved choices. Dry-run
 does not accept `--result-file` or a child argv:
 
 ```sh
-${TASKRAIL:-taskrail} loop --dry-run --json \
+"${TASKRAIL:-taskrail}" loop --dry-run --json \
   --max-iterations <n> --max-review-rounds <n> --timeout <duration> \
   --allow-prompt-override-sha256 <digest> \
   --parallel <n> --workspace-root <absolute-external-path> \
@@ -154,7 +154,7 @@ After confirmation, allocate the already-reviewed new result destination and
 launch the coordinator exactly once with the same invocation choices:
 
 ```sh
-${TASKRAIL:-taskrail} loop \
+"${TASKRAIL:-taskrail}" loop \
   --max-iterations <n> --max-review-rounds <n> --timeout <duration> \
   --allow-prompt-override-sha256 <digest> \
   --result-file <absolute-external-path> --parallel <n> \
@@ -203,14 +203,14 @@ by the caller-owned adapter.
 For a product transaction recovery, first inspect:
 
 ```sh
-${TASKRAIL:-taskrail} lock status --json
+"${TASKRAIL:-taskrail}" lock status --json
 ```
 
 Only when the retained transaction is blocked by that exact reported owner,
 preview recovery with the exact observed operands:
 
 ```sh
-${TASKRAIL:-taskrail} recover <transaction-id> \
+"${TASKRAIL:-taskrail}" recover <transaction-id> \
   --take-over-lock <lock-id> --expect-sha256 <digest> --json
 ```
 

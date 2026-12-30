@@ -62,7 +62,7 @@ the version whose spec adopts it.
 - **Broaden the packaged-skill surface beyond Claude** — OpenSpec targets 20+
   assistants, Spec Kit 30+. Taskrail ships `.claude/` and `.agents/` copies of
   one packaged set. Because the skills are static provider-agnostic text
-  invoking `${TASKRAIL:-taskrail}`, widening `init --with-skills` to emit
+  invoking `"${TASKRAIL:-taskrail}"`, widening `init --with-skills` to emit
   Cursor / Copilot / Codex layouts (or a generic `AGENTS.md`-style drop) is
   mostly a packaging-and-parity-check extension, not new runtime behavior. Grows
   the parity check surface — confirm scope before adding install targets.
