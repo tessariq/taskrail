@@ -369,7 +369,7 @@ func (s *Service) loopPostflightMutations(snapshot LoopPreflightSnapshot, iterat
 		GitConfig: gitConfig,
 		Storage:   loopStoragePointer(s.paths), Review: loopReviewPointer(snapshot)})
 	_, deliveryViolations := validateLoopDelivery(loopDeliveryEvidence{Root: s.paths.WorktreeRoot, Preflight: snapshot, Postflight: postGit,
-		PostflightInputs: postInputs, PlanningDir: planningDir, VerifyDir: verifyDir,
+		PostflightInputs: postInputs, PlanningDir: planningDir,
 		SelectedTask: iteration.TaskID, LifecycleCandidate: valueOrEmpty(iteration.LifecycleCandidate), IntegrityViolations: mutation, ChildFailed: iteration.Outcome == "child_failed"})
 	mutation = append(mutation, deliveryViolations...)
 	if iteration.Outcome != "child_failed" { // as for visible edits
@@ -408,9 +408,9 @@ func (s *Service) loopPostflightDelivery(ctx context.Context, snapshot LoopPrefl
 		return unreadLoopGitDiagnostic(snapshot)
 	}
 	inputs, _ := loopInputBytes(s.paths)
-	planningDir, verifyDir := s.loopManagedInputPaths()
+	planningDir, _ := s.loopManagedInputPaths()
 	delivery, _ := validateLoopDelivery(loopDeliveryEvidence{Root: s.paths.WorktreeRoot, Preflight: snapshot, Postflight: postflight,
-		PostflightInputs: inputs, PlanningDir: planningDir, VerifyDir: verifyDir,
+		PostflightInputs: inputs, PlanningDir: planningDir,
 		SelectedTask: iteration.TaskID, LifecycleCandidate: valueOrEmpty(iteration.LifecycleCandidate), IntegrityViolations: integrity, ChildFailed: iteration.Outcome == "child_failed"})
 	if !delivery.Descendant {
 		delivery.Descendant, delivery.Commits = s.rereadLoopHistory(ctx, delivery.HeadBefore, delivery.HeadAfter)

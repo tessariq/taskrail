@@ -80,22 +80,32 @@ func TestValidateLoopDeliveryRejectsCommittedMergeAndDirtyShapes(t *testing.T) {
 }
 
 func TestValidateLoopDeliveryRejectsCommittedPartialMetadata(t *testing.T) {
-	root, evidence := loopDeliveryFixture(t, "committed")
-	evidence.PostflightInputs["planning/STATE.md"] = []byte("after\n")
-	loopDeliveryWrite(t, root, "product.txt", "product changed\n")
-	loopDeliveryCommit(t, root, "omits state", true)
-	evidence.Postflight = loopDeliverySnapshot(t, root)
+	for _, omitted := range []string{"planning/STATE.md", "planning/tasks/T-001-selected.md", "work/STATE.md"} {
+		t.Run(omitted, func(t *testing.T) {
+			root, evidence := loopDeliveryFixture(t, "committed")
+			evidence.PlanningDir, _, _ = strings.Cut(omitted, "/")
+			evidence.PostflightInputs[omitted] = []byte("after\n")
+			loopDeliveryWrite(t, root, "product.txt", "product changed\n")
+			loopDeliveryCommit(t, root, "omits metadata", true)
+			evidence.Postflight = loopDeliverySnapshot(t, root)
 
-	_, violations := validateLoopDelivery(evidence)
-	if !hasLoopIntegrityCode(violations, "delivery_metadata_missing") {
-		t.Fatalf("violations = %+v, want omitted metadata refusal", violations)
+			_, violations := validateLoopDelivery(evidence)
+			if !hasLoopIntegrityCode(violations, "delivery_metadata_missing") {
+				t.Fatalf("violations = %+v, want omitted metadata refusal", violations)
+			}
+		})
 	}
 }
 
-func TestValidateLoopDeliveryAllowsIgnoredVerificationArtifacts(t *testing.T) {
+// Whether a child may leave these files is up to the integrity check. The commit has all
+// generated metadata either way (T-647).
+func TestValidateLoopDeliveryAcceptsCommitWithAllGeneratedMetadata(t *testing.T) {
 	root, evidence := loopDeliveryFixture(t, "committed")
 	evidence.PostflightInputs["planning/STATE.md"] = []byte("after\n")
+	evidence.Preflight.inputs["planning/artifacts/manual-test/T-001-selected/old/report.md"] = []byte("report\n")
+	evidence.PostflightInputs["planning/artifacts/manual-test/T-001-selected/new/report.md"] = []byte("report\n")
 	evidence.PostflightInputs["planning/artifacts/verify/T-001-selected/new/report.json"] = []byte("report\n")
+	evidence.PostflightInputs["specs/ignored.md"] = []byte("spec\n")
 	loopDeliveryWrite(t, root, "product.txt", "product changed\n")
 	loopDeliveryWrite(t, root, "planning/STATE.md", "after\n")
 	loopDeliveryCommit(t, root, "delivery", true)

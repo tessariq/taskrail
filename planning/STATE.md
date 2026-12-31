@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-31T19:46:42Z"
+updated_at: "2026-12-31T20:16:14Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-622-match-the-import-example-to-the-cli at 2026-12-31T18:46:29Z id f93cdcb4888c1329fdf3ec4d2b87b939
-last_verification_id: f93cdcb4888c1329fdf3ec4d2b87b939
-last_verified_completion_id: 8cc510487a7be2c022613ff0a3f856a6
+last_verification_result: pass for T-647-accept-manual-test-evidence-in-a-loop at 2026-12-31T20:14:35Z id 2ac26dcf7d44f5c5e63d24e3aa010fd8
+last_verification_id: 2ac26dcf7d44f5c5e63d24e3aa010fd8
+last_verified_completion_id: 41cce5c21a51ca6e38f3bcc7dee0af1c
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-622-match-the-import-example-to-the-cli at 2026-12-31T18:46:29Z id f93cdcb4888c1329fdf3ec4d2b87b939
+- pass for T-647-accept-manual-test-evidence-in-a-loop at 2026-12-31T20:14:35Z id 2ac26dcf7d44f5c5e63d24e3aa010fd8
 
 ## Next Action
 
@@ -48,6 +48,6 @@ relevant_artifacts: []
 
 - todo: 175
 - in_progress: 0
-- completed: 480
+- completed: 481
 - blocked: 0
 - cancelled: 0

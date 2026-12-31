@@ -27,12 +27,18 @@ type loopDeliveryEvidence struct {
 	Postflight          LoopGitSnapshot
 	PostflightInputs    map[string][]byte
 	PlanningDir         string
-	VerifyDir           string
 	SelectedTask        string
 	LifecycleCandidate  string
 	IntegrityViolations []MachineViolation
 	AllowedProductPaths map[string]bool
 	ChildFailed         bool
+}
+
+func (e loopDeliveryEvidence) planningDir() string {
+	if e.PlanningDir == "" {
+		return "planning"
+	}
+	return e.PlanningDir
 }
 
 // validateLoopDelivery rejects visible delivery shapes that do not match the
@@ -89,12 +95,12 @@ func validateCommittedLoopDelivery(evidence loopDeliveryEvidence, delivery LoopD
 		return []MachineViolation{loopDeliveryViolation("delivery_evidence_missing", "cannot inspect committed delivery tree")}
 	}
 	changed := loopChangedDeliveryInputs(evidence.Preflight.Inputs(), evidence.PostflightInputs)
+	planningDir := evidence.planningDir()
 	violations := make([]MachineViolation, 0)
 	for inputPath := range changed {
-		if loopDeliveryVerificationPath(evidence, inputPath) {
-			continue
-		}
-		if !paths[inputPath] {
+		// The integrity check judges every other input.
+		generated := inputPath == planningDir+"/STATE.md" || isLoopTaskPath(inputPath, planningDir)
+		if generated && !paths[inputPath] {
 			violations = append(violations, loopDeliveryViolation("delivery_metadata_missing", "committed delivery omitted generated Taskrail metadata"))
 			break
 		}
@@ -222,15 +228,13 @@ func loopChangedDeliveryInputs(before, after map[string][]byte) map[string]bool 
 }
 
 func loopDeliveryHasManagedPath(paths map[string]bool, evidence loopDeliveryEvidence) bool {
-	planningDir := evidence.PlanningDir
-	if planningDir == "" {
-		planningDir = "planning"
-	}
+	planningDir := evidence.planningDir()
+	inputs := evidence.Preflight.Inputs() // a copy of every file, so not once per path
 	for inputPath := range paths {
 		if strings.HasPrefix(inputPath, planningDir+"/") {
 			return true
 		}
-		if _, ok := evidence.Preflight.Inputs()[inputPath]; ok {
+		if _, ok := inputs[inputPath]; ok {
 			return true
 		}
 		if _, ok := evidence.PostflightInputs[inputPath]; ok {
@@ -238,18 +242,6 @@ func loopDeliveryHasManagedPath(paths map[string]bool, evidence loopDeliveryEvid
 		}
 	}
 	return false
-}
-
-func loopDeliveryVerificationPath(evidence loopDeliveryEvidence, inputPath string) bool {
-	verifyDir := evidence.VerifyDir
-	if verifyDir == "" {
-		planningDir := evidence.PlanningDir
-		if planningDir == "" {
-			planningDir = "planning"
-		}
-		verifyDir = planningDir + "/artifacts/verify"
-	}
-	return strings.HasPrefix(inputPath, verifyDir+"/")
 }
 
 func loopDeliveryHasUnexpectedProductPath(paths map[string]bool, evidence loopDeliveryEvidence) bool {

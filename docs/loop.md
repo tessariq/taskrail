@@ -362,14 +362,18 @@ changed `.gitignore` that hides itself.
 A child can keep scratch files in these places:
 
 - a directory outside the repository
-- a path that a committed `.gitignore` ignores, also if the child commits the rule with
-  its work
-- a path that one of your own rules ignored before the loop started; for a parallel loop,
-  only your global ignore file counts, because clones lack the rules in `.git/info/exclude`
-- `planning/artifacts/`, for verification and manual-test evidence
+- a path outside the plan, the specs, and the prompts that a committed `.gitignore` ignores,
+  also if the child commits the rule with its work
+- such a path that one of your own rules ignored before the loop started; for a parallel
+  loop, only your global ignore file counts, because clones lack the rules in
+  `.git/info/exclude`
+- `planning/artifacts/manual-test/<task-id>/`, for manual-test evidence of the selected task,
+  if Git ignores that directory, as it does by default
 
 It can also delete them before it exits. A new rule that hides no new file does not stop a
-loop, and files from before the loop never count.
+loop, and hidden files from before the loop do not count as new. The
+[aggregate child](#validation-and-publication) of a parallel loop must leave no new file in
+its clone, not even an ignored one.
 
 Tools such as pytest and virtualenv put a `.gitignore` with the rule `*` into a directory
 of their own. A `.gitignore` that hides itself therefore counts only if its directory has
@@ -381,6 +385,21 @@ and adds a new rule for its directory elsewhere.
 
 After `child_failed`, the report does not name hidden files, and the next loop takes them
 for yours.
+
+**In the artifacts directory, the loop accepts only two kinds of new files**: the reports that
+`taskrail verify` writes for the selected task, and files in the manual-test directory above.
+`<task-id>` is the full ID, such as `T-001-add-login`. The artifacts directory is
+`planning/artifacts/`, or `.taskrail/local/planning/artifacts/` for a local plan. If you changed
+`planning_dir`, `taskrail status --json` shows it as `result.storage.artifacts_dir`. The task
+ends as `invalid_postflight` if its child leaves another new file there, even if Git ignores it,
+or changes or deletes a file from before the child started. A symbolic link, or a file with a
+second hard link, is refused too.
+
+**A parallel loop deletes evidence together with its clones**, and
+[`--keep-workspaces`](#flags) decides which clones stay. By default, the clones of integrated
+tasks are deleted, with review delivery only after publication. Evidence that Git ignores does
+not reach your repository. A child should not commit it, because the loop accepts such a commit
+and publishes the files.
 
 ## Parallel clone frontier
 

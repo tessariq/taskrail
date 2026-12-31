@@ -197,6 +197,49 @@ func TestLoopIntegrityUsesConfiguredPlanningRoot(t *testing.T) {
 	}
 }
 
+// A child can leave manual-test evidence of its own task, and nothing else there (T-647).
+func TestLoopIntegrityAcceptsOnlyNewManualTestEvidenceOfSelectedTask(t *testing.T) {
+	for _, planningDir := range []string{"planning", ".taskrail/local/planning"} {
+		t.Run(planningDir, func(t *testing.T) {
+			before := make(map[string][]byte)
+			for inputPath, data := range loopIntegrityFixtureInputs(t) {
+				before[strings.Replace(inputPath, "planning/", planningDir+"/", 1)] = data
+			}
+			artifacts := planningDir + "/artifacts/"
+			evidence := artifacts + "manual-test/T-001-selected/"
+			before[evidence+"old/plan.md"] = []byte("old plan\n")
+			before[evidence+"old/report.md"] = []byte("old report\n")
+			after := cloneLoopBytes(before)
+			after[evidence+"new/plan.md"] = []byte("plan\n")
+			after[evidence+"new/logs/run.txt"] = []byte("log\n")
+			check := func() []string {
+				input := loopIntegrityEvidenceFor(loopIntegrityPreflight(before), "T-001-selected", after)
+				input.PlanningDir, input.VerifyDir = planningDir, artifacts+"verify"
+				var got []string
+				for _, violation := range checkLoopIntegrity(input) {
+					got = append(got, violation.Code+"|"+valueOrEmpty(violation.Path))
+				}
+				return got
+			}
+			if got := check(); len(got) != 0 {
+				t.Fatalf("violations = %v, want new evidence accepted", got)
+			}
+
+			delete(after, evidence+"old/plan.md")
+			after[evidence+"old/report.md"] = []byte("rewritten\n")
+			want := []string{"frozen_input_changed|" + evidence + "old/report.md"}
+			for _, created := range []string{"manual-test/T-001-selected-too/new/report.md", "manual-test/T-009-sentinel/new/report.md", "manual-test/report.md", "notes/report.md"} {
+				after[artifacts+created] = []byte("new\n")
+				want = append(want, "frozen_input_created|"+artifacts+created)
+			}
+			want = append(want, "frozen_input_deleted|"+evidence+"old/plan.md")
+			if got := check(); !reflect.DeepEqual(got, want) {
+				t.Fatalf("violations = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func TestLoopIntegrityRejectsReplayedReportAndQuotedFollowupPolicy(t *testing.T) {
 	before := loopIntegrityFixtureInputs(t)
 	previous := VerificationArtifact{TaskID: "T-001-selected", VerificationID: strings.Repeat("a", 32), Result: "pass"}

@@ -53,7 +53,7 @@ func checkLoopIntegrity(evidence loopIntegrityEvidence) []MachineViolation {
 		violations = append(violations, loopIntegrityViolation("state_mutation", "frozen state fields changed during child execution", &statePath))
 	}
 
-	violations = append(violations, loopIntegrityFrozenInputViolations(inputs, evidence.Inputs, planningDir, verifyDir)...)
+	violations = append(violations, loopIntegrityFrozenInputViolations(inputs, evidence.Inputs, planningDir, verifyDir, evidence.SelectedTask)...)
 	violations = append(violations, loopIntegrityLedgerViolations(preTasks, postTasks, selectedPath, evidence.SelectedTask, provenFollowups)...)
 	violations = append(violations, loopIntegrityVerificationViolations(inputs, evidence.Inputs, verifyDir, allowedArtifacts)...)
 	violations = append(violations, loopIntegrityFreshReportViolations(frozenIDs, postReports, postTasks[selectedPath], selectedPath)...)
@@ -80,8 +80,9 @@ func loopIntegrityObservationViolations(evidence loopIntegrityEvidence) []Machin
 }
 
 // loopIntegrityFrozenInputViolations also reports a child that edits a prompt
-// file, because prompt files are frozen inputs.
-func loopIntegrityFrozenInputViolations(inputs, post map[string][]byte, planningDir, verifyDir string) []MachineViolation {
+// file, because prompt files are frozen inputs. New manual-test evidence of the
+// selected task is no violation, but evidence from before the child is frozen (T-647).
+func loopIntegrityFrozenInputViolations(inputs, post map[string][]byte, planningDir, verifyDir, selected string) []MachineViolation {
 	var violations []MachineViolation
 	for inputPath, before := range inputs {
 		if inputPath == planningDir+"/STATE.md" || isLoopTaskPath(inputPath, planningDir) || isLoopVerificationPath(inputPath, verifyDir) {
@@ -94,8 +95,9 @@ func loopIntegrityFrozenInputViolations(inputs, post map[string][]byte, planning
 			violations = append(violations, loopIntegrityViolation("frozen_input_changed", "frozen input changed", &inputPath))
 		}
 	}
+	manualTestDir := planningDir + "/artifacts/manual-test/" + selected + "/"
 	for inputPath := range post {
-		if _, present := inputs[inputPath]; present || inputPath == planningDir+"/STATE.md" || isLoopTaskPath(inputPath, planningDir) || isLoopVerificationPath(inputPath, verifyDir) {
+		if _, present := inputs[inputPath]; present || inputPath == planningDir+"/STATE.md" || isLoopTaskPath(inputPath, planningDir) || isLoopVerificationPath(inputPath, verifyDir) || strings.HasPrefix(inputPath, manualTestDir) {
 			continue
 		}
 		violations = append(violations, loopIntegrityViolation("frozen_input_created", "new frozen input was created", &inputPath))

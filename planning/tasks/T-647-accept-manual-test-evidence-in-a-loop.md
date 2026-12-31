@@ -1,11 +1,16 @@
 ---
 id: T-647-accept-manual-test-evidence-in-a-loop
 title: Accept manual-test evidence in a loop
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#cross-platform-autonomous-loop
 dependencies: []
-updated_at: "2026-12-31T19:03:51Z"
+updated_at: "2026-12-31T20:14:35Z"
+completion_id: "41cce5c21a51ca6e38f3bcc7dee0af1c"
+last_verification_id: "2ac26dcf7d44f5c5e63d24e3aa010fd8"
+last_verification_result: pass
+last_verified_at: "2026-12-31T20:14:35Z"
+last_verified_completion_id: "41cce5c21a51ca6e38f3bcc7dee0af1c"
 ---
 
 # T-647-accept-manual-test-evidence-in-a-loop Accept manual-test evidence in a loop
@@ -37,3 +42,6 @@ Outcome: a loop accepts correct work whose child leaves manual-test evidence whe
 - Real CLI with a scripted child: evidence and control, sequential in both storages and parallel; also changed and deleted old evidence, and a new file elsewhere under the artifacts directory.
 
 ## Implementation Notes
+
+- 2026-12-31T20:14:35Z: A loop now accepts new files in the manual-test directory of the selected task, in both storages and in parallel workers. Changed or deleted older evidence and new files elsewhere stay refused. The delivery check asks the commit only for STATE.md and task files, so delivery_metadata_missing no longer appears for ignored evidence. It also copies the frozen inputs once, not once per tracked file, because evidence can now accumulate.
+- 2026-12-31T20:14:35Z: verification pass id 2ac26dcf7d44f5c5e63d24e3aa010fd8 previous none completion 41cce5c21a51ca6e38f3bcc7dee0af1c

@@ -160,6 +160,7 @@ func TestLoopExecuteDeliversParallelCloneBatch(t *testing.T) {
 	loopExecutablePath = func() (string, error) { return binary, nil }
 	t.Cleanup(func() { loopExecutablePath = previous })
 	t.Setenv("GO_WANT_LOOP_CHILD", "1")
+	t.Setenv("LOOP_CHILD_MANUAL_TEST", "1") // evidence that the commit lacks must not stop a worker (T-647)
 	isolatedConfig := t.TempDir()
 	t.Setenv("HOME", isolatedConfig)
 	t.Setenv("USERPROFILE", isolatedConfig)
@@ -871,6 +872,12 @@ func runParallelLoopChild(conflictMode string) int {
 			return 94
 		}
 		if err := exec.Command("git", "add", product).Run(); err != nil {
+			return 94
+		}
+	}
+	if os.Getenv("LOOP_CHILD_MANUAL_TEST") != "" {
+		dir := filepath.Join("planning", "artifacts", "manual-test", taskID, "20270101T000000Z")
+		if errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, "report.md"), []byte("pass\n"), 0o600)) != nil {
 			return 94
 		}
 	}
