@@ -3,10 +3,10 @@ id: T-526-release-one-of-several-active-tasks
 title: Release one of several active tasks
 status: todo
 priority: low
-spec_ref: specs/v0.5.0.md#canonical-transition-order
+spec_ref: specs/v0.6.0.md#unified-workflow-and-loop-integration
 dependencies:
     - T-505-match-json-results-to-the-contract
-updated_at: "2026-12-26T12:20:10Z"
+updated_at: "2026-12-31T19:46:42Z"
 ---
 
 # T-526-release-one-of-several-active-tasks Release one of several active tasks

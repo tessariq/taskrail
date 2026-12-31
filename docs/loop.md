@@ -329,7 +329,15 @@ does not contain. If the work needs a file that a committed `.gitignore` or one 
 own ignore rules hides, the check passes there and fails in a clone. The loop stops only
 if the rule is new, see [scratch files](#scratch-files-of-a-child).
 
-A failed check stops with `check_failed` and non-zero exit; it is never retried.
+A failed check stops with `check_failed` and non-zero exit; it is never retried. The
+task stays completed, so **the next loop can start tasks that depend on it**. Fix the
+problem first, or hold those tasks with `taskrail task loop hold`. The same applies after
+`completed_unverified` and `completed_audit_fail`.
+
+**The result file of a sequential loop describes only its last task.** `last_iteration`,
+its check evidence, and `git.commits` leave out the earlier tasks. Their commits and task
+notes remain in the repository. For complete evidence, run one task per loop.
+
 Taskrail preserves the delivered commit, completion, and verification. It does not
 undo mutations made by the check. The result file retains the pre-check Git
 delivery observations, reports the repository validation after the check, and

@@ -24,20 +24,27 @@ Release is live — follow every step below.
    that no longer match the repository.
 1. Land the `## v<version>` section in `CHANGELOG.md` (move entries out of `## Unreleased`).
    The workflow refuses to publish if this section is missing or its notes are empty.
-   If a v0.5 skill-evaluation report is `waived`, disclose the waiver, residual
-   risk, and follow-up in these release notes; do not include provider transcripts.
-2. Tag and push:
+   Publish spec, task, and workflow reviews now too. A later change to any of these
+   files invalidates the skill evaluation.
+2. For v0.5.0, run the skill evaluation on that commit and complete the release matrix.
+   After the evaluation, commit only its report, task files, and `STATE.md`. Do not tag
+   unless the matrix covers the evaluated commit, has no open blocker, and names exactly
+   one matching evaluation report.
+3. Tag and push:
    ```sh
    git tag v<version>
    git push origin v<version>
    ```
-3. Confirm the `Release` workflow is green and the GitHub Release has every asset:
+4. Confirm the `Release` workflow is green and the GitHub Release has every asset:
    ```sh
    gh release view v<version> --json assets --jq '.assets[].name'
    # expect: checksums.txt
    #       + taskrail_<version>_{darwin,linux}_{amd64,arm64}.tar.gz
    #       + taskrail_<version>_windows_{amd64,arm64}.zip
    ```
+5. Attach the release matrix to the GitHub Release. If the skill-evaluation report is
+   `waived`, add the waiver, residual risk, and follow-up to the text of the GitHub
+   Release, not to `CHANGELOG.md`; do not include provider transcripts.
 
 ## Automated: WinGet (Windows)
 
