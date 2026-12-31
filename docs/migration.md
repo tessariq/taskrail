@@ -166,7 +166,13 @@ ignore rule in place — see
 
 ## Compatibility and downgrade
 
-Older binaries refuse layout 2 through the command-wide compatibility guard.
+v0.4.0 refuses every command in a layout 2 repository. **v0.3.0 and older do
+not: their commands still change the plan**, delete the loop policy of
+tasks, and leave a `STATE.md` that `validate` rejects. Upgrade Taskrail
+everywhere before you upgrade the repository. If an older version changed
+the plan, restore the files from Git, and delete the task files that it
+created.
+
 Downgrade is complete Git reversion of the upgrade — never hand-editing the
 marker.
 

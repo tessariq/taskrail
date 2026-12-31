@@ -105,6 +105,10 @@ accepted so far, rather than the last worker's isolated counts.
 If publication refuses after integration passes, the default `failure` retention
 keeps the integration workspace and reports unpublished tasks as pending.
 `--keep-workspaces never` removes it and warns that unpublished work may be lost.
+**A child that resolves a conflict can drop or change a product file that had no
+conflict**, and the batch still reports `batch_pass`. Taskrail does not notice that, so
+let `--check` build and test the whole product
+([details](docs/loop.md#what-a-conflict-child-can-lose)).
 Every replayed candidate must pass repository validation before its integration
 commit. Conflict-resolution children must also leave HEAD unchanged, resolve
 every unmerged path, stage none of the conflict markers that Git wrote, and leave
@@ -122,10 +126,20 @@ before clearing an abandoned lock or removing leftover staged copies.
 Nothing is rewritten and nothing is generated behind your back.
 
 ```sh
-taskrail init --apply                    # scaffold specs/ + planning/
-taskrail import notes.md --to tasks      # rough notes -> task drafts, no LLM
-taskrail import --apply draft.json       # validate a draft and write real files
+taskrail init --apply                             # scaffold specs/ + planning/
+taskrail import notes.md --to tasks > draft.json  # rough notes -> task drafts, no LLM
+# now add a "spec_ref" to each task in draft.json, such as "specs/v0.1.0.md#summary"
+taskrail import --apply draft.json                # check the draft and write real files
+taskrail validate
 ```
+
+- **Run `validate` after every import.** A new version of a spec can lack a heading that
+  an existing task refers to. The import then still reports success, but the plan is
+  invalid ([how to fix it](docs/commands.md#import-drafts)).
+- **Check that Git does not ignore the plan before you commit it.** `init` also succeeds
+  if a rule in your `.gitignore` covers `planning/` or `specs/`, and a clone then lacks
+  the plan. [One command](docs/commands.md#when-git-ignores-other-files-of-the-plan)
+  shows it.
 
 `retrofit` handles messier existing layouts, `repair` reconciles mechanical
 `STATE.md` drift, and `--with-skills` installs the packaged agent skills. `import`
@@ -162,13 +176,37 @@ result, time, and IDs, and stay valid without the reports. See
 All read-only, all safe to run mid-session:
 
 ```sh
-taskrail status      # live snapshot, incl. work pointing away from the active spec
-taskrail stats       # aggregate metrics and dependency graphs
-taskrail coverage    # which spec areas have no task linked
+taskrail status               # live snapshot, incl. work pointing away from the active spec
+taskrail stats                # aggregate metrics and dependency graphs
+taskrail stats --active-spec  # the same, for tasks of the active spec only
+taskrail coverage             # which spec areas have no task linked
 ```
 
 `coverage --gaps` extends this with mechanical structural-gap *candidates* —
 never violations, and never a reason `validate` fails.
+
+### 5. Keep the plan out of Git
+
+Use a local plan to try Taskrail, or in a repository whose history should not show it:
+
+```sh
+taskrail init --local      # the plan lives in .taskrail/local/, which Git ignores
+taskrail local status      # where it is, and whether it can be promoted
+taskrail local promote     # preview moving it into committed files; --apply moves it
+```
+
+The other commands work as with a committed plan, with two exceptions: a parallel loop
+refuses a local plan, and a sequential loop stops if a commit [names the plan, credits
+Taskrail, or has an agent as its author](docs/loop.md#commits-with-local-storage). If
+you want the packaged skills, use `taskrail init --local --with-skills` at the start,
+because a local plan cannot get them later. In a Git repository without a plan, most
+commands that change one, such as `next` or `task new`, start a local plan by themselves
+and say so. For a committed plan, run `taskrail init` first.
+
+**`git clean -fdx` and `git clean -fdX` delete a local plan, and Git cannot restore
+it.** Use `git clean -fdx -e .taskrail` to keep the plan
+([details, also for skills](docs/commands.md#git-clean-deletes-a-local-plan)). Clones, CI,
+and other people do not have a local plan until you promote and commit it.
 
 ## What It Is Not
 
@@ -301,14 +339,16 @@ claiming historical namespace protection.
 
 ## Status
 
-Taskrail is an in-progress open-source project. The current release is `v0.4.0`;
-the active development specification is `v0.5.0`.
+Taskrail is an in-progress open-source project. This README describes `v0.5.0`. The
+[releases page](https://github.com/tessariq/taskrail/releases) shows which versions are
+published, and `taskrail --version` shows yours. A project from `v0.4.0` needs
+[an upgrade](docs/migration.md) before `v0.5.0` can change its plan.
 
 - `v0.1.0` — the repository contract: deterministic task progression, the authoritative `STATE.md`, verification as a first-class concept.
 - `v0.2.0` — adoption in existing repositories: `retrofit`, LLM-free `import`, opt-in agent skills, non-destructive `init`, `STATE.md` repair.
 - `v0.3.0` — read-only insight (`status`, `stats`, `coverage`), the `spec` family, `unblock`, WinGet install.
 - `v0.4.0` — active-spec selection and authoring, slugged creation with atomic rename/repoint, mechanical spec/gap review, version-skew detection.
-- `v0.5.0` *(in development)* — uniform agent results, lifecycle-complete skills, human-owned repository notes, configurable review, safe review publication, a bounded external-process loop.
+- `v0.5.0` — a bounded loop for unattended tasks, local plans that Git ignores, published reviews of specs and tasks, one JSON shape for every command, recovery after a killed command, and human-owned notes. Parallel loops and review delivery are experimental.
 
 New v0.5 spec reviews publish schema-2 manifests retaining declared review
 rounds and explicitly unverified disposition claims. Decomposition requires

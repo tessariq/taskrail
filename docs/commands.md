@@ -94,7 +94,9 @@ completion unverified.
 `verify` runs no checks and does not judge the result. It records what the caller
 attests with `--result`, `--summary`, and the optional `--details`. The task's
 `## Verification Notes` section names the checks that a verifier must run first.
-`verify` does not read that section or ask whether the checks ran.
+`verify` does not read that section or ask whether the checks ran. If you record a pass for
+a task that is not completed, `verify` warns and records it anyway. That pass does not count
+for a later completion, so run `complete` first.
 
 In committed storage, a verification has two parts. `verify` writes both, but does
 not create a Git commit:
@@ -204,6 +206,45 @@ Where Git cannot answer, for example because it is not installed, no command che
 **Use Git 2.25.2 or later for a local plan.** An older Git reports a file as ignored even
 if a later rule, such as `!.taskrail/config.yml`, shows it again. `init --local` then
 accepts the plan, and `git add -A` would stage its marker.
+
+### When Git ignores other files of the plan
+
+**`init`, `retrofit`, and the layout 2 upgrade check only the marker.** If a rule covers
+`planning/` or `specs/`, they still report success. `git add -A` then leaves those files
+out, and `validate` passes here but fails in every clone. `local promote --apply` does not
+refuse even for the marker, and only prints `validation: invalid`. Before you commit a new
+or promoted plan, run this in the root of the worktree:
+
+```sh
+git check-ignore .taskrail/config.yml planning/STATE.md planning/NOTES.md \
+  planning/tasks/T-001-example.md specs/README.md specs/v0.1.0.md
+```
+
+Replace `specs/v0.1.0.md` with your active spec. The task file need not exist. **If the
+command prints nothing, Git ignores none of them.** For each path that it prints,
+`git check-ignore -v <path>` names the rule and its file. Remove or narrow that rule, run
+the command again, and then commit. If you installed skills and want them in the commit,
+also check `.agents/skills/autonomous-task/SKILL.md` and
+`.claude/skills/autonomous-task/SKILL.md`. Use your own directories if
+`.taskrail/config.yml` names others. `planning/artifacts/` is ignored on purpose.
+
+### `git clean` deletes a local plan
+
+**`git clean -fdx` and `git clean -fdX` delete a local plan.** Git never had those files, so
+it cannot restore them. The command also deletes the skills that
+`init --local --with-skills` installed, and Taskrail cannot install them again into a plan
+that already exists. `git clean -fd` keeps the plan and the skills.
+
+To delete other ignored files but keep both, exclude them:
+
+```sh
+git clean -fdx -e .taskrail -e .agents/skills -e .claude/skills
+```
+
+With `-X` instead of `-x`, `-e` does not protect them. Without `-d`, both options keep them.
+Add `-n` to see what a command would delete. To protect a plan for good, copy `.taskrail/`
+to a place outside the repository, or promote the plan with `taskrail local promote --apply`
+and commit it.
 
 ### An entry of an earlier local plan
 
@@ -615,13 +656,30 @@ repo broke. For the semantic half — "is this area *actually* missing work?" �
 the `taskrail-gap` skill, which layers agent judgement on top of these structural
 candidates.
 
+## Statistics for the active spec
+
+`taskrail stats` counts every task of the repository. `taskrail stats --active-spec` counts
+only tasks whose `spec_ref` points at the active spec:
+
+```sh
+taskrail stats --active-spec
+taskrail stats --active-spec --format mermaid   # or dot
+```
+
+The last lines name the spec and say how many tasks were counted, how many were left out,
+and how many of the left-out tasks are dependencies of counted tasks. In a graph, these
+dependencies stay visible and are marked `[off-spec context]`. A `spec_ref` that is
+malformed, or that names a missing heading of the active spec, is listed under
+`spec_ref issues`. With `--json`, `result.scope` has the same facts; without `--active-spec`
+it is `null`. Like all of `stats`, the option writes nothing.
+
 ## Review stages
 
 Taskrail keeps mechanically testable state separate from agent or human semantic
 review. Current `coverage`/`coverage --gaps` report structure; `validate` checks
 repository invariants; `verify` runs no checks and
-[records an attested result](#what-verify-records) for one task. The active
-v0.5 roadmap adds distinct advisory stages rather than one overloaded "review":
+[records an attested result](#what-verify-records) for one task. v0.5 has these
+separate stages rather than one overloaded "review":
 
 - post-spec consistency, gap, addition, and adversarial lenses before decomposition;
 - one existing-task review for alignment, dependencies, acceptance, and evidence;
@@ -931,10 +989,18 @@ would be lost, the command and its dry run refuse and write nothing. For example
 Bootstrap drafts from rough notes without any LLM — preview first, then apply:
 
 ```sh
-taskrail import notes.md --to tasks                # preview the structural task drafts
-taskrail import notes.md --to tasks --emit-prompt  # print an agent prompt for a richer draft
-taskrail import --apply draft.json                 # validate an agent draft and write real files
+taskrail import notes.md --to tasks > draft.json   # write the structural task drafts to a file
+taskrail import notes.md --to tasks --emit-prompt  # or print an agent prompt for a richer draft
+taskrail import --apply draft.json                 # check the draft and write real files
+taskrail validate                                  # check the whole plan
 ```
+
+The structural draft has no `spec_ref`. Add one to each task before you apply it, such as
+`"spec_ref": "specs/v0.1.0.md#summary"`; apply refuses a task without it.
+
+**Run `taskrail validate` after every apply.** Apply checks the tasks and the spec of the
+draft, not whether existing tasks still fit the new spec. If one does not, the text output still
+says `wrote spec` and the exit code is 0. With `--json`, `result.validation` has the finding.
 
 Apply holds the repository mutation lock, snapshots the draft and every consumed
 or destination path, validates the complete spec/task/state candidate, and then

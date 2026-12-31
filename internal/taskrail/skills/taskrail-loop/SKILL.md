@@ -86,7 +86,10 @@ root must belong to the caller, give no access to others (`chmod 700`), and have
 no symbolic link in its path. On Windows, do not offer a root: Taskrail always
 refuses `--workspace-root` there. With retention `failure`, unpublished work
 stays in a worker or integration workspace. Warn that with `never` all workspaces
-are deleted and unpublished work can be lost.
+are deleted and unpublished work can be lost. Also warn that a child that
+resolves a conflict can drop or change a product file that had no conflict, and
+the batch can still report `batch_pass`. Recommend a `--check` that builds and
+tests the whole product.
 
 At an effective width of one, omit `--workspace-root`, `--clone-depth`,
 `--keep-workspaces`, `--delivery`, `--review-adapter`, and `--review-protocol`:

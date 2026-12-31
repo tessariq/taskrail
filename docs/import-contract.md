@@ -6,10 +6,9 @@ validated ImportDraft v2 publication flow.
 
 T-033's structural import is the crude, no-LLM baseline: it mechanically parses
 markdown structure into an `ImportDraft` (headings → spec sections; subheadings
-and list items → task drafts) and, on `--apply`, writes the draft as a reviewable
-file under `planning/imports/`. That draft is the `--apply <draft.json>` ingest
-target the agent path (T-034) refines with real spec references before ingesting
-through `CreateTask`.
+and list items → task drafts) and prints it. It writes no file. The draft has no
+`spec_ref`: you, or an agent (T-034), add one to each task before
+`--apply <draft.json>` ingests the draft through `CreateTask`.
 
 Spec reference: [`specs/v0.2.0.md#taskrail-import`](../specs/v0.2.0.md).
 
@@ -48,7 +47,13 @@ The `--to` target selects what an applied draft produces:
 taskrail import notes.md --to tasks --emit-prompt   # binary emits prompt + schema
         -> agent reads source, returns an ImportDraft JSON document
 taskrail import --apply draft.json                  # binary validates + ingests
+taskrail validate                                   # checks the whole plan
 ```
+
+**Run `validate` after every apply.** Apply checks the draft, not whether existing tasks
+still fit a new version of their spec. If one refers to a heading that the new version
+lacks, the plan is invalid, although apply prints `wrote spec` and exits 0
+([how to fix it](commands.md#import-drafts)).
 
 `--emit-prompt` is pure output: it produces the instructions and this schema for
 the agent. `--apply` is the only write path; it parses the draft, runs the
@@ -80,6 +85,7 @@ incompatible change.
     {
       "key": "auth-tests",
       "title": "Cover auth middleware",
+      "spec_ref": "specs/v0.2.0.md#taskrail-import",
       "dependencies": ["auth"]
     }
   ],
@@ -107,14 +113,14 @@ incompatible change.
 | -------------- | -------- | ----------------------------------------------------------- |
 | `key`          | no       | draft-local handle for intra-draft dependencies; not persisted |
 | `title`        | yes      | task `title`                                                 |
-| `spec_ref`     | no\*\*   | task `spec_ref`; `path#anchor` shape                        |
+| `spec_ref`     | for apply\*\* | task `spec_ref`; `path#anchor` shape                   |
 | `priority`     | no       | task `priority` (`high`/`medium`/`low`); defaults `medium`  |
 | `dependencies` | no       | another draft `key` or the complete `id` of an existing task (see below) |
 | `body`         | no       | legacy v1 input; accepted but ignored when tasks are applied |
 
-\*\* `spec_ref` is optional in the draft because a `planning` bootstrap may emit
-the spec section and the task that references it together; the reference is
-resolved at apply time.
+\*\* A draft without `spec_ref` still parses, so that the structural import can print
+one, but apply refuses a task without it. The reference is resolved at apply time, so a
+`planning` draft can contain a spec section and a task that refers to it.
 
 In the example, `auth` is a draft `key` and `T-012-some-slug` is an existing task.
 Name an existing task by the complete `id` in its frontmatter. `T-012` does not

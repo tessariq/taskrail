@@ -72,7 +72,7 @@ loop was killed and there is no result file, follow
 ## Bounds of a run
 
 The `loop` family runs tracked work unattended within explicit, operator-set
-bounds. It is part of the active `v0.5.0` specification. The
+bounds. The `v0.5.0` specification defines it. The
 [README](../README.md) covers the interactive core loop; the rest of this page holds
 the loop contract.
 
@@ -148,6 +148,10 @@ The flags below are refused unless both `--parallel` and `--max-iterations` are 
   `env -u TASKRAIL taskrail loop ...`, or unset the variable.
 - **No directory in the path of the result file may be a symbolic link**, such as `/tmp`
   on macOS ([details](#result-file)).
+- **A child that resolves a conflict in a parallel loop can drop or change a product file
+  that had no conflict**, and the batch still reports `batch_pass`. Taskrail does not notice
+  that, so let `--check` build and test the whole product. See [what a conflict child can
+  lose](#what-a-conflict-child-can-lose).
 - **A parallel loop needs committed storage and the main worktree.** It refuses local
   storage and linked worktrees.
 - **Parallel clones have no tags and no other branches**, even with `--clone-depth full`,
@@ -476,6 +480,35 @@ move it.
 leaves uncertain branch, index, or worktree state, Taskrail reports what it
 observed and never retries or overwrites drift. Inspect and repair that Git state
 deliberately before a new loop invocation; preflight refuses a dirty worktree.
+
+### What a conflict child can lose
+
+When a task of a parallel loop conflicts with one that is already integrated, a child
+resolves the conflict. **Taskrail does not compare the product files of the result with the
+worker's commit.** The child can delete a new file, or undo a change in a file that had no
+conflict. If the check passes, Taskrail publishes the result, and the batch reports
+`batch_pass`. In the files, Taskrail itself rejects only changes to the plan and
+[leftover conflict markers](#caller-owned-sequential-check).
+
+- **Let `--check` build the whole product and run all of its tests.** It then fails if the
+  product needs the lost work, and the task is reported as `integration_failed` and not
+  published. The check cannot notice if the child also dropped the test for that work.
+  Your command can look for such losses too when it runs as the
+  [aggregate child](#validation-and-publication).
+- **To compare the commits yourself, run the loop with `--keep-workspaces always`.** By
+  default, the clones of integrated tasks are deleted. In the result file, each entry of
+  `result.parallel.workers`, or of `error.details.parallel.workers` if the loop failed, has
+  the `workspace` and, for an integrated task, the `integrated_commit`. After local
+  delivery, run these two commands in your repository:
+
+  ```sh
+  git -C <workspace> show --binary HEAD
+  git show --binary <integrated_commit>
+  ```
+
+  Both must change the same product files. `STATE.md` can differ. For a file that had no
+  conflict, the file mode and the added and removed content must be identical. Delete the
+  `taskrail-parallel-<number>` directory when you are done.
 
 ## Delivery
 

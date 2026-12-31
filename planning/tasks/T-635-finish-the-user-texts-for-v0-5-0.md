@@ -1,7 +1,7 @@
 ---
 id: T-635-finish-the-user-texts-for-v0-5-0
 title: Finish the user texts for v0.5.0
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#goals
 dependencies:
@@ -12,7 +12,12 @@ dependencies:
     - T-633-refuse-an-open-code-fence-in-a-task
     - T-634-complete-the-built-in-prompts-and-skills
     - T-641-quote-the-taskrail-command-in-the-skills
-updated_at: "2026-12-30T00:29:20Z"
+updated_at: "2026-12-31T18:26:42Z"
+completion_id: "a444438b1fa4b8445e0dddf2f6e68556"
+last_verification_id: "df05340fe2d5a90dfeeb216bbafab303"
+last_verification_result: pass
+last_verified_at: "2026-12-31T18:26:42Z"
+last_verified_completion_id: "a444438b1fa4b8445e0dddf2f6e68556"
 ---
 
 # T-635-finish-the-user-texts-for-v0-5-0 Finish the user texts for v0.5.0
@@ -51,3 +56,6 @@ Outcome: a user learns from the README, the documentation, and the release notes
 - Compare the shortened changelog with the old entries, change by change.
 
 ## Implementation Notes
+
+- 2026-12-31T18:26:42Z: README, changelog, docs, import help, and the loop skill state the three limits with a step for each, and all listed gaps are closed. The v0.5.0 changelog section replaces 228 Unreleased entries: 94 kept or merged, 134 dropped with a reason, mostly fixes to features that no release had.
+- 2026-12-31T18:26:42Z: verification pass id df05340fe2d5a90dfeeb216bbafab303 previous none completion a444438b1fa4b8445e0dddf2f6e68556

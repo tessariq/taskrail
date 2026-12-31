@@ -57,7 +57,7 @@ Tracked-work and spec skills (each bullet notes how it creates tasks, if at all)
   **mechanical** — count, graph, and state signals only, **never semantic** "this
    needs a test" inference — and the skill supplies the semantic half. Structural
    signals are candidates to promote, not violations; see the "Coverage vs gap
-   analysis" section in `README.md` for the full boundary.
+   analysis" section in `docs/commands.md` for the full boundary.
 - `taskrail-task-review` — inspect one existing task against its referenced spec,
   related tasks, and dependencies; stage one strict digest-bound advisory review
   and publish it through `review publish --type task` without directly changing
@@ -105,9 +105,9 @@ it refuses a script.
   explicit text exceptions
 - committed copies must stay byte-identical to the embedded package (parity check)
 
-## Active v0.5 Additions
+## v0.5 Additions
 
-The active v0.5 roadmap adds `taskrail-spec-review`, `taskrail-task-review`,
+v0.5 adds `taskrail-loop`, `taskrail-spec-review`, `taskrail-task-review`,
 `taskrail-workflow-adversarial`, and `taskrail-sdd-handoff`. Existing packaged
 skills consume structured command facts through the common machine-result
 envelope. `spec show` bodies and `--emit-prompt` output intentionally remain exact

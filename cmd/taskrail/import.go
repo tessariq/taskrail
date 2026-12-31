@@ -22,16 +22,17 @@ func newImportCmd() *cobra.Command {
 		Short: "Import markdown into task/spec/planning drafts, agent-assisted or structural (no LLM)",
 		Long: "Turn a markdown source into Taskrail structure without any built-in LLM call.\n\n" +
 			"Modes:\n" +
-			"  import <src> --to <target>                structural preview: prints a T-032 draft\n" +
+			"  import <src> --to <target>                structural preview: prints a draft as JSON\n" +
 			"  import <src> --to <target> --emit-prompt  prints a ready-to-paste agent prompt\n" +
 			"  import --apply <draft.json>               writes real spec/task files from a draft\n\n" +
 			"A published reviewed decomposition uses its logical draft.json path plus " +
 			"--expect-sha256, --review-manifest, and --expect-review-sha256: with --apply " +
 			"to create the tasks, or as the source to preview them without writing.\n\n" +
-			"The agent does the semantic lift and returns a draft; the binary stays " +
-			"provider-agnostic. The thin --llm adapter (the binary calling a model directly) " +
-			"is deferred to v0.3 and is intentionally not implemented here. The source file " +
-			"is never modified.",
+			"The binary never calls a model: with --emit-prompt, your own agent writes the " +
+			"draft. Every task needs a spec_ref before --apply, and the structural preview " +
+			"leaves it out. Run taskrail validate after --apply, because a new version of a " +
+			"spec can lack a heading that an existing task refers to. The source file is " +
+			"never modified.",
 		Args: machineArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			isReviewed, err := reviewedImportFlags(cmd)
