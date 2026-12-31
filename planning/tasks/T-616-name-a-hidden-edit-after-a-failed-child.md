@@ -22,16 +22,22 @@ refuses it.
 The failure itself is reported, so nothing passes that should not. The user can miss that the
 worktree differs from the commit.
 
-Outcome: after a failed child, the report names the edits that the child hid from Git.
+The same gap exists for new files (T-615). A child that hides a new file with a new ignore rule and
+exits nonzero gets a `child_failed` report that does not name the file, and the next loop takes the
+file for the user's own.
+
+Outcome: after a failed child, the report names the edits and the new files that the child hid from Git.
 
 ## Acceptance
 
 - After `child_failed`, the terminal output and the result file name the hidden file, and the outcome stays `child_failed`.
-- Hidden edits from before the child are not named.
+- It also names a new file that the child hid with a new ignore rule.
+- Hidden edits and ignored files from before the child are not named.
 - The JSON contract does not change.
 
 ## Verification Notes
 
 - Real CLI with a scripted child that hides an edit and exits nonzero, sequential and parallel, with a visible edit as the control.
+- The same with a child that hides a new file through `.git/info/exclude`.
 
 ## Implementation Notes

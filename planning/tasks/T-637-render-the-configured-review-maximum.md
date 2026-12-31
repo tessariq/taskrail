@@ -15,11 +15,15 @@ updated_at: "2026-12-30T00:29:24Z"
 Found by the T-174 gate check with the real CLI at 630fe72f. `prompt render task-implementation`
 always says one review round, even if the project configures two. The loop reads the setting correctly.
 
-Outcome: the rendered prompt names the configured review maximum.
+The packaged skills `autonomous-task` and `autonomous-backlog` also name a "configured maximum"
+without saying where to read it.
+
+Outcome: the rendered prompt names the configured review maximum, and the skills say where to read it.
 
 ## Acceptance
 
 - With a configured maximum of one or two, `prompt render` and the loop name the same number.
+- Each skill that mentions the configured maximum says how to read it.
 
 ## Verification Notes
 
