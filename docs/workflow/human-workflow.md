@@ -12,7 +12,7 @@ How a human developer should work when Taskrail tracked-work state exists.
 6. Write `plan.md` and `report.md` under `planning/artifacts/manual-test/<task-id>/<timestamp>/`.
 7. Create any known follow-up task before finishing the lifecycle transition.
 8. On success, run `go run ./cmd/taskrail complete <task-id> --note "..."`, then `go run ./cmd/taskrail verify <task-id> --result pass --summary "..."`.
-9. If work cannot proceed, run `block --reason` before `verify --result fail`; deliberate rework may record fail while remaining `in_progress`.
+9. If work cannot proceed, run `block --reason` before `verify --result fail`; deliberate rework may record fail while remaining `in_progress`. If the blocked task needs its follow-up first, [turn the dependency around](../commands.md#editing-one-dependency-edge).
 
 ## What Does Not Change
 

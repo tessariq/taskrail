@@ -205,7 +205,9 @@ and say so. For a committed plan, run `taskrail init` first.
 
 **`git clean -fdx` and `git clean -fdX` delete a local plan, and Git cannot restore
 it.** Use `git clean -fdx -e .taskrail` to keep the plan
-([details, also for skills](docs/commands.md#git-clean-deletes-a-local-plan)). Clones, CI,
+([details, also for skills](docs/commands.md#git-clean-deletes-a-local-plan)).
+**`git worktree remove` deletes the local plan of that worktree too**, without a warning
+([how to keep it](docs/commands.md#git-worktree-remove-deletes-a-local-plan)). Clones, CI,
 and other people do not have a local plan until you promote and commit it.
 
 ## What It Is Not

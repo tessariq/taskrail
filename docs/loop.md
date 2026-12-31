@@ -161,6 +161,14 @@ The flags below are refused unless both `--parallel` and `--max-iterations` are 
   repository does not apply to the commits of a parallel loop. Put what the hooks verify
   into `--check`, and set your Git identity globally. Global hooks do run in the clones.
   A sequential loop works in your repository, so its hooks run there.
+- **A sequential loop does not notice when a child changes your Git hooks.** A child can
+  add, edit, or delete a file in `.git/hooks`, and the change also applies to later tasks
+  and to your own commits. Put required checks into `--check`.
+- **A loop in a Git repository without a plan reports success.** It creates an empty local
+  plan, finds no task, and exits with 0 and `no_work`, for example on a branch from before
+  you added Taskrail. The result file then has the warning `local_initialized`; let your
+  automation look for it. The preview refuses with `not_initialized`. If a later switch to
+  the branch with the plan makes commands refuse, follow the steps that they print.
 - **A loop does not run in the source checkout of Taskrail itself.** If the root
   directory has both `Taskfile.yml` and `internal/toolchain/cmd/freshcheck`, run and
   preview refuse with `unsupported`.
@@ -203,7 +211,8 @@ Choose the executable yourself; Taskrail does not choose a tool or interpret its
 output. Bare names resolve through caller `PATH`; paths containing a separator
 resolve from the caller's original working directory. Missing or non-executable
 checks refuse before a child launches. Dry-run resolves and hashes without
-running the check. Effective parallel widths above one require `--check`, even
+running the check. The program must stay the same during the loop: Taskrail compares its
+path and SHA-256 before each run, and a difference fails the check without running it. Effective parallel widths above one require `--check`, even
 when only one task is eligible. Each replayed integration commit is checked;
 failure rejects and rolls back that candidate while later independent candidates
 can proceed. Before each integration commit, Taskrail also runs repository
@@ -334,6 +343,14 @@ task stays completed, so **the next loop can start tasks that depend on it**. Fi
 problem first, or hold those tasks with `taskrail task loop hold`. The same applies after
 `completed_unverified` and `completed_audit_fail`.
 
+**After `blocked_fail`, the partial work of the blocked task stays on the branch** if its
+child committed product changes. The next loop can run independent tasks on top of it.
+Review or revert that commit first.
+
+**A follow-up waits for the task that it came from.** If a blocked task needs its follow-up
+first, neither can start until you [turn the dependency
+around](commands.md#editing-one-dependency-edge).
+
 **The result file of a sequential loop describes only its last task.** `last_iteration`,
 its check evidence, and `git.commits` leave out the earlier tasks. Their commits and task
 notes remain in the repository. For complete evidence, run one task per loop.
@@ -368,7 +385,9 @@ A child can keep scratch files in these places:
   loop, only your global ignore file counts, because clones lack the rules in
   `.git/info/exclude`
 - `planning/artifacts/manual-test/<task-id>/`, for manual-test evidence of the selected task,
-  if Git ignores that directory, as it does by default
+  if Git ignores that directory, as it does by default. With a local plan, the directory is
+  `.taskrail/local/planning/artifacts/manual-test/<task-id>/`; a file in `planning/` would
+  make every command refuse the project
 
 It can also delete them before it exits. A new rule that hides no new file does not stop a
 loop, and hidden files from before the loop do not count as new. The

@@ -20,7 +20,6 @@ or looser than the documentation:
 - `task release` refuses after a title edit until `repair` ran.
 - `init --with-skills --force` drops metadata that the user added to a skill. A backup stays.
 - `review show` refuses skill-evaluation reports.
-- A reviewed decomposition refuses `same-context`, although the spec allows a labeled fallback.
 - The refusal of a legacy `AUTONOMY.tsv` says to remove the file and record the policy, but recording is refused until the upgrade is done. `validate` has the right text.
 
 None of them loses work. Split this task before it starts if the cases do not share one change.

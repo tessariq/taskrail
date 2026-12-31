@@ -174,7 +174,18 @@ the plan, restore the files from Git, and delete the task files that it
 created.
 
 Downgrade is complete Git reversion of the upgrade — never hand-editing the
-marker.
+marker. **Without Git, copy the project before the upgrade**, because nothing else
+restores it.
+
+If you worked with the new version after the upgrade:
+
+1. Revert the upgrade commit. If `STATE.md` conflicts, take the reverted side with
+   `git checkout --theirs planning/STATE.md`, add it, and continue the revert.
+2. Run `taskrail repair --apply` with v0.4.0.
+
+v0.4.0 does not know the new fields of a task. When it writes a task file, it removes the
+loop policy and the completion and verification fields without a message. After another
+upgrade, a loop therefore does not run these tasks until you allow them again.
 
 An explicit `init --with-skills` request on a layout 1 repository is served by
 the current layout, so skill installation keeps working independently of the

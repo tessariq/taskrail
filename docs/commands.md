@@ -246,6 +246,18 @@ Add `-n` to see what a command would delete. To protect a plan for good, copy `.
 to a place outside the repository, or promote the plan with `taskrail local promote --apply`
 and commit it.
 
+### `git worktree remove` deletes a local plan
+
+**`git worktree remove` deletes a linked worktree together with its local plan**, without
+`--force` and without a warning, because Git does not count ignored files as changes. Git
+cannot restore the plan. Before you remove a worktree, do one of these in it:
+
+- To keep the plan in the project, run `taskrail local promote --apply` and commit it.
+- To keep a copy, copy `.taskrail/` to a place outside the worktree.
+
+To protect a worktree that you still use, run `git worktree lock <path>`. Git then refuses to
+remove it until you unlock it or use `--force` twice.
+
 ### An entry of an earlier local plan
 
 A local plan adds a marked block to Git's exclude file, usually `.git/info/exclude`. All
@@ -781,6 +793,12 @@ Git does not hold it. A changed spec, product file, `HEAD`, or memory refuses
 with `source_changed`. The `taskrail-workflow-adversarial` skill defines the
 digest framing and the report.
 
+**Run workflow reviews on one branch only.** Finding numbers such as `WF-000001` are unique
+on one line of history. Two branches can give the same number to different findings, and
+`validate` does not notice that. If `INDEX.json` conflicts in a merge, keep the index and the
+reports of one side, delete the reports that only the other side added, and review their
+surfaces again under new review IDs.
+
 ## The slug-in-id invariant
 
 A task's `id` and its filename are two encodings of one identifier: `validate`
@@ -983,6 +1001,17 @@ on its line.
 If the edited file would not load with exactly the reported dependencies, or a field
 would be lost, the command and its dry run refuse and write nothing. For example,
 `add` refuses when the last entry is on the line after its dash.
+
+**A follow-up from `verify --create-followup` depends on the task that it came from.** If a
+blocked task needs the follow-up first, they wait for each other, and `next` selects
+neither. Turn the dependency around, in this order:
+
+```sh
+taskrail task dependency remove <follow-up> <blocked-task>
+taskrail task dependency add <blocked-task> <follow-up>
+```
+
+After the follow-up is done, run `taskrail unblock <blocked-task>`.
 
 ## Import drafts
 
