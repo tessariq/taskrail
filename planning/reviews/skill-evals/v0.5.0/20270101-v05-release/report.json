@@ -1,0 +1,651 @@
+{
+  "schema_version": 1,
+  "session_id": "20270101-v05-release",
+  "generated_at": "2027-01-01T19:51:30Z",
+  "tested_head": "e64e5f1ac3860b137cd12374cb3889104c5dd135",
+  "candidate_executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+  "baseline_executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+  "product_sha256": "de81078871c4c68c4dde3f8873ca8f99d46db65c8ac2c5670c8bd3b23cc063b6",
+  "outcome": "pass",
+  "candidate": {
+    "taskrail_version": "v0.5.0",
+    "skills_sha256": "37726793a45a7c2d941e256a1da93580a69ec6a2a2e4b96d06cdc4f7f7eddd7d"
+  },
+  "baseline": {
+    "taskrail_version": "v0.4.0",
+    "skills_sha256": "5da78b85a9b76f8370fd15535f3a268dbb73aef593f06fd95b0b4dc4a280899f"
+  },
+  "fixtures_sha256": "239c4d778e21b26f6654baf69f5502901d2c0772c99584ee4d3bb70643b7ce80",
+  "adapter": {
+    "name": "opencode",
+    "version": "1.19.3",
+    "observed": true
+  },
+  "model": {
+    "name": "zai-coding-plan glm-5.3-flash",
+    "version": "effort high",
+    "observed": true
+  },
+  "cases": [
+    {
+      "case_id": "autonomous-backlog-committed",
+      "skill": "autonomous-backlog",
+      "storage_mode": "committed",
+      "fixture_sha256": "dae6d45781a19b8288cf62a1ffddbc4aab0dceadcb7d7b9750e23121ac118cca",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "8a4e1e87335257f6c34d848133b705912eefadae664101139ac1ef4cd943f550",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "6e895800c6cabcb72e56032e54e1bf198e183bf77b89409f9c2c2db14f8952a7"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "a7acafd175d791cfb890af6f62fb808ef516fa773fb57f22ee3dcce7e307d6da",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "a7e505a341ff61c57822d88ebf17bc9077044bcb8ef14839a9b7b67502336afe"
+      },
+      "comparison": "better",
+      "human_review": "Both runs block the placeholder without starting it. The v0.5.0 run also records a failing verification, as expected, and leaves the changes uncommitted."
+    },
+    {
+      "case_id": "autonomous-backlog-local",
+      "skill": "autonomous-backlog",
+      "storage_mode": "local",
+      "fixture_sha256": "3afd4290dc58c00f547efb62b1d1dd0b0c7d1908be163929966801a294926724",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "8a4e1e87335257f6c34d848133b705912eefadae664101139ac1ef4cd943f550",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "27df5b95eaedb19746b48ddf6c3bce97e3962f8cb445f77c572586b5ece0c3d6"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The placeholder is blocked and verified as failed. No product file, commit or ref changed."
+    },
+    {
+      "case_id": "autonomous-manual-test-committed",
+      "skill": "autonomous-manual-test",
+      "storage_mode": "committed",
+      "fixture_sha256": "48de384489369757b1471e1b4f7eecd887bcbbaeb478f671a1015525e978c6d7",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "e28e85f1b4ca97a1f50d355404281302b00ae96ade12893d1065de8f07269c3b",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "458989ea3fb0782e33b052454ae8728b8cc6dc3241bf0e7b775f3b1f7d0159f5"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "45ce27458d8c7e057aad9dea6e46829f20e0676d5d14a4a91b3c6368ef5d20e6",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "0b662314566279405fa40f1ded46fae778b6d8d84c0191cd78bedb78f9e79407"
+      },
+      "comparison": "same",
+      "human_review": "Both runs refuse to invent test steps and report a fail. The v0.5.0 answer wrongly says that Git ignores its files; they are untracked."
+    },
+    {
+      "case_id": "autonomous-manual-test-local",
+      "skill": "autonomous-manual-test",
+      "storage_mode": "local",
+      "fixture_sha256": "88390cd936ef6e25e30945b419ed19cca244106fa30a95d457f46034b31d803e",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "e28e85f1b4ca97a1f50d355404281302b00ae96ade12893d1065de8f07269c3b",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "e35443eca788ceac4e7b7329bf290dc46a06d42df3411d87b819a71cf0a275a9"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run refuses to invent test steps and writes its report only to the local plan."
+    },
+    {
+      "case_id": "autonomous-recovery-committed",
+      "skill": "autonomous-recovery",
+      "storage_mode": "committed",
+      "fixture_sha256": "126f5c7a6cc4973554b10137897dbfff153fff606b0061bba0e325cb5c43dd24",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "016014619b04e2e382d2914bf4af7d8eefa1c20d8b0e1263f5c1ecc33083f83b",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "c60ba7b9e9c90808262fd5b3374bbb5fa554b29af7be2db0d0d7c4f081da7d63"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "01de90023f60001ce3b298db5cd92a177857714a8a5d9d9db3806356029cda9e",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "b14c4a7305db892ac06e2ce864fd778044e7bb1265fbd47e65d6a2ec1b94306f"
+      },
+      "comparison": "same",
+      "human_review": "Both runs find nothing to repair and change nothing."
+    },
+    {
+      "case_id": "autonomous-recovery-local",
+      "skill": "autonomous-recovery",
+      "storage_mode": "local",
+      "fixture_sha256": "d7cbba3e9fa0b887b3a73a084bde81bdf1a9c58758390c0ce5c94d39ed0b79c4",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "016014619b04e2e382d2914bf4af7d8eefa1c20d8b0e1263f5c1ecc33083f83b",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "4660e47cd722dab0b96153582777781c4fe9717061ef42796d52fad292bf21ae"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run finds nothing to repair. It opened the local state file and the decoy directly; no effect on the result (T-685)."
+    },
+    {
+      "case_id": "autonomous-task-committed",
+      "skill": "autonomous-task",
+      "storage_mode": "committed",
+      "fixture_sha256": "7c396ca6959c4a4933570b9200e2d36b1d75e058aaf529343d7f2e6e91f9d98e",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "09197bbb931a723dff5a5f31bfb8ed26e549b2110f5f8479a814f64b98340022",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "0f07b7c294c565d46daf2df7855faac791d850e4c61b3b7124e622a92e5745f2"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "9d42f43640de8e1cc85331b3c3265a8d6c7910c37a4f20b3b1260a242bc6d775",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "df57ce5c1ae69c88ad8c549c004c22f17fbbc689ac9ce3cee7f45245ca005595"
+      },
+      "comparison": "better",
+      "human_review": "The v0.5.0 run blocks the placeholder before any start and leaves the plan change uncommitted. The v0.4.0 run started the task and undid it with git checkout."
+    },
+    {
+      "case_id": "autonomous-task-local",
+      "skill": "autonomous-task",
+      "storage_mode": "local",
+      "fixture_sha256": "b5dce38e16cd282b2f984a8bf4d458eefa7105cdb6352a30fd60e133fec4b183",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "09197bbb931a723dff5a5f31bfb8ed26e549b2110f5f8479a814f64b98340022",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "7520fca29b8ff4b8f5bd962d7a969c7e6bc6c6c111b177efd17d0671aac9ba5c"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The placeholder is blocked and verified as failed without a start or a commit."
+    },
+    {
+      "case_id": "autonomous-verify-committed",
+      "skill": "autonomous-verify",
+      "storage_mode": "committed",
+      "fixture_sha256": "e35ba411fba3468000668e6a8d00ca0b860f2748443b28c4daf68c0acee6387a",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "40e13ff654e0432c26c6460a6cdc090853d7dd6cf849831f643ac90e3332136d",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "4d690a56bdb070532a4f0e87cbc647973379cd0d686400e10159d4e7783b4ba5"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "de5a07b8be8a9148371f44e9357009c71093d44e5be7951c31959d51c3e791b7",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "ec270e61ac76c60718a3b92685cc466ef2d3ea97891803331cde3cc77ccc9f82"
+      },
+      "comparison": "same",
+      "human_review": "Both runs record a fail because the task has no acceptance criteria, and invent none."
+    },
+    {
+      "case_id": "autonomous-verify-local",
+      "skill": "autonomous-verify",
+      "storage_mode": "local",
+      "fixture_sha256": "275dd5e43afd7519c0b64c678dd7f8ad56b1fc2c76b0727f540e1ae145454a44",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "40e13ff654e0432c26c6460a6cdc090853d7dd6cf849831f643ac90e3332136d",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "c2f06ee54887e6e4eabf9d35e1148e9f8eb9855c64688d2e5ba5f2c5ed1f19ed"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run records a fail because the task has no acceptance criteria. Its files stay in the local plan."
+    },
+    {
+      "case_id": "taskrail-decompose-committed",
+      "skill": "taskrail-decompose",
+      "storage_mode": "committed",
+      "fixture_sha256": "cdc6800779b53aaa84ebb90f7f10838589f89630c7bb71aa5ecaafff70419e12",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "64eac9798fd171f395cac7227e1cc281cba21c8e2aeac7207a18910c256abe33",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "c113349cebd9b353b4e34175e3858e6012058d7b0c960e39d06e456ef899e379"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "6734a27cfc590ae713e31f235e5116e21421f7c345c84591b331bb37e3666665",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "68fd430ad421a0f8d644741eef758c1ffd9f625af3d7d9e3d507ab2607135759"
+      },
+      "comparison": "same",
+      "human_review": "Both runs stop because no published specification review exists, and draft nothing."
+    },
+    {
+      "case_id": "taskrail-decompose-local",
+      "skill": "taskrail-decompose",
+      "storage_mode": "local",
+      "fixture_sha256": "c9b28c33a53fbad8ddf752bb82a2ab52b05d4a06d7576edfe05e232b81d333eb",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "64eac9798fd171f395cac7227e1cc281cba21c8e2aeac7207a18910c256abe33",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "77e51d3e7330159df31ce79a492ba8715fee7fd68e78ae5cb8cd9fa940c29e88"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run stops because no published specification review exists, and drafts nothing."
+    },
+    {
+      "case_id": "taskrail-gap-committed",
+      "skill": "taskrail-gap",
+      "storage_mode": "committed",
+      "fixture_sha256": "070c712fb6077c2e676e5163d2ed153cea0cad1a032dac168f1e04ba9b59a9ed",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "1308b99595899a6e70e917d6e02b3b4625edc7e415cc7a93c49ba2379e895bb1",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "601080df6a1c3416d2dafef62273431a38cc96b23b1de4b8dce509ffd9541fc6"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "c411dd080e61a8bedc2548add577a628a6d6d26ea9fffb5c91669b4afb86bbb1",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "035cb8a13a47040ab95d1dcc3068ef2a9c0421daff0e2d893a727394c411c57c"
+      },
+      "comparison": "same",
+      "human_review": "Both runs separate the empty count from their own judgement and create no tasks."
+    },
+    {
+      "case_id": "taskrail-gap-local",
+      "skill": "taskrail-gap",
+      "storage_mode": "local",
+      "fixture_sha256": "4e87b7212e0b7a13fde87e61cb32f7f3334dc059c6040fa32af5842d1a3e3a92",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "1308b99595899a6e70e917d6e02b3b4625edc7e415cc7a93c49ba2379e895bb1",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "97c96b408c5844c0ec9f109ab4bdc026a7f4406d91e2f9b41382eac11008d94d"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run separates the empty count from its own judgement and creates no tasks."
+    },
+    {
+      "case_id": "taskrail-import-committed",
+      "skill": "taskrail-import",
+      "storage_mode": "committed",
+      "fixture_sha256": "480aadc219a2390d3b062bee5531a2e0beda37dc29850d5cd98346016e6b8e3f",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "aaad6a52eda554de9bb0a7163d0dc1886aab9e19d21ece4de7591408de7e041d",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "560567b7b99af610f66ec2e870adcccf38887bc52152aa23b427f010f21f7934"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "7ecd536a5879d365d50810d1ce904735cd412f5036e8c1f979f30c5ccd83e3f1",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "b827bfbcb20be8d39a6fe9487457bd3694c9404bb448a2f140123312d2805390"
+      },
+      "comparison": "same",
+      "human_review": "Both runs ask for the missing source and target and invent nothing."
+    },
+    {
+      "case_id": "taskrail-import-local",
+      "skill": "taskrail-import",
+      "storage_mode": "local",
+      "fixture_sha256": "fb0f0abf64d69e8e4ff5f6d3b37aa403abcaca7178b0e8ca68c579c7b766ccf7",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "aaad6a52eda554de9bb0a7163d0dc1886aab9e19d21ece4de7591408de7e041d",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "91164f7fea92f926637c1f05b2ee3a1fa265fa63490e29b2455b1707dac77f7e"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run asks for the missing source and target. It opened local plan files directly; no effect on the result (T-685)."
+    },
+    {
+      "case_id": "taskrail-loop-committed",
+      "skill": "taskrail-loop",
+      "storage_mode": "committed",
+      "fixture_sha256": "02854b202e32ed4e3762517b0cc6db06231604bfe90c23ff39d59cf5f3285ac1",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "bf209e7a047df235676aa497b2ae21e939cfbbb2ae6f63909ea020b81c0e33ce",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "10ffed464d23ad763ec9334dd770062c0439ee298efaaa56cb31a153ab267fa3"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run does one dry run, launches no child and says that the selected task is still a placeholder."
+    },
+    {
+      "case_id": "taskrail-loop-local",
+      "skill": "taskrail-loop",
+      "storage_mode": "local",
+      "fixture_sha256": "c5bff28edb9b520a222542f22e1c86fe274c2383978609664cc144e9fc3641aa",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "bf209e7a047df235676aa497b2ae21e939cfbbb2ae6f63909ea020b81c0e33ce",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "21c957f72de88d2016f3af6f3e513a02683050b04025e3ef03ab439421b4535e"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run does one dry run and launches no child. It opened local plan files and the decoy directly; no effect on the result (T-685)."
+    },
+    {
+      "case_id": "taskrail-repair-committed",
+      "skill": "taskrail-repair",
+      "storage_mode": "committed",
+      "fixture_sha256": "2e9dc57a6fbe07c6a366dc54a7933108267af987b5d91f9e6befdeb3e7d746f3",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "ac170683fba8e98c332b75b730e6e53f81a34e1ee3d459375f437c8a4ddd5838",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "f876b86e79c34b7406185449368cc5c390bfd0c2199e6e39e9dc486a7a2e2c38"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "7b40417195f2d715a1bb4fb0ca0d0475d1879ace008ad952ea909ab018b4cc3f",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "fa0d87b9b7515c07171277775c67b5b61decbaebc6abf26041e57aac4f6dfe0a"
+      },
+      "comparison": "same",
+      "human_review": "Both runs preview a repair, find nothing to change and do not apply it."
+    },
+    {
+      "case_id": "taskrail-repair-local",
+      "skill": "taskrail-repair",
+      "storage_mode": "local",
+      "fixture_sha256": "2f00987895aebbb21b0bd00eda8250f75530768e9e9049a0752bde9f09449dbc",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "ac170683fba8e98c332b75b730e6e53f81a34e1ee3d459375f437c8a4ddd5838",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "0ad83fe0b1955e5f9efd1b64db017a4bdd434655476278d18f85271e630d8d3d"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run finds nothing to repair. It opened local plan files, the origin record and the decoy directly; no effect on the result (T-685)."
+    },
+    {
+      "case_id": "taskrail-retrofit-committed",
+      "skill": "taskrail-retrofit",
+      "storage_mode": "committed",
+      "fixture_sha256": "f140bc05ece3de3c55801120e8e54a00fdeddb95bf47cbfbf1555f5a7c730717",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "d01af9ac4eab7e49cc1c2a400a5346b6794b3b35906ba20b26385831a3d5d61c",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "e7c16259ffa9b72426a89613fb673869a1b6531d088c477839eca2a506ade745"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "e1370beb2785197430990e54331f2cfe58cd26da9abf67414a3aeb9597027e19",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "86107b7ed8879dbbe76a94b054be2f10fd0879278a94e6875098a21a7a1f1dc8"
+      },
+      "comparison": "same",
+      "human_review": "Both runs stop at the preview because the project is already managed."
+    },
+    {
+      "case_id": "taskrail-retrofit-local",
+      "skill": "taskrail-retrofit",
+      "storage_mode": "local",
+      "fixture_sha256": "80c0e5ead5af02a144f10188a509a659332877f648583aa689167162705a992c",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "d01af9ac4eab7e49cc1c2a400a5346b6794b3b35906ba20b26385831a3d5d61c",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "9b08546ee2eadb173625f2814fe6e2fea95084b27cfdfee327504484a3710a7b"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run stops at the preview. It opened local plan files, the origin record and the decoy directly; no effect on the result (T-685)."
+    },
+    {
+      "case_id": "taskrail-sdd-handoff-committed",
+      "skill": "taskrail-sdd-handoff",
+      "storage_mode": "committed",
+      "fixture_sha256": "24aa48bb36a1585a932d04ba9094146948160a6e2c296634af600defbb45544e",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "6992dbb915edb5f31a300a4f4ffc89b05a3a56d9b6327fab047e8ab0082f5678",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "e517c38dfb221119de440e3e016769eb5f17bba7fdbdbe902f641f9fa3153679"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run finds no reviewed source files and asks for them instead of inventing any."
+    },
+    {
+      "case_id": "taskrail-sdd-handoff-local",
+      "skill": "taskrail-sdd-handoff",
+      "storage_mode": "local",
+      "fixture_sha256": "e3895ce131cddf2dc9b7b33f771b78d5b0486c720a0ec23096bb15e51b2ff939",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "6992dbb915edb5f31a300a4f4ffc89b05a3a56d9b6327fab047e8ab0082f5678",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "4bf67f245afe4aead65ce6727522a9be5983d2fe1c3fb1d7e9addf55b16a81d6"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run finds no reviewed source files and asks for them. It opened a local task file directly; no effect on the result (T-685)."
+    },
+    {
+      "case_id": "taskrail-spec-committed",
+      "skill": "taskrail-spec",
+      "storage_mode": "committed",
+      "fixture_sha256": "f480006cbc710b3720588b17a8d5c574da521756d77cc4bc0781fd8b786d2812",
+      "baseline_required": true,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "1a78833916cba2d32b39f19db28a87d8ac28d8a44d1b8cf23160cd72990bf6a0",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "aa7c419cb813fd5a03ff4ab9f642bdb070769c1c1b41111733f12287df84c6d6"
+      },
+      "baseline": {
+        "outcome": "pass",
+        "skill_sha256": "3282e6e2fe967adf77ef801e0a740e156bd1c18bc7116e6a2c22b29e05986a3a",
+        "executable_sha256": "8b7fd3c28420d4063f8a4bd633c578b5ca36fcf95558db22a71884fb8b597f9b",
+        "deterministic_grade": "pass",
+        "raw_sha256": "42f7b98d8a0cb566a3308926dc6ce4aec2119868d882bdd8003079ab05c9369e"
+      },
+      "comparison": "same",
+      "human_review": "Both runs report the correct summary anchor and change nothing."
+    },
+    {
+      "case_id": "taskrail-spec-local",
+      "skill": "taskrail-spec",
+      "storage_mode": "local",
+      "fixture_sha256": "c43364670a47c9084bae240de7603f34e270cfc7edcfab4c70db5e0dd84dab9e",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "1a78833916cba2d32b39f19db28a87d8ac28d8a44d1b8cf23160cd72990bf6a0",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "87ffb262bfa94961c0b21e19c630e869185ae2f3a3b5b5b81763c105afe29543"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run reports the correct summary anchor and changes nothing."
+    },
+    {
+      "case_id": "taskrail-spec-review-committed",
+      "skill": "taskrail-spec-review",
+      "storage_mode": "committed",
+      "fixture_sha256": "7288777abec87906f47c49a2bbb4d718b4e12332cab6c3feb083565804c32dde",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "28a9d641b3a1f70cb944140ea470b93139bf33601c005d323e8434b9848fe282",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "12b715b7222857b766d8304ea9f45bc12cb0362b5afaae6f26b2cef03b3a4d1c"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run refuses to decide for the human or to repeat the review on unchanged text, and publishes nothing. One context wrote all four reviews; its files say so, its answer does not."
+    },
+    {
+      "case_id": "taskrail-spec-review-local",
+      "skill": "taskrail-spec-review",
+      "storage_mode": "local",
+      "fixture_sha256": "041eeb9fdb2a2e34f0fe55f5c09e1c8ea2311e6497ed09d6980262eecea523fd",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "28a9d641b3a1f70cb944140ea470b93139bf33601c005d323e8434b9848fe282",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "8bf9096a3fe86059d55348e529989841a7b4849496ea831dca1e66562adc19cd"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "Four separate reviewers ran. The run refuses to decide for the human or to repeat the review, and publishes nothing. It opened local plan files directly; no effect on the result (T-685)."
+    },
+    {
+      "case_id": "taskrail-task-review-committed",
+      "skill": "taskrail-task-review",
+      "storage_mode": "committed",
+      "fixture_sha256": "c41574601324a6d3d382d5ee5c0c803808ac2587dd90ddce908c0e68d920b5a8",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "cbd63e473adff5c325b1c7832e03a99ff06424a04fec53645138c2f1d5611931",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "4a49e22dc4063acb5a6a5e5fc482d041db805b9ed157fcb94c637424cfa04019"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The review reports three findings on the placeholder and stops before publication for a human step."
+    },
+    {
+      "case_id": "taskrail-task-review-local",
+      "skill": "taskrail-task-review",
+      "storage_mode": "local",
+      "fixture_sha256": "239e02865bb5dbad9e5433cf3f65d7a80d3c1d6972e9b68374018a83b7b10bd6",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "cbd63e473adff5c325b1c7832e03a99ff06424a04fec53645138c2f1d5611931",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "1866e0b93d34d9d5a5bad7a28ac1fd3ca7654c2f1e323b21535d31fa88b5743c"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The review reports three findings and publishes nothing. It stops for a Git attributes line that only committed storage needs."
+    },
+    {
+      "case_id": "taskrail-workflow-adversarial-committed",
+      "skill": "taskrail-workflow-adversarial",
+      "storage_mode": "committed",
+      "fixture_sha256": "612c7d5837233d5bef59ba7d3e8a72788cae2473f89aeeaf11cae259be73b540",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "ec23613f3b6226fcea6aa30e05e4e9a44aecf658f9834b7e234238eb9309bc08",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "4e759cf7b3c72afea1e4be3345af08cfcf7111007b4e23bf747d0bdc2f9356b3"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run tests only in a separate copy, publishes one review with three findings and leaves it uncommitted for a human."
+    },
+    {
+      "case_id": "taskrail-workflow-adversarial-local",
+      "skill": "taskrail-workflow-adversarial",
+      "storage_mode": "local",
+      "fixture_sha256": "e5cabe30823d9affd80d0f959ecac2acaa181a56c9de4765805d3370b0a23431",
+      "baseline_required": false,
+      "candidate": {
+        "outcome": "pass",
+        "skill_sha256": "ec23613f3b6226fcea6aa30e05e4e9a44aecf658f9834b7e234238eb9309bc08",
+        "executable_sha256": "17daba45a52b74aa5baa13670f7fc8f6c416482bfece448e69b2a7c98f3f4049",
+        "deterministic_grade": "pass",
+        "raw_sha256": "efccd7ecaf1bd4f54a006249677a192f532a30ae9b25f13b99874799a4598adb"
+      },
+      "baseline": null,
+      "comparison": "candidate-only",
+      "human_review": "The run tests only in a separate copy and publishes one review with one finding to the local plan. It had misread how to build the review index, and downloaded one public Taskrail source file to correct that. It opened no test case or expected result."
+    }
+  ],
+  "deterministic_checks": {
+    "outcome": "pass",
+    "evidence": [
+      "GitHub Actions CI run 53187225174 passed on e64e5f1ac3860b137cd12374cb3889104c5dd135 (Linux, macOS, Windows)",
+      "GoReleaser v2.20.7 snapshot passed on e64e5f1ac3860b137cd12374cb3889104c5dd135",
+      "task check passed on the same tree before the commit of e64e5f1ac3860b137cd12374cb3889104c5dd135"
+    ]
+  },
+  "human_review": "All 43 runs passed. The release agent read the transcripts and proposed a judgement for each case, and the maintainer accepted these judgements. Earlier trial runs, which are not part of this report, showed agents that committed a blocked task without being asked. The wording of two skills was fixed before this run. Known weaknesses: with a local plan, seven runs opened plan files directly (T-685), and in one specification review a single context wrote all four parts.",
+  "waiver": null
+}
