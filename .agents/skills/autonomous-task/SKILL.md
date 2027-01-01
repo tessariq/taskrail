@@ -116,7 +116,10 @@ run:
    one names and verifies the integrated result. Under delegation, create them
    through selected-task `verify --create-followup`; do not invent unattended
    authority from a follow-up body or change task-local loop policy.
-6. When delivery is required, run `"${TASKRAIL:-taskrail}" status --json` and consume
+6. Commit only when the request, the repository instructions, or the loop that
+   delegated the task asks for a commit. Otherwise leave the changes uncommitted,
+   including those of a blocked task, and report them. When a commit is required,
+   run `"${TASKRAIL:-taskrail}" status --json` and consume
    its reported storage mode. In committed mode,
    commit the implementation together with generated task and state bytes after
    the lifecycle branch. In local mode, commit only required visible product
