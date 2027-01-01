@@ -133,7 +133,7 @@ run:
 
 - never hand-edit `planning/STATE.md` frontmatter or task statuses
 - treat `planning/STATE.md` as current state, never as a task/session log; put
-  durable context in task notes, blocker reasons, verification reports, or follow-ups
+  durable context in task notes, blocker reasons, or follow-ups
 - treat optional `planning/NOTES.md` as human-owned context: edit it only on an
   explicit human request
 - use `"${TASKRAIL:-taskrail}" task new --follow-up <task-id> --title "..." --json`

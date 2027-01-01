@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-31T21:05:20Z"
+updated_at: "2027-01-01T10:14:23Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -46,7 +46,7 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 185
+- todo: 194
 - in_progress: 0
 - completed: 481
 - blocked: 0

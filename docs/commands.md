@@ -865,6 +865,25 @@ does not match the last verified task, run `verify` again. A rename and its dry 
 also refuse task frontmatter that they cannot rewrite safely, for example an `id` on
 the line after its key.
 
+### Two tasks with the same number
+
+Two people who each run `task new` on their own branch can get the same number. Git merges
+the two files without a conflict, but then `validate` reports `share numeric id prefix`, and
+loops refuse to run. No command changes a number, so give one task a new one by hand:
+
+1. Choose a task that is not finished. If it is blocked, run `taskrail unblock <task-id>`; if
+   it is in progress, run `taskrail task release <task-id> --reason "..."`. Otherwise its old
+   ID stays in `STATE.md`.
+2. Rename its file to the next free number, for example from `T-003-add-search.md` to
+   `T-007-add-search.md`.
+3. Replace the old full ID with the new one in the `id` and the heading of that file, and in
+   the `dependencies` of each task that needs it.
+4. Run `taskrail repair --apply` and `taskrail validate`, then commit.
+5. If the task was blocked, block it again.
+
+If both tasks are finished, do steps 2 and 3, then run `taskrail verify` for the renamed task
+again, because `STATE.md` can name its old ID, and go on with step 4.
+
 ### Finishing a killed rename
 
 A `task rename` that is killed, for example with `SIGKILL`, can stop halfway. It changes

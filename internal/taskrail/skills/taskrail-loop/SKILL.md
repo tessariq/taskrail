@@ -100,7 +100,7 @@ an effective width above one, or stop.
 For review delivery, require `--delivery review`, one explicit caller-owned
 `--review-adapter <path>`, `--review-protocol checked-combined-v1`,
 `--timeout <duration>`, and a new `--result-file <absolute-external-path>`;
-reject adapter intent in local mode. Ask whether the operator requires only
+reject adapter intent with `--delivery local`. Ask whether the operator requires only
 Taskrail's local aggregate gate, or also an explicitly supplied read-only CI
 observation. The CI observer is external evidence, never Taskrail attestation.
 

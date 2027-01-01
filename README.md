@@ -201,7 +201,8 @@ Taskrail, or has an agent as its author](docs/loop.md#commits-with-local-storage
 you want the packaged skills, use `taskrail init --local --with-skills` at the start,
 because a local plan cannot get them later. In a Git repository without a plan, most
 commands that change one, such as `next` or `task new`, start a local plan by themselves
-and say so. For a committed plan, run `taskrail init` first.
+and say so. For a committed plan, run `taskrail init` first. A local plan does not start if
+the project has files of its own in `specs/` or `planning/`.
 
 **`git clean -fdx` and `git clean -fdX` delete a local plan, and Git cannot restore
 it.** Use `git clean -fdx -e .taskrail` to keep the plan

@@ -161,6 +161,11 @@ The flags below are refused unless both `--parallel` and `--max-iterations` are 
   repository does not apply to the commits of a parallel loop. Put what the hooks verify
   into `--check`, and set your Git identity globally. Global hooks do run in the clones.
   A sequential loop works in your repository, so its hooks run there.
+- **A child of a parallel loop can push to your repository**, because it is the `origin` of
+  the clone. If one pushes a branch there, the batch publishes nothing and ends as
+  `batch_failed` with `source_drift`. The report does not name the child, and no commit is
+  lost. Tell your agents not to push. Before you run the loop again, delete the branch that
+  they pushed.
 - **A sequential loop does not notice when a child changes your Git hooks.** A child can
   add, edit, or delete a file in `.git/hooks`, and the change also applies to later tasks
   and to your own commits. Put required checks into `--check`.

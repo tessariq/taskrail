@@ -114,6 +114,7 @@ Cleanup rules:
 - Follow-up task files created while completing a task belong in that task's commit, next to its `STATE.md` update. A task file added after the last state-writing command is missing from the committed `STATE.md` counts until the next writer runs; after hand-adding or removing task files, re-project with `taskrail repair --apply`.
 - When asked to split work into several commits, never separate `STATE.md` or a task's added or rewritten task files from the change that produced them. `STATE.md` is one cumulative snapshot, so splitting it produces a counted-but-absent (or absent-but-counted) inconsistency. Split only along genuinely independent concerns.
 - When a merge or rebase conflicts on `STATE.md`, take either side and re-project it with `taskrail repair --apply`, then run `taskrail validate` and commit the regenerated file (skill `taskrail-repair`). A genuine conflict on the same task file is real content and stays human-resolved.
+- When a merge brings two tasks with the same number, `validate` names them. [Give one a new number by hand](../commands.md#two-tasks-with-the-same-number).
 
 ## What To Run By Change Type
 

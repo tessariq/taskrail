@@ -49,7 +49,9 @@ provenance store, or format conversion to Taskrail core.
    task candidates go to `taskrail-import` for a reviewable import draft. Only
    after a Taskrail specification is approved, use `taskrail-decompose` for
    coverage and decomposition. These flows retain their own human review and
-   digest-bound apply boundaries; this handoff introduces no parallel spec, task,
+   apply boundaries. Only a reviewed decomposition is applied with digests;
+   `taskrail-import` writes scaffold bodies, so an accepted body then needs
+   `task author`. This handoff introduces no parallel spec, task,
    lifecycle, review, or apply format.
 5. **Resolve live anchors before proposing tasks.** For an existing local
    Taskrail specification, run `"${TASKRAIL:-taskrail}" spec show <version> --anchors
