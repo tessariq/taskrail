@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-adversarial",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "bbdeacb5bdd4cc397bfb43a953a1aec2ccce7e34570ad715210d8f94c301e1ca",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "adversarial",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d",
+  "context_mode": "fresh",
+  "generated_at": "2027-01-01T10:29:38Z",
+  "findings": [
+    {
+      "finding_id": "ADV-301",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:665 requires, for every prompt-produced observation, exact agreement with the currently resolved prompt template, and line 670 says that any replacement or built-in wording change before publication stales the affected proposal and 'requires a new review observation rather than metadata-only repair'. Lines 701-704 require a schema-2 session to retain every earlier round with its own spec digest. Neither rule exempts an earlier round. Reproduced with /tmp/qa-r4/bin/taskrail in a mktemp repository: a two-round bundle (round 1 with one high finding, spec edited before round 2) passes `review publish --type spec --dry-run`. After adding .taskrail/prompts/v1/spec-gaps.md, editing the spec, and adding a round 3 that is bound to the new prompt, the same command returns `source_changed`: 'review prompt binding does not match current resolved template'. A bundle that declares only one clean round for the current bytes and omits the earlier rounds and the high finding then passes the dry run (exit 0).",
+      "impact": "Rounds 1 and 2 cannot be observed again, because their spec bytes were replaced by the accepted edits that caused the next round. A Taskrail update or a prompt improvement between two rounds therefore makes an honest session permanently unpublishable. The way to publish that remains is a bundle without the earlier rounds and their findings, which lines 702-704 exist to prevent and which Taskrail cannot detect.",
+      "recommendation": "Apply the current-template check only to the final round. For earlier rounds, check the strict binding shape, prompt ID, contract, and file digest, and keep the recorded template digest as a historical claim. If the strict rule must stay for v0.5, say at line 670 that a prompt change ends a multi-round session and say how the earlier rounds and dispositions are kept.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Two current requirements conflict in a normal sequence of events, and the conflict rewards erasing review history. T-523 covers only a late recheck for workflow publication; no open task covers this case."
+    },
+    {
+      "finding_id": "ADV-302",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:947-949 says only that a local plan cannot start while the project has its own files in `specs/` or `planning/`. The section describes later branch changes only for a branch with a committed Taskrail plan. It does not say what happens when such project files arrive after the start. Reproduced in a mktemp repository: `init --local`, `task new`, then `git merge` of a branch that adds the product file specs/openapi.yaml. After that, `task show`, `status`, `validate`, `next`, `local status`, `local promote`, and `repair` all print only 'mixed committed/local Taskrail state at <root>/specs'. `validate` reports 'state valid' again after the merge was reverted. README.md and docs/commands.md also state the condition only for the start.",
+      "impact": "Local mode is meant for repositories that have not adopted Taskrail, so the user does not control when a colleague adds a common directory such as specs/. An ordinary pull then makes the whole personal plan unreadable through Taskrail. Promotion is refused too, so there is no supported way out while those files exist. The plan bytes remain on disk.",
+      "recommendation": "State at line 947 that the condition holds for the whole life of a local plan, that later project files in these directories stop every command that needs the plan, including promotion, and give the safe manual step for reading or keeping the plan. Say the same in README.md and docs/commands.md.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The documented limit reads as a check at setup, but the product enforces it permanently. T-548 covers only the refusal of a start, and T-665 only files that a loop child commits; neither covers a merge or pull."
+    },
+    {
+      "finding_id": "ADV-303",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:1665-1671 and specs/contracts/v0.5.0-machine-api.md:1215-1217 define one `open_change`, then two inspections and one merge, and stop on pending approval 'without polling'. Neither text says that an adapter may or must wait for approval inside a call. Reproduced in a mktemp repository with a parallel batch of two tasks and a scripted schema-2 adapter that reports checks `pass` and approval `pending`, as a newly opened change normally does. The adapter log was capabilities, publish_branch, open_change, inspect_change. The batch ended as `batch_failed` with publication `refused`, both tasks in `pending_tasks`, and `adapter_failed`: 'adapter approval/check is pending, refused, or changed'. The next dry run selected the same two tasks again.",
+      "impact": "The inspection follows the opening of the change immediately. Delivery of a change that a person must approve can thus succeed only if the adapter blocks inside a call, or reports an approval that existed before the change. An adapter author who follows the text gets a failed batch and an open branch and change each time, and the next loop repeats the work. The easy workaround is an adapter that approves automatically, which defeats the purpose of review delivery.",
+      "recommendation": "Say in the spec and contract that Taskrail does not wait, and that the adapter may wait for required checks and approval inside `open_change` or `inspect_change` within `--timeout`. Otherwise state plainly that review delivery in v0.5 supports only approval that is available at once. Also say what the operator does with the open change before the next loop.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The experimental label does not tell an adapter author how the approval gate can pass. Changing the protocol is not needed; the missing rule is about who waits. T-628 covers the order of refusals, T-489 covers missing reasons after source drift, and T-676 covers a completed merge, so none covers this case."
+    },
+    {
+      "finding_id": "ADV-304",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1352-1376 lists what a delivered loop outcome must leave unchanged: active spec, config, layout, storage mode, review policy, prompt, refs, and Git configuration. Lines 1377 and 1382 add task files and files in the artifacts directory. Other specs, specs/README.md, the human-owned NOTES.md, and published reviews are not named, although line 1340 relies on undefined 'mutation allowlists'. Reproduced in mktemp repositories with a scripted child that completes, verifies, and commits: with a change to specs/v0.2.0.md, specs/README.md, planning/NOTES.md, or planning/reviews/x.json, each loop exits 1 with `invalid_postflight` and `frozen_input_changed` for that path. The same child with only a product file passes. The task-implementation prompt does not state this limit, and a search of docs/loop.md found no list of these paths.",
+      "impact": "An implementation could follow the listed rules and still let an unattended child rewrite immutable reviews or human notes. In the current product, an operator can allow a documentation task for a non-active spec, and learns only after the full agent run and its commit that a loop can never accept it.",
+      "recommendation": "Add one rule to the postflight contract: every existing file below the planning and specs directories, and every prompt replacement, stays byte-identical, and no new file appears there, except for the lifecycle, follow-up, verification, and manual-test writes already listed. Repeat it in docs/loop.md and in the prompt.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The product is safer than its specification, so the fix is text only. No open task covers it."
+    },
+    {
+      "finding_id": "ADV-305",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:203 says that state stores the latest repository-level verification, and lines 1564-1570 say that a parallel batch reprojects STATE.md with `repair --apply`, so that each task commit has the 'current reprojected state'. Reproduced in a mktemp repository with a local parallel batch of two tasks that ended with exit 0: T-001 was verified at 10:28:05Z and T-002 at 10:28:09Z, and the commit for T-002 is the last one. STATE.md still has `last_verification_result: pass for T-001-one at 2027-01-01T10:28:05Z`, with the verification and completion IDs of T-001. `repair --apply` then reports 'no mechanical repairs needed', and `status` prints T-001 as the last verification.",
+      "impact": "After a successful batch in which a later task has the newer verification, STATE.md and `status` name an older verification as the latest. The commit of the later task has no state tuple that agrees with its task file, although the loop treats that agreement as proof of freshness in a worker. The task files themselves are correct.",
+      "recommendation": "State that `repair` does not derive the verification tuple, and say which tuple a parallel batch keeps. Alternatively, define that integration takes the tuple from the integrated task with the newest `last_verified_at`, with a fixed rule for equal times.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The spec names a mechanism that does not produce the promised result. The effect is a wrong report and not lost work, and parallel loops are experimental. No open task covers it."
+    }
+  ]
+}

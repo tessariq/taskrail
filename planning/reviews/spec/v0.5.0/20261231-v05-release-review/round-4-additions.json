@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-additions",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "077d8a5275da25649c6d96fe0cae9f4574ab1ff78ae2309dc5e2eb1b71d4d5b9",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "additions",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d",
+  "context_mode": "fresh",
+  "generated_at": "2027-01-01T10:27:56Z",
+  "findings": [
+    {
+      "finding_id": "ADDS-301",
+      "severity": "medium",
+      "evidence": "Local Planning Mode, lines 1018-1023: the documentation 'names the ways to keep the plan: promote and commit it, copy `.taskrail/` out of the worktree, or lock the worktree'. No line says how to bring such a copy back. Lines 1000-1003 prove that the plan is ignored only when a plan is initialized. docs/commands.md ('`git clean` deletes a local plan', '`git worktree remove` deletes a local plan') also recommends the copy and gives no step for restoring it in another worktree or clone. Reproduced with the binary in a temporary directory: I created a local plan with one task, copied `.taskrail/` to a backup, cloned the repository, and copied the backup into the clone as `.taskrail/`. `git status --short` showed `?? .taskrail/`. `task new` and `task loop allow` both wrote with exit 0, without a warning. `git add -A` staged the config, all specs, tasks, NOTES.md, STATE.md, and `runtime/origin.json`, which contains absolute paths of the host. `local status` refused with 'local origin does not match the effective Git worktree' and named no step, and `init --local` refused with 'repository already has .taskrail/config.yml'. Restoring into the original worktree worked. In a new linked worktree the plan stayed ignored, because the exclude file is shared, but `local status` refused in the same way. A way that worked in a clone: run `init --local` there first, then replace only `.taskrail/local/specs` and `.taskrail/local/planning` with the copies. The plan was then ignored and valid, and `local status` reported `promotion ready: true`. T-566 covers only the `local status` refusal after a move or copy, not the missing exclusion or the restore steps.",
+      "impact": "A user who follows the documented backup advice and restores the copy in another clone has a private plan that Git no longer hides. Writers accept it silently, so an ordinary `git add -A` can commit the private plan to a repository that has not adopted Taskrail, which local mode exists to prevent.",
+      "recommendation": "Add one sentence to lines 1018-1023 and the same steps to docs/commands.md: to restore a copy in another worktree or clone, run `taskrail init --local` there first, then copy back only `.taskrail/local/specs`, `.taskrail/local/planning`, and, if present, `.taskrail/local/prompts`. Never copy the whole `.taskrail/` into another clone. No code change is needed for v0.5.0. A warning from writers when Git does not ignore the local plan can follow later.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The specification itself prescribes the copy as a way to keep the plan, so the safe way back belongs to the same version. Working steps exist with the released commands; only their description is missing."
+    },
+    {
+      "finding_id": "ADDS-302",
+      "severity": "low",
+      "evidence": "Line 972: 'Callers use logical paths and subject commands for managed bytes; they do not prepend `.taskrail/local/` or reconstruct physical semantic paths.' Lines 278-279 forbid packaged skills to open or derive such a path. Tasks have a writer (`task author`), but existing spec text has none, and the post-spec review (line 703) still requires that 'the human batches accepted spec edits before the required rerun'. No line says where or how a human makes that edit in local mode. Reproduced with the binary in a temporary directory: after `init --local` and `spec add v0.2.0`, the spec contained only TODO lines and `specs/` did not exist in the worktree. `import --apply` with new spec sections for v0.1.0 or v0.2.0 refused with `destination_exists` ('import never replaces a spec'). `local path` printed `storage root: .taskrail/local` and `specs dir: specs`, but no physical specs directory. README section 5, docs/, and the taskrail-spec skill do not say that the file to edit is `.taskrail/local/specs/<version>.md`; a search of README.md and docs/ for 'local/specs' found nothing. specs/v0.6.0.md, specs/v0.7.0.md, and the open tasks contain no writer for existing spec text.",
+      "impact": "A user of a new local plan must fill in the spec before tasks can link to useful areas, but must guess the file. An agent that obeys the storage rules cannot make even a requested spec edit, so the spec, review, and decomposition flow stalls in local mode or the agent breaks the rule.",
+      "recommendation": "State in Local Planning Mode and in README section 5 that a human, or an agent on explicit human request, edits spec text and NOTES.md directly at the storage root plus the logical path, for example `.taskrail/local/specs/v0.1.0.md`, and then runs `validate`. Name this as the one exception to line 972 and 278-279. A digest-bound spec writer like `task author` would be a separate idea for v0.6.0.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "v0.5.0 promises local planning with the same spec and review workflow. One sentence closes the hole; a new command is not needed for this release."
+    },
+    {
+      "finding_id": "ADDS-303",
+      "severity": "low",
+      "evidence": "Lines 1341-1350 run `--check` only after the child completed, verified, and committed the task, and say that Taskrail then does not rewrite the completion. The prompt declares no value for the check (line 399), and the exact variables that Taskrail sets for the child (line 1274) do not include it. Reproduced with the binary in a temporary directory: I ran `loop --check check.sh -- child.sh` with one allowed task and a check that fails. The child's stdin did not contain the check path, and the variables that Taskrail had added to its environment were only TASKRAIL, TASKRAIL_EXECUTABLE_SHA256, TASKRAIL_DELEGATION_ID, and TASKRAIL_DELEGATION_TOKEN. The loop ended with `check_failed` and exit 1. The task stayed `completed` with a passing verification; `start` then refused with 'is not todo' and `task release` with 'is not in_progress'. T-650 covers dependents after the failure, and T-661 covers a check that already fails at the start. The executed verification check in specs/v0.6.0.md is a separate field of a task. None of them tells the child about the loop check.",
+      "impact": "The agent learns nothing about the one gate that decides whether its work counts. A failure that it could have fixed while the task was open instead stops the loop, leaves a completed task that cannot be reopened, and needs manual repair or a follow-up task. In a parallel batch, the candidate is rejected after the full cost of the worker.",
+      "recommendation": "In v0.6.0, give each implementation child the absolute path of the frozen check, for example in one documented environment variable or prompt value, and let the built-in prompt tell it to run the check before `complete`. Taskrail's own run after the delivery stays the only gate. Until then, docs/loop.md can advise operators to name the same check in their repository instructions.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "v0.5.0 promises only the gate after delivery, and it works as specified. Telling the child about it changes the prompt or the environment contract, so it is an improvement for the next version.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-304",
+      "severity": "low",
+      "evidence": "The goal in line 76 is to 'preserve useful repository-wide human context in a human-owned notes sidecar', and the upgrade can move the continuation notes of STATE.md there (`--extract-continuation-notes`). No requirement says that an agent reads the file. Checked with the binary: `prompt show` for all 11 built-in prompts contains no mention of NOTES, `status --json` and `local status --json` do not mention it, and `review show planning/NOTES.md` refuses with 'review path is outside configured durable review roots'. The command list has no other command that prints it. In the packaged skills, autonomous-task and autonomous-backlog mention the file only to say that it must not be edited without a request. In local mode, `planning/NOTES.md` does not exist at that path, and lines 278-279 forbid skills to open the physical one. specs/v0.6.0.md, specs/v0.7.0.md, and the open tasks plan no reader.",
+      "impact": "An operator who writes repository context into NOTES.md, or moves it there during the upgrade, can expect agents to use it. A loop child and the packaged skills are never pointed to it, and with a local plan they have no permitted way to read it.",
+      "recommendation": "In v0.6.0, add a small read-only command that prints the notes through the active storage mode, and let the implementation prompt and the task skills read them, when present, as human context that grants no permission. Keep the file human-owned and outside task state.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "v0.5.0 promises to preserve the file, not to deliver it to agents, so this is not a defect of the release. It makes an existing file useful at low cost.",
+      "target_version": "v0.6.0"
+    }
+  ]
+}

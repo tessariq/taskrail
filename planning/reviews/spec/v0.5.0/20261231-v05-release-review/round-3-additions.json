@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-additions",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "077d8a5275da25649c6d96fe0cae9f4574ab1ff78ae2309dc5e2eb1b71d4d5b9",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "additions",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T21:15:51Z",
+  "findings": [
+    {
+      "finding_id": "ADDS-201",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md lines 1514-1521 give the workers of a parallel batch disjoint task numbers to prevent 'cross-clone identity collisions', and then state 'Sequential and direct-operator allocation remains unchanged'. Line 839 explains the same problem for WF- finding numbers on two branches and gives a repair. No line says what to do when two ordinary branches give the same number to different tasks. Reproduced with the binary in a temporary Git repository: `task new` on branch a created T-002-alpha and on branch b T-002-beta. `git merge` finished without a conflict. `validate` then exited 1 with 'tasks T-002-alpha and T-002-beta share numeric id prefix T-002'. `repair --apply` corrected the counts and left the plan invalid. `task rename T-002-beta --slug gamma`, `task loop allow`, and `task dependency add` were refused for the same reason, and `loop --dry-run` answered 'loop requires a valid Taskrail repository'. `task rename --help` says that the number is preserved. Changing the file name, the `id`, and the heading by hand and then running `repair --apply` made the plan valid again. specs/v0.6.0.md lines 120, 688, and 917 allow re-keying only through an identity map during the upgrade to layout 3 (T-186) and exclude it afterwards. No open task covers it.",
+      "impact": "Two pull requests that each create a task or a verification follow-up can merge cleanly and leave a plan that `validate` rejects and no loop accepts. Verification creates follow-ups by itself, so this can happen without a manual `task new`. No command repairs it. The user must edit the ID and every dependency by hand, and the documentation does not describe that edit.",
+      "recommendation": "Add a previewable command in v0.6.0 that gives one named live task the next free number and rewrites its file name, heading, dependencies, blockers, and state pointers in one transaction. This changes the v0.6.0 exclusion of re-keying after the upgrade, so the maintainer must decide it. Until then, one sentence beside line 1521 and in docs/commands.md can name the limit and the manual repair.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "v0.5.0 promises disjoint numbers only inside one parallel batch, so a command is new behavior. The need remains after v0.6.0, because generated numbers stay the default there and the identity map works only during the upgrade.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-202",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md lines 755-757 tell the author of a decomposition how to work on a 'not-yet-active spec', and line 807 then says to publish the bundle and apply it. Neither these lines nor the apply contract at lines 783-791 says that the spec must be active for the import. docs/commands.md lines 1065-1090 and docs/import-contract.md do not say it either. Reproduced with the binary: with v0.1.0 active, a complete spec review and decomposition for v0.2.0 were published without a refusal. `import --apply` then failed with `invalid_proposal` and 'published decomposition directory does not match selected spec version', although the command has no operand that selects a version. After `spec activate v0.2.0`, the same command with the same digests created the task. The taskrail-decompose skill says something else: it stops before publication for an inactive spec and asks for a new session after activation.",
+      "impact": "A user who follows the specification finishes two reviews and then gets a refusal that names neither the cause nor the step that solves it. A user who follows the skill repeats a review session that the binary does not require.",
+      "recommendation": "State in step 8 (line 807) that the import requires the selected spec to be active, that a bundle for another spec can be published earlier, and that it can be imported unchanged after `spec activate` while its digests still match. Align the skill and the refusal message with that rule.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The specification describes this workflow for v0.5.0 but omits one condition of its last step. The fix describes what the binary already does and adds no feature. T-262 and T-263 plan an import together with the activation for v0.6.0, which does not explain the v0.5.0 behavior."
+    },
+    {
+      "finding_id": "ADDS-203",
+      "severity": "low",
+      "evidence": "The goal at line 72 of specs/v0.5.0.md is decomposition 'with requirement traceability'. Lines 758-763 bind every requirement to `task_keys`, and line 764 requires that every draft key appears in the trace. The keys exist only in the draft. Reproduced with the binary: a published decomposition with the key search-contract was applied. The JSON result of the import listed key search-contract with task_id T-001-users-find-a-page-by-its-words. Afterwards a search of the repository, without the ignored artifacts, found the key only in the published draft.json and trace.json. The task file and STATE.md contain neither the key nor the review session. T-520 records that Taskrail keeps no link from a task to its decomposition, but its outcome is only that a second import is refused. The receipts of v0.7.0 (T-208) cover imports from OpenSpec and Spec Kit sources.",
+      "impact": "After the import, nobody can follow a requirement of the published trace to its task by an identifier. A reviewer must compare titles and bodies, which stops working after `task author` or `task rename`. The traceability that the review established therefore ends when the tasks are created.",
+      "recommendation": "When T-520 is designed, let the record of an import also hold each draft key with the resulting task ID, and let a read-only command show it. One record then solves the repeated import and the lost trace.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "v0.5.0 requires the trace only as a review input and returns the task IDs in the import result, so a durable link is new behavior. Combining it with T-520 avoids two changes to stored data.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-204",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md lines 960-974 ask that commits made with a local plan do not reveal the plan, and line 1380 adds a mechanical check of the message, author, and committer. That check runs only in the postflight of a loop. Reproduced with the binary in a repository with local storage: after start, complete, and verify by hand, a commit 'Implement T-001-secret from planning/tasks/T-001-secret.md' with the text 'Verified with Taskrail' was made. `validate` reported a valid state and `local status` reported no violations. A loop whose child wrote the same kind of message for the next task stopped with `invalid_postflight` and `delivery_metadata_exposed`. The `local` command has only `path`, `promote`, and `status`. No open task and no later spec offers the check outside a loop.",
+      "impact": "Most work with a local plan runs through skills or by hand, without a loop. There only the instructions of the skill protect the commit message. A user can push the name of a private plan without any notice, and a pushed commit is hard to withdraw.",
+      "recommendation": "Offer the existing check as a read-only command over a named commit or range, for example below `taskrail local`, and let the packaged skills run it before they report a delivery. It must stay advisory, because outside a loop the user may authorize such text (lines 964-968).",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "v0.5.0 promises the mechanical check only for a loop and calls the rest output minimization, so this is an addition. It reuses rules that exist and adds no confidentiality claim.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-205",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md lines 923-1116 define how a local plan starts and how it is promoted, but not how a user gives it up. Line 1068 says that v0.5 defines no cleanup command, and that sentence concerns only transient files after a promotion. README.md line 190 recommends a local plan to try Taskrail. docs/commands.md explains accidental deletion and the remaining entry in the exclude file, but gives no steps to remove a plan deliberately. Reproduced with the binary: after `init --local --with-skills` and `rm -rf .taskrail`, 16 skill directories stayed in .agents/skills, .claude also stayed, `git status` showed nothing, and .git/info/exclude still had their rules. `next`, which the installed skills call, then created a new empty local plan. T-540 and T-562 cover the remains of a promotion and the refresh of skills, not removal.",
+      "impact": "A user who tried Taskrail and stopped keeps instructions that their coding agent still loads and that Git does not show. The next agent that follows them starts a plan again.",
+      "recommendation": "Add a previewable removal of a local plan in v0.6.0. It should list the plan, the unchanged managed skills, and their exclusions, keep edited files, and respect the exclusions that linked worktrees share. As a smaller step, docs/commands.md can list the manual steps.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "v0.5.0 promises no removal. The addition completes the trial use that the README recommends, and deliberate removal with a preview does not conflict with the ban on automatic deletion.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-206",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md lines 1484-1493 say that a removed clone takes the verification reports of its worker with it, and that only `always` keeps the reports of a successful batch. Reproduced with the binary: a loop with `--parallel 2`, two scripted workers that called `verify` with `--details`, and a passing `--check` ended as `batch_pass` with two commits. The source repository then had no planning/artifacts directory, and the result file had null workspaces for the removed clones. The task files kept only the verification ID and result. Line 1362 lets a child also leave manual-test files, and a sequential loop leaves such evidence in the source repository. T-469 covers workers that were accepted but not published, not a successful batch.",
+      "impact": "With the default flags, the operator who reviews a finished batch cannot read how each worker verified its task. The same tasks run sequentially leave those reports. The alternative keeps complete clones that the operator must remove by hand.",
+      "recommendation": "When a batch is published, copy the validated verification reports and manual-test files of each integrated worker into the ignored artifacts directory of the source repository before its clone is removed, without replacing a file. Decide this together with T-469.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "The deletion is documented and parallel batches are experimental in v0.5.0, so this is no defect. The copy adds no committed data and makes both modes leave the same local evidence.",
+      "target_version": "v0.6.0"
+    }
+  ]
+}

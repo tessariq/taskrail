@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-additions",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "077d8a5275da25649c6d96fe0cae9f4574ab1ff78ae2309dc5e2eb1b71d4d5b9",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "additions",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T18:55:34Z",
+  "findings": [
+    {
+      "finding_id": "ADDS-001",
+      "severity": "low",
+      "evidence": "Spec line 685 lets every lens combine severity medium or high with scope future, and requires target_version for it. Line 687 defines the matching disposition: deferred requires target_version, accepted requires a live resulting_spec_ref. Line 691 then forbids publication and decomposition for 'unresolved high/medium findings anywhere in the declared history', but no line of the Post-Spec Review Lenses section says that a deferred disposition counts as unresolved. The decomposition section does state its own rule explicitly at line 803 ('high and medium findings cannot defer'). The implementation applies the unstated rule to spec reviews: internal/taskrail/spec_review_schema2.go line 274 refuses a deferred high or medium finding, and internal/taskrail/review_publish.go validateSpecReviewReferences requires that an accepted finding names a heading in the selected spec, so it cannot point at a later version's spec. Only the packaged skill states the limit (taskrail-spec-review/SKILL.md, step 3).",
+      "impact": "A human who agrees that a medium finding belongs to a later version has no disposition that says so. Accepting it needs a heading in the selected spec, and deferring it is refused at publication, so the usable choices are to record it as rejected, or to accept it although the selected spec does not adopt it. The additions lens is asked for future-scoped findings, so it meets this case most easily. The manifest, which line 690 calls the sole record of these decisions, can then misstate the decision.",
+      "recommendation": "Add one sentence at line 691 for v0.5.0: in a schema-2 manifest, a deferred high or medium finding is unresolved, so every high or medium finding must be accepted or rejected. Say also how to record a high or medium finding that the human moves to a later version, for example accepted with the heading of the selected spec that states the exclusion or limit, or rejected for this version with the target version named in the rationale. Whether a future-scoped medium finding should become deferrable is a separate decision for a later version.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This closes a rule that the current version already enforces; it needs no behavior change. It is low because the refusal is explicit, the packaged skill states the rule, and nothing is lost."
+    },
+    {
+      "finding_id": "ADDS-002",
+      "severity": "low",
+      "evidence": "Spec line 845 says that Taskrail, not the agent, constructs the candidate index, but line 839 requires the report to contain index_sha256_after, the digest of the exact canonical INDEX.json bytes that Taskrail must derive. Line 847 defines product_sha256 with a custom byte framing over the HEAD tree, and line 639 requires it as --expect-product-sha256. No command in the spec reports either value before publication. The packaged taskrail-workflow-adversarial skill therefore tells the agent to implement the tree framing (step 5) and to 'independently construct the exact canonical candidate INDEX.json bytes' and hash them (step 8). Checked with /tmp/qa-final/bin/taskrail in a disposable repository: review publish --type workflow --dry-run with a wrong product digest returns source_changed, and with a wrong index_sha256_after returns invalid_proposal; both have empty violations and snapshots and name neither the expected nor the computed digest. A correct hand-written derivation passed the same preview. specs/v0.6.0.md line 739 changes the index and report schema but adds no helper.",
+      "impact": "Each workflow review depends on the agent writing two throwaway programs that reproduce Taskrail's hashing, transition, sorting, and JSON rules byte for byte. One wrong byte refuses the report without saying which value was expected, so the agent must guess what to correct. The digest computed by the agent adds little evidence, because Taskrail derives and checks the same bytes itself.",
+      "recommendation": "Add a read-only way to obtain both values in v0.6.0, together with its new workflow report schema. For example, one command can report HEAD, the spec digest, the product digest, and the memory digest or absent for a selected spec, and the workflow preview can report the derived index digest for an otherwise valid report. Keep every publication recheck. A smaller step is to put the expected and the current digest into error.details.snapshots or the message of these two refusals.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "The v0.5.0 workflow works as specified, and the skill contains the complete derivation, so this is not required to close the version. It is the most repeated manual computation in the review workflows, and v0.6.0 already changes these schemas.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-003",
+      "severity": "low",
+      "evidence": "Spec line 656 defines review show for one exact logical path, and the command surface at lines 634 to 641 has only review publish and review show. Lines 267 to 274 forbid skills to open managed review files by path or to derive the physical .taskrail/local/ path. Line 751 makes decomposition start with 'select the intended spec and final post-spec manifest.json', and line 783 needs the exact published draft and manifest paths. The spec names no command that lists published review sessions. Checked with /tmp/qa-final/bin/taskrail: review show planning/reviews and review show planning/reviews/spec/v0.1.0 both refuse with 'review path is outside configured durable review roots'. specs/v0.6.0.md adds task list and skill list, but no review inventory.",
+      "impact": "A new session cannot find out through Taskrail which reviews exist for a spec or a task, which spec digest they bind, or which one is current. Someone must supply the session ID, or the agent must search the directory. In local mode the second option breaks the storage rule for packaged skills. A stale or duplicate review session is therefore easy to choose or to repeat.",
+      "recommendation": "Add a read-only review list command in v0.6.0 with optional filters for type, spec, and task. Report the logical path, session ID, subject, bound subject digest, raw file digest, and whether the bound digest equals the current subject bytes. It must stay an inventory: no approval claim, no choice of a 'best' session, and no effect on validate.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "The operator can name the exact path today, so v0.5.0 is usable without this. It completes the storage-neutral reading rule for the one managed file class that has no inventory, and it fits the read-only inventories that v0.6.0 already plans.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-004",
+      "severity": "low",
+      "evidence": "Spec line 934 starts a local plan implicitly from ordinary commands such as next and task new. Lines 935 to 937 say that this never installs skills and that skill materialization requires 'a separately selected init --with-skills surface'. Lines 996 to 998 then make init --local --with-skills the only fresh local skill install, and offer an initialized local repository only a refresh with init --with-skills --force. Checked with /tmp/qa-final/bin/taskrail in a new Git repository: after task new started the local plan, init --with-skills refused and named --force, init --with-skills --force refused with 'local skill destination .agents/skills/autonomous-backlog/SKILL.md is not safe to refresh', and init --local --with-skills refused because the config exists. README.md line 202 confirms that a local plan cannot get the skills later. Task T-562 records the same behavior and leaves open whether the spec intends it.",
+      "impact": "The easiest way to start a local plan permanently closes the way to the packaged skills. The user must promote the plan, which gives up local mode, or move the plan away and start again. The first refusal also names a flag that cannot help. An agent that runs next in a repository without a plan can make this choice for the user.",
+      "recommendation": "In v0.6.0, let an initialized local repository without packaged skills install them through one explicit command, with the same destination checks, exact exclusions, and durable transaction as the fresh local install at lines 1005 to 1010. Keep implicit bootstrap free of skill writes. Decide this in the spec, because T-562 can otherwise be closed with a better message only.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "The limit is written in the spec and disclosed in the README, no data is lost, and the plan works without skills. It is therefore an extension and not a defect that must be closed for v0.5.0.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-005",
+      "severity": "low",
+      "evidence": "Spec line 1175 lets the operator allow many iterations, and the finite limit is fixed when the loop starts. The only operator stop that the spec defines is an interrupt: line 1239 says that a handled interrupt drains contained processes and then ends the loop as child_failed, even after its last task passed, with listed exceptions. Lines 1268 to 1275 make the next loop refuse a dirty tree or an in_progress task and leave recovery to deliberate human work. docs/loop.md lines 798 to 801 confirm that one Ctrl-C ends the running child. Neither the spec nor specs/v0.6.0.md defines a request to finish the current task and then stop.",
+      "impact": "An operator who wants to end a long sequential run early must either wait for the moment between two tasks or stop a child in the middle of its work. The second choice can leave an in_progress task and uncommitted changes that need task release and manual Git cleanup before the next loop. It also reports a deliberate stop as a failure.",
+      "recommendation": "Consider for v0.6.0 an explicit request, separate from an interrupt, that lets the running child, its postflight, and its check finish and then launches no further task. Report it as a successful outcome of its own and name the remaining task, as iteration_limit does. Leave the meaning of SIGINT and SIGTERM unchanged, persist no request beyond the invocation, and add no pause, resume, or background operation.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "A small --max-iterations value avoids the problem today, and the interrupt behavior is documented and safe. The addition stays within one foreground process and a finite limit, so it does not conflict with the exclusions of retries, daemons, and automatic continuation at lines 2024 to 2033.",
+      "target_version": "v0.6.0"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-gaps",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "4cb15ab56e5286a00bf3e25e86b26e68cf0f90b19cc455f1e737190cbcc57388",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "gaps",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T19:53:37Z",
+  "findings": [
+    {
+      "finding_id": "GAPS-101",
+      "severity": "medium",
+      "evidence": "Lines 186-189, 543 and 1346 make `verify --create-followup` the only way for a loop child to create work, and require every follow-up to depend on the selected task. Lines 190, 233 and 531 also define the blocked branch, but no line covers a follow-up that must be done before the blocked task can continue. The dependency then points the wrong way: the prerequisite waits for the task that it should unblock. Reproduced with the CLI: `block T-001`, then `verify T-001 --result fail --create-followup --followup-title \"Add the schema migration\"` creates T-002 with dependency T-001. `next` then reports `no eligible task`, `start T-002` refuses with `has unresolved dependencies`, and after `task loop allow T-002` the loop list shows `waiting_dependency`. `task dependency add T-001 T-002` refuses as a cycle. Control: `task dependency remove T-002 T-001` and then `task dependency add T-001 T-002` make `next` select T-002. No line of the spec, docs/commands.md, docs/loop.md, docs/workflow or the packaged skills names this case or these steps, and I found no open task for it.",
+      "impact": "When an agent finds missing prerequisite work, blocks its task and records the prerequisite as instructed, neither task can be selected. The operator sees `no eligible task` without a hint that a dependency is reversed, and the delegated child cannot correct it.",
+      "recommendation": "Keep the v0.5 provenance rule and state its limit at line 543: a follow-up always waits for the selected task, so a prerequisite must be named in the block reason. State in the spec, docs/loop.md and docs/workflow/human-workflow.md that the operator reverses the edge with `task dependency remove <follow-up> <blocked-task>` and then `task dependency add <blocked-task> <follow-up>`. Tell the implementation prompt and the two full-task skills the same.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This is a normal result of the blocked branch, which the spec defines as a canonical outcome. A short statement and two existing commands close it without a schema or behavior change. No data is lost, so it is medium."
+    },
+    {
+      "finding_id": "GAPS-102",
+      "severity": "medium",
+      "evidence": "Lines 821 and 852 call the workflow review serial and ask a human to commit its result before another run. Lines 839-840 promise that finding numbers are never reused, and line 848 says that Taskrail alone constructs `INDEX.json`. Compare-and-swap and the lock protect only one repository. The spec does not say what holds when two branches or clones each publish a review and are merged, although the index is committed. Reproduced with the CLI: two branches from one commit each published one open finding, and both got WF-000001. `git merge` stopped with an add/add conflict in `INDEX.json`, and `validate` reported `state valid` during the conflict. After keeping our side, `validate` was valid, both run reports held a different WF-000001, and the next publication succeeded as WF-000002. The index no longer had the finding of the other branch, and nothing reported that. The only documented merge step, for `STATE.md` in docs/workflow/development-workflow.md, does not cover the index, and no command rebuilds it from the reports. Open task T-656 covers retiring surfaces, T-653 the digests and T-654 a list of reviews; none covers a merge.",
+      "impact": "A team that reviews on two branches loses an unresolved finding from the review memory, or edits by hand a file that only Taskrail should construct. One finding ID then names two different defects. Later reviews and `tracked` references rely on that ID and memory.",
+      "recommendation": "State under Workflow-Adversarial Review Memory and in the skill that workflow reviews must run on one line of history, because numbers are unique only there. Name the step for a conflict: keep one side's index and its reports, remove the other branch's new reports, and review those surfaces again under new review IDs. A command that merges or rebuilds the index can be a later feature.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The full report stays in Git when both sides are kept, so the evidence is not destroyed, but the promise of unique numbers and preserved unresolved findings fails silently in ordinary branch work. Stating the limit is enough for v0.5.0."
+    },
+    {
+      "finding_id": "GAPS-103",
+      "severity": "medium",
+      "evidence": "Lines 1003-1005 require a documentation warning only for `git clean -x`/`-X`, and lines 2031-2036 repeat only that command. Local mode explicitly supports linked worktrees (lines 997-999 and 1707). Git does not count ignored files as changes, so `git worktree remove` needs no `--force` for a worktree that holds a local plan. Reproduced with the CLI: in a linked worktree I ran `init --local` and created a task; `git worktree remove ../wt` in the main worktree then exited 0 without a message, and the plan was gone. README.md and docs/commands.md warn about `git clean`. docs/commands.md mentions `git worktree remove` only for a plan that was set aside in the Git directory after a branch switch, not for an ordinary local plan. I found no open task for this.",
+      "impact": "A user or an agent tool that removes a finished worktree deletes all specs, tasks and reviews of its local plan. Git cannot restore them, and neither Git nor Taskrail warns. The specified warning suggests that only `git clean` is dangerous.",
+      "recommendation": "Add `git worktree remove` to the required warning in Local Planning Mode and in the Caution section, and to README.md and docs/commands.md. Say to promote the plan, or copy `.taskrail/` outside the worktree, before removing it.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Temporary worktrees are common with coding agents, and the loss is complete. It is medium instead of high because the Caution section already says that ignored state is not protected from destructive Git cleanup; a user does not expect this command to be one, since it refuses for untracked files."
+    },
+    {
+      "finding_id": "GAPS-104",
+      "severity": "low",
+      "evidence": "Lines 1165-1171 give one rollback: `Downgrade is Git reversion of the complete upgrade`. docs/migration.md and the output of `init --apply` repeat it. They do not say what happens to work done after the upgrade, or in a repository without Git, although line 95 supports managed repositories outside Git. Reproduced with v0.4.0 built from its tag: upgrade and commit, then complete and verify one task and allow another with v0.5, commit, and `git revert` the upgrade commit. The revert conflicts in `planning/STATE.md`. After taking the reverted side, STATE.md had outdated counts, and v0.4.0 `repair --apply` corrected them. v0.4.0 `validate` accepted the tasks with the new fields, but after `repair --apply` and one `start` the loop policy of the allowed task and the completion and verification fields of the other task were gone, without a message. The case without Git was only read. The v0.6 upgrade task T-185 already states a downgrade limit (`pre-write-only`); v0.5 has none, and I found no open task for v0.5.",
+      "impact": "An operator who returns to v0.4.0 after some days meets a conflict that the documented rollback does not mention, and loses loop decisions and verification bindings without notice. Without Git there is no documented rollback at all. Task status and task text remain.",
+      "recommendation": "Extend the downgrade sentence in the spec and docs/migration.md: revert the upgrade commit; if later work conflicts in STATE.md, take the reverted side and run `repair --apply` with v0.4.0; v0.4.0 drops loop policy, completion and verification fields, so a later upgrade starts from implicit hold. Without Git, copy the project before the upgrade, because nothing else restores it.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The rollback works with one existing command and loses no task content, so the risk is bounded. The limit should be stated before release because users need it only once a problem has occurred."
+    }
+  ]
+}

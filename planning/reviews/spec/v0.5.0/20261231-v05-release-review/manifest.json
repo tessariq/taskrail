@@ -1,0 +1,1020 @@
+{
+  "schema_version": 2,
+  "session_id": "20261231-v05-release-review",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d",
+  "generated_at": "2027-01-01T10:43:20Z",
+  "disposition_provenance": "unverified-caller-recorded-claims",
+  "rounds": [
+    {
+      "round": 1,
+      "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545",
+      "repeats_earlier_spec": false,
+      "lenses": [
+        {
+          "lens": "consistency",
+          "path": "round-1-consistency.json",
+          "sha256": "bed7620f2c3f8174b57d32079afc5b2245d6fa771cc155bc90d166f96073be79",
+          "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545"
+        },
+        {
+          "lens": "gaps",
+          "path": "round-1-gaps.json",
+          "sha256": "d7053c55a108c29f77ca4453394247ccdefc867c5eecbb9e33565ac82402fbb2",
+          "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545"
+        },
+        {
+          "lens": "additions",
+          "path": "round-1-additions.json",
+          "sha256": "1a05112c554c9586a74e2dc578bc620e64236154d737f3ffd975434912e60603",
+          "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545"
+        },
+        {
+          "lens": "adversarial",
+          "path": "round-1-adversarial.json",
+          "sha256": "57275cddff9d3f7eb699c364e9822af5db1308b3a2a4f8bdb238e8c9c32af503",
+          "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545"
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602",
+      "repeats_earlier_spec": false,
+      "lenses": [
+        {
+          "lens": "consistency",
+          "path": "round-2-consistency.json",
+          "sha256": "eda40cf8c666a01fcfccda1ac38b536260ad5b99c89d61a2186de10da0792571",
+          "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602"
+        },
+        {
+          "lens": "gaps",
+          "path": "round-2-gaps.json",
+          "sha256": "55c11fce8016715ea2412728358d3a5a64b19d0bad9e9a91ca99a0332a4a225b",
+          "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602"
+        },
+        {
+          "lens": "additions",
+          "path": "round-2-additions.json",
+          "sha256": "477ed78fea0e4ead6b7bd15348e099df1fe66057ce8b3833f41d72eb2ea52bde",
+          "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602"
+        },
+        {
+          "lens": "adversarial",
+          "path": "round-2-adversarial.json",
+          "sha256": "b8616e5aa1ec7a2071f85a4648759b0083f8c4fb92ed5014d82ab217bd79fbf3",
+          "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602"
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973",
+      "repeats_earlier_spec": false,
+      "lenses": [
+        {
+          "lens": "consistency",
+          "path": "round-3-consistency.json",
+          "sha256": "585ffc3b987fa9d34290e0f96491fbbd8dcfbb9211cba48833d6cd5b90c6bb02",
+          "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973"
+        },
+        {
+          "lens": "gaps",
+          "path": "round-3-gaps.json",
+          "sha256": "4962949590abc2755e3809dc70123fc247ad33fc849c3b108620dd9d033bb759",
+          "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973"
+        },
+        {
+          "lens": "additions",
+          "path": "round-3-additions.json",
+          "sha256": "80392b8db0ffaf09780ce062d6734df8446e743c3c7f9e332305e7d8fdd0acb4",
+          "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973"
+        },
+        {
+          "lens": "adversarial",
+          "path": "round-3-adversarial.json",
+          "sha256": "638efda2aa5b399e3ac771f2598fb48976e2576c35f3f67ca0d06e8c18c2ff96",
+          "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973"
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d",
+      "repeats_earlier_spec": false,
+      "lenses": [
+        {
+          "lens": "consistency",
+          "path": "round-4-consistency.json",
+          "sha256": "42cf0e9519089c2e8cf854299b6ca739221aae75675771ba950f2f9db97bb670",
+          "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d"
+        },
+        {
+          "lens": "gaps",
+          "path": "round-4-gaps.json",
+          "sha256": "c467b8ae99f41ddff4ae5cf1c891fb277d280c08d18184e7930aec4e0f1ef8e1",
+          "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d"
+        },
+        {
+          "lens": "additions",
+          "path": "round-4-additions.json",
+          "sha256": "a656f0520992178741f6198153d786445d4147aca7d6f0027779b8134fe7fdaf",
+          "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d"
+        },
+        {
+          "lens": "adversarial",
+          "path": "round-4-adversarial.json",
+          "sha256": "5c083648954c6079cb057b14e50b767064e5f2167c8157dce33cac8d4dbe2eb1",
+          "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d"
+        }
+      ]
+    }
+  ],
+  "dispositions": [
+    {
+      "round": 1,
+      "finding_id": "CONS-001",
+      "lens": "consistency",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "An outdated sentence that forbids checks in parallel loops goes. It contradicts the final rule.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-002",
+      "lens": "consistency",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "The number of parallel tasks is the smaller of the two limits given. Program and machine contract already agree.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-003",
+      "lens": "consistency",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "The correct folder name for workflow reviews. The current name is refused.",
+      "resulting_spec_ref": "specs/v0.5.0.md#safe-review-artifact-publication"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-004",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Later audits of completed work are allowed outside a loop. The program already allows them.",
+      "resulting_spec_ref": "specs/v0.5.0.md#canonical-transition-order"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-005",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Two exceptions missing from the list of exclusions. Both belong to parallel loops and are intended.",
+      "resulting_spec_ref": "specs/v0.5.0.md#explicitly-excluded"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-006",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "The conflict prompt can be replaced, but a parallel loop accepts only one replacement text. The user documentation already says so.",
+      "resulting_spec_ref": "specs/v0.5.0.md#workflow-prompt-catalog-and-overrides"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-007",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Exact error names after an interrupted upgrade, and where its records are without Git. The upgrade guide has the correct rule.",
+      "resulting_spec_ref": "specs/v0.5.0.md#layout-compatibility-and-upgrade"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-008",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Exact error names after an interrupted upgrade, and where its records are without Git. The upgrade guide has the correct rule.",
+      "resulting_spec_ref": "specs/v0.5.0.md#layout-compatibility-and-upgrade"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-009",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Skills can be installed in a project that is not upgraded yet. It is intended and documented.",
+      "resulting_spec_ref": "specs/v0.5.0.md#layout-compatibility-and-upgrade"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-010",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Missing fields and codes in the machine contract. Scripts rely on this list.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-011",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Missing fields and codes in the machine contract. Scripts rely on this list.",
+      "resulting_spec_ref": "specs/v0.5.0.md#post-spec-review-lenses"
+    },
+    {
+      "round": 1,
+      "finding_id": "CONS-012",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "What the review gate checks, and that high and medium findings cannot be postponed. The text must match what the program checks.",
+      "resulting_spec_ref": "specs/v0.5.0.md#post-spec-review-lenses"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-001",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "After a failed check, tasks that depend on this one can still start. The limit must be known; a guard needs its own design.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-002",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "The result describes the last task only. No format change right before the release.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-003",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "Only v0.4.0 refuses an upgraded project; v0.3.0 and older can damage it. The upgrade guide already warns about it.",
+      "resulting_spec_ref": "specs/v0.5.0.md#layout-compatibility-and-upgrade"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-004",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "What the review gate checks, and that high and medium findings cannot be postponed. The text must match what the program checks.",
+      "resulting_spec_ref": "specs/v0.5.0.md#post-spec-review-lenses"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-005",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A skipped skill test is disclosed in the GitHub release text, and reviews are published before the skill test. Otherwise the disclosure itself would invalidate the test.",
+      "resulting_spec_ref": "specs/v0.5.0.md#maintainer-skill-release-evaluations"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-006",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A local plan created without skills cannot get them later. Adding them is ADDS-004, for v0.6.0.",
+      "resulting_spec_ref": "specs/v0.5.0.md#local-planning-mode"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-007",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A definition of \"experimental\", and the required tests for checks, parallel loops and review delivery. Users must know what may change.",
+      "resulting_spec_ref": "specs/v0.5.0.md#skill-and-prompt-behavioral-contract-tests"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-008",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Remove old entries from the workflow review index. The limit of 256 entries is far away for most projects.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-009",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "A command for two active tasks after a merge. A manual procedure is documented.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-010",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "What happens to a local plan when you switch to a branch with a committed plan. The program already protects the plan.",
+      "resulting_spec_ref": "specs/v0.5.0.md#local-planning-mode"
+    },
+    {
+      "round": 1,
+      "finding_id": "GAPS-011",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Where the release checklist is stored, and a check of it before the tag. The checklist has no such step today.",
+      "resulting_spec_ref": "specs/v0.5.0.md#maintainer-skill-release-evaluations"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADDS-001",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "What the review gate checks, and that high and medium findings cannot be postponed. The text must match what the program checks.",
+      "resulting_spec_ref": "specs/v0.5.0.md#post-spec-review-lenses"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADDS-002",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "A command that shows the checksums a workflow review needs. Convenience.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADDS-003",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "A command that lists published reviews. Convenience.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADDS-004",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Install skills in an existing local plan. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADDS-005",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Ask a loop to stop after the current task. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADV-001",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "What the review gate checks, and that high and medium findings cannot be postponed. The text must match what the program checks.",
+      "resulting_spec_ref": "specs/v0.5.0.md#post-spec-review-lenses"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADV-002",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "The number of parallel tasks is the smaller of the two limits given. Program and machine contract already agree.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADV-003",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "An outdated sentence that forbids checks in parallel loops goes. It contradicts the final rule.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADV-004",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "Taskrail does not notice if an agent drops product changes while it resolves a conflict; the machine contract gets the same correction. The user documentation already says so.",
+      "resulting_spec_ref": "specs/v0.5.0.md#parallel-isolated-clone-batches"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADV-005",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "Local Git hooks, identity and signing settings do not apply in parallel loops; put required checks into `--check`. Copying hooks into clones has its own risks.",
+      "resulting_spec_ref": "specs/v0.5.0.md#parallel-isolated-clone-batches"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADV-006",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A loop always refuses plan details in commits of a local plan, without exception. It matches your decision on Taskrail credit and plan leaks.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADV-007",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "What happens to a local plan when you switch to a branch with a committed plan. The program already protects the plan.",
+      "resulting_spec_ref": "specs/v0.5.0.md#local-planning-mode"
+    },
+    {
+      "round": 1,
+      "finding_id": "ADV-008",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "A successful parallel loop deletes the detailed verification reports by default. The short record in the task stays.",
+      "resulting_spec_ref": "specs/v0.5.0.md#parallel-isolated-clone-batches"
+    },
+    {
+      "round": 2,
+      "finding_id": "CONS-101",
+      "lens": "consistency",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "Decomposition reviews need a separate reviewer context, without a fallback. The program already requires it.",
+      "resulting_spec_ref": "specs/v0.5.0.md#adversarial-spec-to-task-decomposition"
+    },
+    {
+      "round": 2,
+      "finding_id": "CONS-102",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "A check that changes files stops the whole parallel batch. The program already does this.",
+      "resulting_spec_ref": "specs/v0.5.0.md#parallel-isolated-clone-batches"
+    },
+    {
+      "round": 2,
+      "finding_id": "CONS-103",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Rules for sequential and parallel loops name the mode they apply to. Some sentences contradict each other.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 2,
+      "finding_id": "CONS-104",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Rules for sequential and parallel loops name the mode they apply to. Some sentences contradict each other.",
+      "resulting_spec_ref": "specs/v0.5.0.md#task-implementation-prompt"
+    },
+    {
+      "round": 2,
+      "finding_id": "CONS-105",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Detailed verification reports are local files, not a portable record. They are not in Git.",
+      "resulting_spec_ref": "specs/v0.5.0.md#layout-compatibility-and-upgrade"
+    },
+    {
+      "round": 2,
+      "finding_id": "CONS-106",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "The checksum of the skill test leaves out Git directories. The test documentation already says so.",
+      "resulting_spec_ref": "specs/v0.5.0.md#maintainer-skill-release-evaluations"
+    },
+    {
+      "round": 2,
+      "finding_id": "CONS-107",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Decisions about a task breakdown are recorded claims too, and an agent may write the file. It matches how the shipped skill works.",
+      "resulting_spec_ref": "specs/v0.5.0.md#adversarial-spec-to-task-decomposition"
+    },
+    {
+      "round": 2,
+      "finding_id": "GAPS-101",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A follow-up waits for its task, and how to turn the dependency around. The way out exists, but nobody can find it today.",
+      "resulting_spec_ref": "specs/v0.5.0.md#task-implementation-prompt"
+    },
+    {
+      "round": 2,
+      "finding_id": "GAPS-102",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "Workflow reviews need one line of history, because two branches can give the same number to different findings. A merge of review records needs its own design.",
+      "resulting_spec_ref": "specs/v0.5.0.md#workflow-adversarial-review-memory"
+    },
+    {
+      "round": 2,
+      "finding_id": "GAPS-103",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A warning that `git worktree remove` deletes a local plan, and how to protect it. Users can lose their plan without notice.",
+      "resulting_spec_ref": "specs/v0.5.0.md#local-planning-mode"
+    },
+    {
+      "round": 2,
+      "finding_id": "GAPS-104",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "What a return to v0.4.0 loses after later work, and that a project without Git needs a copy before the upgrade. The upgrade guide leaves this out.",
+      "resulting_spec_ref": "specs/v0.5.0.md#layout-compatibility-and-upgrade"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADDS-101",
+      "lens": "additions",
+      "severity": "high",
+      "disposition": "accepted",
+      "rationale": "A warning that `git worktree remove` deletes a local plan, and how to protect it. Users can lose their plan without notice.",
+      "resulting_spec_ref": "specs/v0.5.0.md#local-planning-mode"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADDS-102",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Run the check once before the first agent starts. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADDS-103",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Refuse a loop if the plan changed after the preview. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADDS-104",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "A command that changes the priority of a task. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADV-101",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A sequential loop does not notice changed Git hooks. The limit must be known; a guard needs its own design.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADV-102",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A loop without a plan creates an empty local plan and ends successfully. Nothing is lost, and Taskrail prints the way back.",
+      "resulting_spec_ref": "specs/v0.5.0.md#local-planning-mode"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADV-103",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "After a blocked task, its partial commit stays on the branch, and the next loop builds on it. It belongs beside the warning about failed checks.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADV-104",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "The check program must stay the same during a loop. The program already enforces it.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 2,
+      "finding_id": "ADV-105",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Ask for a new loop permission after the text of a task was replaced. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "CONS-201",
+      "lens": "consistency",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "The import of a simple task draft has no checksum and does not keep the task text. The text and one skill promise both.",
+      "resulting_spec_ref": "specs/v0.5.0.md#lightweight-sdd-handoff-skill"
+    },
+    {
+      "round": 3,
+      "finding_id": "CONS-202",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "When a parallel batch counts as passed, failed or without work. The text is wrong for two cases.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 3,
+      "finding_id": "CONS-203",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "The preview of a parallel loop lists its tasks in another field and shows no prompt. The text promises both for every preview.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 3,
+      "finding_id": "CONS-204",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "A missing older verification report does not make a task invalid. The text contradicts itself and the program.",
+      "resulting_spec_ref": "specs/v0.5.0.md#canonical-transition-order"
+    },
+    {
+      "round": 3,
+      "finding_id": "CONS-205",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Two rules about review delivery stop using the term \"local mode\". The term means something else in this spec.",
+      "resulting_spec_ref": "specs/v0.5.0.md#parallel-isolated-clone-batches"
+    },
+    {
+      "round": 3,
+      "finding_id": "CONS-206",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "After a promotion, the plan shows up in Git until you commit it. The text says that Git shows nothing.",
+      "resulting_spec_ref": "specs/v0.5.0.md#local-planning-mode"
+    },
+    {
+      "round": 3,
+      "finding_id": "CONS-207",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Two skills stop calling verification reports a lasting record. The spec already says that reports stay local, and skills must be final before the skill test.",
+      "resulting_spec_ref": "specs/v0.5.0.md#layout-compatibility-and-upgrade"
+    },
+    {
+      "round": 3,
+      "finding_id": "CONS-208",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "Windows refuses a directory of your choice for parallel loops. The text does not limit this to other systems.",
+      "resulting_spec_ref": "specs/v0.5.0.md#parallel-isolated-clone-batches"
+    },
+    {
+      "round": 3,
+      "finding_id": "GAPS-201",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A local plan cannot start if the project has its own files in `specs/` or `planning/`. The text promises it for every project.",
+      "resulting_spec_ref": "specs/v0.5.0.md#local-planning-mode"
+    },
+    {
+      "round": 3,
+      "finding_id": "GAPS-202",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "Task numbers must be unique, how two branches break that, and the repair by hand. Teams can meet this in normal use.",
+      "resulting_spec_ref": "specs/v0.5.0.md#canonical-transition-order"
+    },
+    {
+      "round": 3,
+      "finding_id": "GAPS-203",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "An end for the warning about rewritten Git history. It is only a warning.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "GAPS-204",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "A way to remove a local plan completely. New behavior, and the current message names the steps.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "GAPS-205",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say how to handle an obsolete task. v0.6.0 already plans the command.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADDS-201",
+      "lens": "additions",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "Task numbers must be unique, how two branches break that, and the repair by hand. Teams can meet this in normal use.",
+      "resulting_spec_ref": "specs/v0.5.0.md#canonical-transition-order"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADDS-202",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say that an import needs the active spec, with a clearer message. A refused import works after the spec is activated.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADDS-203",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Keep the link between a requirement and its imported task. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADDS-204",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Check a commit made by hand for traces of a local plan. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADDS-205",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "A way to remove a local plan completely. New behavior, and the current message names the steps.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADDS-206",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Keep the reports of a successful parallel loop. New behavior; the text already states the loss.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADV-201",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "A loop also refuses work that an agent hid from Git. The program protects more than the text says.",
+      "resulting_spec_ref": "specs/v0.5.0.md#cross-platform-autonomous-loop"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADV-202",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "accepted",
+      "rationale": "Agents in a parallel loop can push to your repository, which stops the batch. The text says that they have no such access.",
+      "resulting_spec_ref": "specs/v0.5.0.md#parallel-isolated-clone-batches"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADV-203",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "accepted",
+      "rationale": "A loop refuses only the common forms of commit messages that reveal a local plan. The text says \"always\", which is wrong.",
+      "resulting_spec_ref": "specs/v0.5.0.md#storage-neutral-packaged-skills"
+    },
+    {
+      "round": 3,
+      "finding_id": "ADV-204",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Require the warning that merged tasks stay open locally after review delivery. The program and the loop guide already warn.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "CONS-301",
+      "lens": "consistency",
+      "severity": "medium",
+      "disposition": "rejected",
+      "rationale": "The spec leaves out one path that the skills use: block a task that is not ready without starting it. Rejected for v0.5.0 and planned for v0.6.0. The program and the skills already agree."
+    },
+    {
+      "round": 4,
+      "finding_id": "CONS-302",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say that reviews in the old format can no longer be published. The program refuses them, and the README calls them history.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "CONS-303",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say that an import needs the active spec. T-670 covers it.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "CONS-304",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Add a missing flag to one upgrade command. The upgrade guide names the flag.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "CONS-305",
+      "lens": "consistency",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "State the order of the sections in an imported task. The program refuses a wrong order.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "GAPS-301",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "rejected",
+      "rationale": "The rules for a review adapter do not say which repository it works in. Rejected for v0.5.0 and planned for v0.6.0. Review delivery is experimental. The guides explain the limit."
+    },
+    {
+      "round": 4,
+      "finding_id": "GAPS-302",
+      "lens": "gaps",
+      "severity": "medium",
+      "disposition": "rejected",
+      "rationale": "If an agent in a parallel loop blocks its task, the reason stays in its clone, and the next loop runs the task again. Rejected for v0.5.0 and planned for v0.6.0. The loop reports the failure, and parallel loops are experimental. The guides explain the limit."
+    },
+    {
+      "round": 4,
+      "finding_id": "GAPS-303",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say what stays behind after a loop was killed. The loop guide covers it.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "GAPS-304",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say that Git must not convert the line endings of reviews. The command guide covers it.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "GAPS-305",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say whether the list of violation codes is complete. It concerns only programs that read the codes.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "GAPS-306",
+      "lens": "gaps",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Explain the six values of `local status` for a changed history. They only inform.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "ADDS-301",
+      "lens": "additions",
+      "severity": "medium",
+      "disposition": "rejected",
+      "rationale": "A saved copy of a local plan is no longer private when it is restored whole into a new clone. Rejected for v0.5.0 and planned for v0.6.0. The safe steps work with the current program. The guides explain the limit."
+    },
+    {
+      "round": 4,
+      "finding_id": "ADDS-302",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say how to edit the spec text of a local plan. The files can be edited today.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "ADDS-303",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Tell an agent which check will judge its work. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "ADDS-304",
+      "lens": "additions",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "A command that prints `NOTES.md`. New behavior.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "ADV-301",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "rejected",
+      "rationale": "A changed review prompt between two rounds makes the whole review impossible to publish. Rejected for v0.5.0 and planned for v0.6.0. Our prompts did not change between the rounds."
+    },
+    {
+      "round": 4,
+      "finding_id": "ADV-302",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "rejected",
+      "rationale": "Project files in `specs/` or `planning/` stop an existing local plan. Rejected for v0.5.0 and planned for v0.6.0. No plan is lost, and both ways out work. The guides explain the limit."
+    },
+    {
+      "round": 4,
+      "finding_id": "ADV-303",
+      "lens": "adversarial",
+      "severity": "medium",
+      "disposition": "rejected",
+      "rationale": "Review delivery stops if a person has not approved yet, and the rules do not say that an adapter may wait. Rejected for v0.5.0 and planned for v0.6.0. Review delivery is experimental. The guides explain the limit."
+    },
+    {
+      "round": 4,
+      "finding_id": "ADV-304",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "List every planning file that an agent in a loop must not change. The program already refuses such changes.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "round": 4,
+      "finding_id": "ADV-305",
+      "lens": "adversarial",
+      "severity": "low",
+      "disposition": "deferred",
+      "rationale": "Say which verification `STATE.md` shows after a parallel loop. Each task keeps its own correct record.",
+      "target_version": "v0.6.0"
+    }
+  ]
+}

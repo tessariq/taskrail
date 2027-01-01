@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-adversarial",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "bbdeacb5bdd4cc397bfb43a953a1aec2ccce7e34570ad715210d8f94c301e1ca",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "adversarial",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T21:15:41Z",
+  "findings": [
+    {
+      "finding_id": "ADV-201",
+      "severity": "medium",
+      "evidence": "Lines 1293-1296 define \"clean\" exclusively as `git status --porcelain=v1 --untracked-files=all --ignore-submodules=none` reporting no change, and lines 1336-1337 require only \"a clean visible tree\" after a delivered outcome. The specification nowhere mentions edits hidden by `skip-worktree` or `assume-unchanged`, or new files hidden by a new ignore rule. The product decides differently, and only docs/loop.md (\"Scratch files of a child\" and the `delivery_dirty` entry) says so. Reproduced with the binary in committed storage and a scripted child that completes, passes verification, and leaves one valid direct-child commit. (1) The child also edits the tracked file base.txt and sets skip-worktree. (2) The child also creates needed.txt and adds it to .git/info/exclude. In both runs the exact status command of line 1293 prints nothing and `git.clean` is `true`, but the loop exits 1 with `invalid_postflight` and `delivery_dirty`. A control run without the hidden change ends as `completed_pass`.",
+      "impact": "The specification defines delivery more weakly than the shipped program. By its text both runs are clean, so an implementation that reports `completed_pass` for a commit that lacks part of the child's work would conform, and the existing refusal looks like a defect against the normative definition. A later refactoring or a v0.6 contract derived from this text can remove the protection. `--check` runs in the same worktree and therefore also sees the hidden bytes.",
+      "recommendation": "Add one rule beside the clean definition or in the postflight contract: the loop also refuses, as `invalid_postflight`, content that a child hid from Git status, namely edits of tracked files under skip-worktree or assume-unchanged, and new files hidden by an ignore rule that is new since the loop started and not committed. Say that `git.clean` reports only the visible status, and refer to docs/loop.md for the limits.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The code and the user documentation already agree, so this is a correction of the specification text and needs no code change. Open tasks T-616 (reporting after a failed child) and T-621 (edits hidden in a submodule) cover narrower gaps of the program; neither adds the rule to the specification."
+    },
+    {
+      "finding_id": "ADV-202",
+      "severity": "medium",
+      "evidence": "Lines 1511-1513 say that no worker receives authority over the source checkout, lines 1529-1530 say that independent results are not discarded merely because a sibling failed, and line 1602 says that independently valid candidates are published even when a sibling failed. The clone that a worker gets has the source repository as its writable remote `origin`, which the specification does not say. Reproduced with the binary: `loop --parallel 2 --max-iterations 2 --check <ok>` with two independent tasks. The child of T-001 committed normally and then ran `git push origin HEAD:refs/heads/feature-1`. The push returned 0. The loop then exited 1 with `batch_failed`; its only violation was `source_drift`, \"source repository found changed before publication: Git state\". Both workers were reported as `completed_pass` with `integrated:true`, `published_tasks` was empty, and `feature-1` remained in the source repository.",
+      "impact": "One worker that follows a common agent habit, pushing its branch to `origin`, changes the operator's repository and stops the publication of every sibling. The diagnostic names neither the worker nor the ref and reports that worker as passed. This contradicts the isolation and the independent-success statements that are the reason for using clones. The operator must find and delete the stray ref and run or integrate the complete batch by hand.",
+      "recommendation": "Smallest text fix: state after line 1513 that this is not enforced, that `origin` of each clone is the source repository, that a push there succeeds for a branch that is not checked out, and that it ends the whole batch as `batch_failed` with `source_drift`; put the same limit into docs/loop.md. The stronger alternative is to remove the remote, or its push URL, from worker and integration clones before a child starts.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The final compare-and-swap correctly prevents an unsafe fast-forward, so no source work is lost, which keeps this below high. No open task covers it. docs/loop.md mentions `origin` only as a way to identify a leftover clone, and the built-in task prompt leaves remote pushes to callers instead of forbidding them."
+    },
+    {
+      "finding_id": "ADV-203",
+      "severity": "low",
+      "evidence": "Lines 293-294, 520-521, and 968-969 each say that `loop` \"always refuses\" a commit whose metadata exposes a local Taskrail identity or path. Lines 1380-1385 say that the check behind this knows only common forms. Reproduced with the binary in local storage, one run per message, with T-001-alpha-work as the selected task. The message \"fix: prepare for T-002-beta-secret-merger\", which has the full ID of another task of the ignored plan, exited 0 with `completed_pass`. The message \"fix: work, verification <the run's own 32-hex verification ID>\" also exited 0 with `completed_pass`. Control: \"fix: work for T-001\" exited 1 with `delivery_metadata_exposed`.",
+      "impact": "A reader of any of the three absolute statements can rely on the loop as a barrier and push without looking at the messages. A full task ID contains the title slug of another private task, so planning content can enter the shared product history. The three statements and the safety boundary cannot both be correct.",
+      "recommendation": "In the three places replace \"which always refuses such a commit\" with wording such as \"where no instruction permits it; the loop refuses the forms that its delivery check recognizes, see Safety boundary\".",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "docs/loop.md already lists both misses as limits, and the specification calls the rule output minimization rather than confidentiality, so the correction is limited to the wording. Open task T-665 concerns plan paths in the content of the commit, not its message."
+    },
+    {
+      "finding_id": "ADV-204",
+      "severity": "low",
+      "evidence": "The review-adapter requirements (lines 1604-1666) tell the operator to act before another invocation only for \"uncertain remote outcomes\" (line 1658). They do not say that a confirmed merge leaves the local branch and the local task ledger unchanged. Reproduced with the binary and a scripted schema-2 adapter that fast-forwards a bare remote: the batch exited 0 with `batch_pass`, `publication:applied`, and both tasks in `published_tasks`. Directly afterwards `taskrail status` showed 0 done and 2 todo, and `loop --dry-run` returned action `run` for T-001-alpha-work, which had just been merged. The program warns in `next_action` (\"would otherwise run the merged tasks again\"), and docs/loop.md says the same, but the specification requires neither.",
+      "impact": "After the normal success path, an implementation that conforms to the text can end with `batch_pass` and no warning, and the next invocation then spends agent runs on work that is already merged and produces a second, competing implementation. Automation written from the specification has no reason to update the branch first.",
+      "recommendation": "Add one sentence to the review-delivery results: a confirmed merge does not change the source branch or its ledger, the merged tasks stay `todo` and selectable there, and `next_action` tells the operator to bring the merge into the local branch before another invocation.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Review delivery is experimental and the shipped program already warns, so this is a small omission in the specification. No open task covers it."
+    }
+  ]
+}

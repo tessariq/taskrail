@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-adversarial",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "bbdeacb5bdd4cc397bfb43a953a1aec2ccce7e34570ad715210d8f94c301e1ca",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "adversarial",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T18:56:18Z",
+  "findings": [
+    {
+      "finding_id": "ADV-001",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:691 forbids publication and decomposition while there are 'unresolved high/medium findings', and line 751 repeats the gate, but no line defines 'unresolved'. Line 687 lets 'accepted' mean only that a live resulting_spec_ref is named; line 690 describes the edit-then-rerun step as the human's work, not as a publication check. Line 803 has the same gap for decomposition: 'resolved' is allowed for a high finding of the last review although that review binds the exact final draft bytes. Probe with the release binary in a disposable repository: a schema-2 bundle with one round, one high finding, disposition 'accepted', rationale 'will fix', a resulting_spec_ref to an existing heading, and an unchanged spec was published with applied:true and valid:true. internal/taskrail/spec_review_schema2.go:274 and internal/taskrail/decomposition_schema.go:154 and 759 refuse only 'deferred'.",
+      "impact": "A high finding that everybody agrees is a defect passes the gate without any spec change. The final round reviewed the exact current bytes, so a finding accepted in that round is by construction still present in the spec that decomposition then uses. The gate can be satisfied word for word while its purpose is missed.",
+      "recommendation": "Define 'unresolved' in the specification. Preferably: a high or medium finding of the final declared round may not be 'accepted', because an accepted finding needs changed bytes and a later round; likewise a high or medium finding of the last decomposition review may not be 'resolved'. If this is too strict for v0.5.0, state plainly that the gate checks only that no high or medium finding is deferred, and that an accepted finding may still be unfixed.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This is a mechanical property of the supplied bundle, so it does not conflict with the stated limit that dispositions are unverified claims."
+    },
+    {
+      "finding_id": "ADV-002",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:1180-1182 says the effective width of --parallel is capped by --max-iterations 'and the dependency-ready eligible frontier'. The co-normative specs/contracts/v0.5.0-machine-api.md:1149 says effective width is min(--parallel, --max-iterations), 'not eligible-frontier size'; docs/loop.md:302 agrees with the contract. Effective width decides whether --check is mandatory (specs/v0.5.0.md:1522-1523) and whether the child runs in the source repository or in a clone. Probe: with one eligible task, --parallel 3 --max-iterations 3 reports effective_width 3 with a frontier of 1, and without --check it is invalid. Also, --parallel 3 alone is accepted, reports parallel:null and no warning, and runs sequentially, although lines 1178-1179 say that stale parallel intent must not be ignored.",
+      "impact": "The two normative texts give opposite safety results for a frontier of one task. An implementation that follows the feature specification may run that task directly in the operator's worktree, without the mandatory check, after the operator asked for isolated clones. An operator who gives only --parallel 3 gets no isolation and no machine-readable hint.",
+      "recommendation": "Change lines 1180-1182 to the contract's rule: effective width is min(--parallel, --max-iterations), and the frontier only limits how many workers start. State that a requested --parallel above one with an effective width of one runs sequentially in the source repository; consider a warning or a refusal for that case in a later version.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The implementation, contract, and user documentation already agree, so only the specification prose needs the correction."
+    },
+    {
+      "finding_id": "ADV-003",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1201-1203: 'Until the parallel check capability is implemented, --parallel >1 together with --check is invalid_arguments, even when the effective frontier width is one.' specs/v0.5.0.md:1522-1523: 'Parallel execution requires --check; its absence with an effective width above one is invalid_arguments.' The release binary accepts --parallel 3 --max-iterations 3 --check /bin/true and refuses the same call without --check.",
+      "impact": "The released specification contains a development-stage rule that is the opposite of the final rule. Read together, the two rules leave no valid parallel invocation unless the reader knows that the capability has shipped.",
+      "recommendation": "Delete the 'Until ...' sentence and its frontier-width clause. Keep the rule that missing, unreadable, or non-executable check paths are invalid_arguments.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The condition in the sentence has expired with the release; behavior does not change."
+    },
+    {
+      "finding_id": "ADV-004",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:1511-1513 says that a conflict child 'cannot drop acceptance, remove a detecting test merely to pass, change task relationships or policy'. Only the plan part has a mechanical check. docs/loop.md:484-491 states that Taskrail does not compare the product files of the result with the worker's commit, that the child can delete a new file or undo a change in a file that had no conflict, and that the batch still reports batch_pass. The specification does not state this limit. The machine contract at line 1246 even defines ParallelWorker.integrated as true exactly when the task's product bytes are represented by integrated_commit.",
+      "impact": "The task can be published as completed and verified while part of its implementation or its only detecting test is missing. The verification was made on the worker's commit, not on the resolved one. The aggregate child and --check cannot notice a loss whose test was dropped too, and the result file does not mark the difference. By default the worker clone needed for a manual comparison is deleted.",
+      "recommendation": "In v0.5.0, word lines 1511-1513 as an instruction to the child, state the unchecked limit next to it, and correct the definition of integrated. In a later version, compare the resolution with the worker's commit for every path that had no conflict, and reject or report a difference.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The limit is known and documented for users, but the normative text promises more than the product can establish. Parallel execution is experimental, which limits the severity to medium."
+    },
+    {
+      "finding_id": "ADV-005",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:1461-1469 and 1498-1504 define worker clones, worker commits, and coordinator-created integration commits, but say nothing about repository-local Git hooks, user.name/user.email, signing settings, or core.hooksPath, which a clone does not inherit. Lines 1347-1350 only say that hook execution is not attested. docs/loop.md:159-163 confirms that hooks and .git/config of the repository do not apply in parallel clones, while they do apply in a sequential loop. Probe: a pre-commit hook that always exits 1 was installed in the source repository; a parallel loop still ended with batch_pass and fast-forwarded the source branch, and the hook never ran.",
+      "impact": "Changing only --parallel silently turns off local commit gates such as secret scanning, commit policy, and signing, and may change the author identity. The resulting commits land on the operator's branch. Neither the dry run nor the result reports it, so an operator who reads the specification has no reason to move these gates into --check.",
+      "recommendation": "Add a requirement to the parallel section that names this difference: repository-local hooks and Git configuration do not apply to worker or integration commits, and required gates belong in --check. For a later version, consider that the dry run reports active local hooks, hooksPath, signing, and identity settings that the batch will not honor.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The behavior may be a reasonable design choice, because copying hooks into clones has its own risks, but it is a safety-relevant difference that the normative text omits."
+    },
+    {
+      "finding_id": "ADV-006",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:289-292 and 961-965 (also 510-518) say that a caller-owned instruction outside managed Taskrail content may authorize a local Taskrail identity or path in commit metadata. Lines 1347-1350 say that free-form provenance is prompt or manual-evaluation behavior, and that postflight enforces identity policy only where the frozen repository contract defines an exact mechanical oracle. The shipped loop has an unconditional text check instead (docs/loop.md:608-650) and offers no way to authorize an exception. Probe in local mode: a child completed and verified its task and committed 'feat: add product (T-001)'; the loop stopped with invalid_postflight and delivery_metadata_exposed. docs/loop.md:648-650 adds that an author with a name such as 'Claude Monet' is refused unless it is the operator's Git identity.",
+      "impact": "An operator who uses the authority that the specification grants gets a failed loop after the work is already committed and the task is already completed. The same happens when a product ticket key happens to equal the task number. Recovery needs manual inspection, and the specification tells the operator that no such mechanical check exists.",
+      "recommendation": "Make both texts agree. Either specify the check, its violation code, and its heuristic limits in the specification and say that the authorization does not apply to loop, or add an explicit caller flag that authorizes the exposure. For v0.5.0 the documentation-only option is enough.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The check itself supports the goal of local mode. The defect is that the specification excludes such a check and grants an exception that the loop cannot honor."
+    },
+    {
+      "finding_id": "ADV-007",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:942-944 says that after initialization every command discovers the local marker, and lines 993-994 and 1994-1997 name git clean -x/-X as the danger for ignored local state. No line covers an ordinary branch switch. Probe: with a local plan on one branch, checking out a branch that has a committed .taskrail/config.yml silently replaced the ignored local marker, and switching back deleted it. All commands then refused with a mixed-state message until a manual step was done. docs/commands.md:310 and following describe this case; the specification does not.",
+      "impact": "A common Git operation removes the marker that identifies the personal plan, without any Git warning. The shipped binary refuses safely and names the repair, but that protection is not required by the specification. A later change could therefore treat the repository as uninitialized and start an empty plan beside the existing one without violating a stated rule.",
+      "recommendation": "Add one requirement: when Git has replaced or removed the marker while .taskrail/local/ still exists, every command refuses without writing, implicit bootstrap included, and names the way back. Mention the branch switch next to the git clean warning.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This records existing behavior that protects user data; no code change is needed."
+    },
+    {
+      "finding_id": "ADV-008",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1449-1454 makes 'failure' the default retention, so the clones of successful workers are removed. Their ignored planning/artifacts/verify reports exist only there. No line in the parallel section says that these reports are lost or copied. Probe: after a batch_pass with default options, the source repository had no planning/artifacts directory, although the published task names a verification ID. Lines 198-199 also say that a chain is valid only when the predecessor identifies 'its report' and that report-chain availability is checked when verify claims fresh evidence; a following verify --result fail in the source repository nevertheless succeeded with the missing report as predecessor. ParallelWorker in the machine contract has no verification or completion ID.",
+      "impact": "A sequential loop leaves the verification report for inspection, but a successful parallel batch deletes it by default, without saying so. The operator keeps only the short task note and state summary. An implementation that follows lines 198-199 strictly would also refuse every later audit verification of a task published by a parallel batch.",
+      "recommendation": "State in the parallel section that verification reports of integrated workers are removed unless --keep-workspaces always is used, and state in lines 198-199 that an absent predecessor report does not make a later verify refuse. Copying the reports to the source artifacts directory can be considered for a later version.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The persisted lifecycle metadata stays valid and portable, so the loss concerns inspection evidence only."
+    }
+  ]
+}

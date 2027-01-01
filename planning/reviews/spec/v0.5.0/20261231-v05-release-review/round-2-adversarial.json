@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-adversarial",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "bbdeacb5bdd4cc397bfb43a953a1aec2ccce7e34570ad715210d8f94c301e1ca",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "adversarial",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T19:53:02Z",
+  "findings": [
+    {
+      "finding_id": "ADV-101",
+      "severity": "medium",
+      "evidence": "Lines 1296-1301 freeze repository-owned Git configuration, and lines 1303-1309 freeze root-ref candidates, but no line covers the files in .git/hooks. Lines 1364-1367 disclaim only hook execution, not changes to hook files. docs/loop.md:163 says that a sequential loop works in the repository, 'so its hooks run there'. Reproduced with the release binary: with an existing .git/hooks/pre-commit, a control loop of two tasks ran the hook twice. When the first child deleted the file, the loop ended as no_work with two completed_pass iterations, mutation_violations was empty, and the hook ran zero times. In a second run a child planted a new pre-commit hook; the task was completed_pass without a violation, and the hook then ran in the operator's own later commit. A child that instead set core.hooksPath was refused as invalid_postflight with git_config_changed. No open task covers hook files.",
+      "impact": "One child can remove or replace the repository's local commit gates for every later child and for the operator, or leave code that runs in the operator's next commit. The loop reports a clean completed_pass. The refusal of core.hooksPath suggests a protection that a direct change of the hook file avoids.",
+      "recommendation": "Decide the boundary. Either include the direct entries of the effective repository hooks directory in the pre-child snapshot and refuse changes as invalid_postflight, or state beside lines 1296-1301 and in the limits of docs/loop.md that a sequential loop does not notice changed, added, or removed hook files, and that gates belong in --check.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The integrity contract names configuration that selects hooks but omits the hooks. The statement in the specification can be corrected without a behavior change; only the snapshot needs code."
+    },
+    {
+      "finding_id": "ADV-102",
+      "severity": "medium",
+      "evidence": "Line 937 lists executing loop among the commands that create a local plan implicitly, and line 1294 makes 'no eligible allowed task' the successful outcome no_work. A plan that loop has just created has no tasks, so this combination can never run work. Reproduced: in a repository whose plan with an allowed task is committed on main, a checkout of a branch from before adoption followed by 'taskrail loop -- /bin/true' printed 'local storage was initialized', ended as no_work, and exited 0. After 'git checkout main', 'taskrail status' refused with mixed committed/local state until the printed steps set the new local plan aside. The local_initialized warning (line 943) does not change the exit status. T-561 covers only refused arguments, and T-600 covers only init.",
+      "impact": "Unattended automation that starts in the wrong branch, worktree, or repository reports success although the real plan was absent. It also leaves ignored state that blocks the committed plan after the next branch switch.",
+      "recommendation": "Remove executing loop from the list on line 937, so that it refuses with not_initialized as its dry run does. If v0.5.0 keeps the behavior, state on line 937 and in docs/loop.md that a loop in a repository without a plan creates an empty local plan and exits 0 with no_work, and that automation must check for local_initialized.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The bootstrap itself is a stated decision, but the specification does not state that for loop it can only produce a successful no-op. No useful result is lost by refusing."
+    },
+    {
+      "finding_id": "ADV-103",
+      "severity": "low",
+      "evidence": "Lines 507-510 and 1337-1343 make a blocked or rework child commit its product changes on the attached branch. Line 1325 says that the stop applies to this invocation only, but its warning and repair advice cover only tasks that stay completed. Reproduced: a child wrote partial product text, blocked its task, recorded the failing verification, and committed. The loop ended as blocked_fail. The next loop, without any repair or changed policy, selected an independent allowed task and ended as completed_pass on top of the partial product commit. A blocked task is not in_progress and the tree is clean, so the preflight on line 1285 does not stop it. T-650 covers dependents of completed tasks only. In a parallel loop failed workers stay unpublished (line 1514).",
+      "impact": "An operator who restarts the loop, or a script that does so, builds further tasks on product code that its author recorded as incomplete. Later work can then depend on it, and the unfinished commit is harder to remove.",
+      "recommendation": "Add to line 1325 and to docs/loop.md that after blocked_fail the partial product commit stays on the branch, that the next loop can run independent tasks on top of it, and that the operator reviews or reverts that commit before a new loop.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This is a missing warning, not a wrong behavior: committing one reviewable outcome is deliberate. The specification already gives this kind of warning for the completed outcomes, so its silence here misleads."
+    },
+    {
+      "finding_id": "ADV-104",
+      "severity": "low",
+      "evidence": "Lines 1209-1219 say that Taskrail records the check's absolute path and the SHA-256 of its bytes, but not when it hashes them or that the executed bytes must equal the bytes resolved at the start. Only review delivery requires a digest recheck (lines 1628-1629). The check can be a file in the repository, as in the ./read-only-check example of docs/loop.md, and a sequential child runs in the same worktree. The release binary behaves safely: when a child rewrote ./gate.sh to always succeed, the loop ended as check_failed with 'check executable changed or became unavailable'. That rule is in neither the specification nor docs/loop.md.",
+      "impact": "Another implementation, or a later simplification, could run a gate that the child under test rewrote, report the original digest as evidence, and still satisfy every stated rule. The caller-owned check is the main independent gate of an unattended loop.",
+      "recommendation": "State in the --check bullet that the executable's path and SHA-256 are frozen before the first child, are compared immediately before each run in every mode, and that a difference fails the check without running it. Add the same sentence to docs/loop.md.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The binary already does this, so only the text changes. The gap concerns the contract, not a defect of the released behavior."
+    },
+    {
+      "finding_id": "ADV-105",
+      "severity": "low",
+      "evidence": "Lines 876-892 make loop_policy the operator's allowance with a reason, and line 892 preserves it through other task writers without reinterpretation. Line 589 lets task author replace Description, Acceptance, and Verification Notes while it preserves the frontmatter. Neither line says that an allowance given for the old body then authorizes the new one. Reproduced: a task was allowed with the reason 'small bounded change', then task author replaced its whole body with a destructive outcome. The result had no warning, task loop list still showed eligible=true with the old reason, and loop --dry-run selected the task. By contrast, a prompt replacement is authorized only for its exact digest. No open task covers this.",
+      "impact": "An agent that revises a plan in an ordinary session can change what an already allowed task does. The next unattended loop runs the new content under a decision and reason that the operator gave for other content.",
+      "recommendation": "In a later version, emit a warning or require a renewed allowance when task author, task repoint, or a dependency edit changes a task with an explicit allow. For v0.5.0, consider one sentence in docs/loop.md that an allowance is not bound to the task content and should be reviewed after such an edit.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "Preserving the pair is a stated v0.5 decision, and a warning needs a new machine variant. The missing consequence is a bounded risk that a later version can close.",
+      "target_version": "v0.6.0"
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-consistency",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "cd46070b9f822f7084664269d1ed567d02d2e3644ecb119c2553f5bc6c120b08",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "consistency",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T21:17:25Z",
+  "findings": [
+    {
+      "finding_id": "CONS-201",
+      "severity": "medium",
+      "evidence": "Lightweight SDD Handoff Skill, line 720, sends 'structured task candidates' to the existing taskrail-import draft/review flow. Line 721 then says that task bodies follow the outcome-focused contract and that 'Human review and the existing digest-bound apply commands remain the only adoption boundary'. The taskrail-import flow uses ImportDraft v1. Line 791 says that v1 keeps its existing scaffold/body behavior and does not accept review-manifest flags, and docs/import-contract.md says that v1 bodies are accepted but ignored. Reproduced in a temporary repository with the v0.5 binary: `import --apply d.json --expect-sha256 <digest>` on a v1 draft refused with invalid_arguments ('a reviewed import requires --expect-sha256, --review-manifest, and --expect-review-sha256 together'). `import --apply d.json` without a digest succeeded, and the created task file did not contain the body text of the draft. skills/taskrail-sdd-handoff/SKILL.md repeats the claim of 'digest-bound apply boundaries' for all three flows. The open task T-421 covers only a warning about the discarded body, not this claim.",
+      "impact": "An operator who follows the handoff for task candidates is told that the reviewed bytes are bound by digest and that the reviewed bodies are adopted. On this route neither is true: the draft can change between review and apply, and apply replaces every reviewed body with the standard scaffold without a message.",
+      "recommendation": "In line 721, limit the digest-bound claim to reviewed decomposition (ImportDraft v2). Add that the taskrail-import route applies a v1 draft without a digest and writes scaffold bodies, so that accepted bodies need `task author` afterwards or the taskrail-decompose route. Correct the same sentence in the skill.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Two sections of this version give contradictory guarantees for the same command, and the binary follows the weaker one. A text correction is enough; no v1 behavior has to change."
+    },
+    {
+      "finding_id": "CONS-202",
+      "severity": "low",
+      "evidence": "Serial local delivery requirements, lines 1605-1606: 'Zero accepted candidates is a failed batch; all selected candidates accepted is a passing batch.' Lines 1579-1580 say that an aggregate failure publishes nothing, and line 1301 says that a selection without an eligible task ends successfully as no_work. Line 1364 says 'Successful parallel execution uses batch_pass'. Both halves of the rule were wrong when run with the v0.5 binary in temporary repositories. (1) `loop --parallel 2 --max-iterations 2 --check /bin/true` with two workers that passed and an aggregate child that exited 1: both workers had outcome completed_pass and integrated:true, accepted_tasks named both tasks, aggregate_pass was false, and the invocation ended with error.code batch_failed. (2) The same command without an allowed task: exit 0, outcome no_work, a non-null parallel member with no workers and no accepted task.",
+      "impact": "The only sentence that maps accepted candidates to the batch outcome gives the wrong outcome for an aggregate, final-check, or publication failure and for an empty frontier. A consumer that follows it would treat accepted_tasks as success, or would report a clean no_work as a failure.",
+      "recommendation": "State that batch_pass requires that every selected candidate was accepted and that the integrated head was published, that a batch which publishes nothing is batch_failed, and that an empty frontier ends as no_work. Add no_work to the parallel sentence in line 1364.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The binary behaves sensibly and agrees with the other passages, so only the summary rule needs correction. No open task that I found covers this text."
+    },
+    {
+      "finding_id": "CONS-203",
+      "severity": "low",
+      "evidence": "Cross-Platform Autonomous Loop, line 1249, says that a dry-run report has 'the selected task when action is `run`' and includes prompt source, template SHA-256, rendered SHA-256, and rendered content for `run`. Parallel dry-run, lines 1464-1467, instead reports an ordered frontier plus the prompt policy. Line 1250 and ParallelPlan in the machine companion have no place for a prompt policy of a frontier. Reproduced with the v0.5 binary: `loop --dry-run --parallel 2 --max-iterations 2 --check /bin/true --json` with one allowed task returned action run, selected_task null, prompt null, and a frontier with one entry. With an authorized replacement prompt the result was the same, so the report did not name the replacement or its digest. internal/taskrail/loop_dry_run.go sets SelectedTask to nil for every parallel plan. The open task T-638 covers the null prompt as a gap of the CLI. It does not cover selected_task or the conflicting rule in line 1249.",
+      "impact": "The specification states an unconditional rule for action run that no parallel preview satisfies. A caller that relies on it fails on a null selected_task, and an operator who confirms a parallel run cannot see which prompt template the workers will get.",
+      "recommendation": "In line 1249, limit the selected task and the rendered prompt to an effective width of one, and say that a parallel report has a null selected_task and names its tasks in parallel.frontier. Resolve the prompt policy of line 1466 together with T-638: either define where it appears or remove it from the list for v0.5.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "One selected task and one rendered prompt cannot describe a frontier, so the general rule contradicts the parallel contract. Parallel loops are experimental in v0.5, which bounds the effect."
+    },
+    {
+      "finding_id": "CONS-204",
+      "severity": "low",
+      "evidence": "Canonical Transition Order, lines 220-222: 'a predecessor without matching prior evidence is invalid'. Line 198 likewise calls a chain valid only when a non-null predecessor identifies the prior verification 'and its report'. Lines 199-205 say the opposite for persisted state: validation does not require gitignored reports to survive, absent reports do not make committed state invalid, and a missing predecessor report does not make a later verify refuse. Reproduced with the v0.5 binary: after complete and a passing verify, I deleted planning/artifacts/verify. `validate` returned valid:true. `verify --result fail` then recorded previous_verification_id with the ID whose report was gone, exited 0, and `validate` was still valid. docs/commands.md also says that a missing report never makes a repository invalid.",
+      "impact": "The paragraph that closes the table of valid persisted metadata combinations declares the normal state of every clone with more than one verification invalid. A later implementer of persisted validation could follow it and reject clones and cleaned checkouts.",
+      "recommendation": "In line 222, replace 'a predecessor without matching prior evidence' with a rule that holds without reports, for example a predecessor that contradicts the evidence that is present. In line 198, say that the report is required only where fresh evidence is claimed, as line 199 does.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The binary and the user documentation follow lines 199-205, so the closing sentence is the wrong one."
+    },
+    {
+      "finding_id": "CONS-205",
+      "severity": "low",
+      "evidence": "Local Planning Mode, lines 925-927, defines **local mode** as the product term for ignored local planning storage. Review-adapter delivery requirements use the same words for `--delivery local`: line 1613 'Supplying an adapter in local mode ... is `invalid_arguments`' and line 1617 'local-mode use, and width-one use are `invalid_arguments`'. With the defined meaning, this contradicts lines 1448-1452, where local planning storage above width one returns `unsupported`. Reproduced with the v0.5 binary. In a repository made with `init --local`, a dry run with width 2, a check, `--delivery review`, an adapter, and the protocol returned unsupported ('parallel loop requires committed storage'). In a committed repository, `--review-protocol checked-combined-v1` without `--delivery review` returned invalid_arguments.",
+      "impact": "Read with the term that the specification defines, the two sections assign different error codes to the same command. The error code is part of the closed machine contract.",
+      "recommendation": "In lines 1613 and 1617, write 'with `--delivery local`' instead of 'in local mode' and 'local-mode use'. The taskrail-loop skill has the same wording ('reject adapter intent in local mode').",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This is a conflict of terminology only; the binary distinguishes the two cases correctly."
+    },
+    {
+      "finding_id": "CONS-206",
+      "severity": "low",
+      "evidence": "Local Planning Mode, lines 1069-1070, says about transient artifact and runtime bytes: 'Promotion reports them as preserved exclusions and leaves ordinary Git status clean.' Lines 1082-1083 say 'Successful promotion leaves committed Taskrail files visible for operator review and staging'. The promotion result has separate `preserved` and `excluded` arrays, and the machine companion (lines 869-871) allows artifact and runtime entries only in `excluded`. Reproduced with the v0.5 binary: after `init --local`, one completed and verified task, and `local promote --apply --json`, the result had preserved:[] and listed .taskrail/local/planning/artifacts and .taskrail/local/runtime under excluded. `git status --short` showed .gitignore, .taskrail/, planning/, and specs/ as untracked.",
+      "impact": "A reader of line 1070 expects a clean worktree after promotion, for example before a loop, which refuses a dirty one. A reader also looks for the retained bytes in the wrong result array.",
+      "recommendation": "Say that promotion lists these bytes under `excluded` and that they do not appear in Git status, while the promoted plan does appear until the operator commits it.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The two sentences contradict each other as written, and the wrong one also conflicts with the field names of the contract. The behavior is correct."
+    },
+    {
+      "finding_id": "CONS-207",
+      "severity": "low",
+      "evidence": "Layout Compatibility And Upgrade, lines 1143-1146, names task Implementation Notes, blocker reasons, and follow-up tasks as the places for task context and says that verification reports 'do not carry such context to a clone'. Line 160 makes docs/workflow/autonomous-contract.md the document that states the workflow order for skills and prompts. Its Source Of Truth section says 'durable context belongs with the task, blocker, verification report, or follow-up work'. The shipped skills autonomous-task (line 135) and autonomous-backlog (line 136) also tell the agent to put durable context in verification reports. Line 1729 requires that the documentation contains no stale artifact guidance. The open task T-627 names four workflow documents with this error, but its description and acceptance do not name the two packaged skills. Found by reading; other packaged skills such as taskrail-spec and taskrail-import already omit reports.",
+      "impact": "An agent in an adopting repository that follows the packaged skill can leave the only explanation of its work in an ignored report, which a clone, a cleaned checkout, or a removed parallel worker clone does not have.",
+      "recommendation": "Remove verification reports from the durable-context rule in both skills, regenerate the mirrors, and extend T-627 to them. The specification text can stay as it is.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The specification is right and the shipped guidance contradicts it. The skills are installed in adopter repositories, so the document-only scope of T-627 does not close the conflict."
+    },
+    {
+      "finding_id": "CONS-208",
+      "severity": "low",
+      "evidence": "Parallel Isolated Clone Batches, lines 1469-1475, defines `--workspace-root` for parallel loops without a platform limit: an explicit root must be an existing private directory, and unsafe ownership or permissions fail closed. The section is titled Cross-Platform Autonomous Loop. The help text of the v0.5 binary says 'always refused on Windows', and docs/loop.md and the taskrail-loop skill say the same. internal/taskrail/loop_workspace_windows.go returns an error for every explicit root. I read this code and did not run it on Windows. The open task T-642 concerns only the wording of that refusal, not the specification.",
+      "impact": "The specification promises an option on all supported platforms that never works on one of them. A caller that reads only the specification cannot choose the workspace location on Windows and has no stated reason.",
+      "recommendation": "Add one sentence to lines 1469-1475: on Windows v0.5 refuses every explicit `--workspace-root`, because it cannot verify the owner, and uses the temporary directory of the system.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The product, its help, and its documentation agree on a deliberate limit that the normative text omits and contradicts."
+    }
+  ]
+}

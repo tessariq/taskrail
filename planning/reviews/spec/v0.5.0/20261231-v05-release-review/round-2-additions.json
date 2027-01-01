@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-additions",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "077d8a5275da25649c6d96fe0cae9f4574ab1ff78ae2309dc5e2eb1b71d4d5b9",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "additions",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T19:52:09Z",
+  "findings": [
+    {
+      "finding_id": "ADDS-101",
+      "severity": "high",
+      "evidence": "specs/v0.5.0.md lines 1004-1005 require documentation to warn only that git clean -x/-X can delete ignored local state, and lines 2031-2036 speak of destructive Git cleanup in general but name only that command. README.md lines 206-209 and docs/commands.md section 'git clean deletes a local plan' (line 231) follow this. docs/commands.md line 334 mentions git worktree remove only for a plan that was set aside in the Git directory, not for a live plan. Reproduced with /tmp/qa-final/bin/taskrail and Git 2.55.0: in a linked worktree, run init --local and task new, then run git worktree remove from the main worktree. It exits 0 without --force or a warning, and the worktree and its plan are gone. Git does not count ignored files as changes. With git worktree lock on the worktree first, the same command refuses with exit 128 and the plan stays.",
+      "impact": "A user with a local plan in a linked worktree permanently loses the specs, tasks, state, and reviews of that plan through ordinary cleanup of a finished branch. Git refuses the same command for modified or untracked files, so a user can expect it to be safe. The documentation names git clean as the danger and does not name this command.",
+      "recommendation": "Extend the required warning in the spec to git worktree remove, and add it to the local plan section of docs/commands.md and to README.md. Say that the command deletes a live local plan without --force, and name the remedies: promote and commit the plan, copy .taskrail out of the worktree, or run git worktree lock on it. No change of the binary is needed.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The spec already requires a warning about loss of ignored local state and supports local plans in linked worktrees, so this completes an existing requirement. A warning is enough, because Taskrail does not control the Git command. No open task covers it: T-528 and T-599 concern interrupted transactions after a worktree was removed."
+    },
+    {
+      "finding_id": "ADDS-102",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md lines 1315-1316 run --check only after a child ended as completed_pass, lines 1219-1222 make the dry run hash the check without running it, and lines 1555-1561 run it only on candidates and the final head. No step runs it on the starting HEAD, and docs/loop.md does not advise the operator to do so. Reproduced with a check that always exits 1. The dry run reported action run. The sequential loop launched its child, delivered a commit with the task completed and verified, and then stopped with check_failed; next_action said to inspect that task. With --parallel 2, both workers and the aggregate child ran, both candidates became integration_failed, and the batch ended as batch_failed with nothing published.",
+      "impact": "If the check is already red, or cannot work in this environment, the operator learns it only after paying for one agent run, or for a whole parallel batch whose work is then not published. The result attributes the failure to the task, although the task did not cause it. In a sequential loop the task also stays completed.",
+      "recommendation": "Plan an opt-in or default baseline run of --check on the frozen starting HEAD before the first child, under the same timeout and read-only rules, with a refusal that says that the check failed before any task ran. Until then, docs/loop.md can advise the operator to run the check once by hand before the loop.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "The current behavior matches the v0.5.0 contract and loses no work, so it does not block the release. A baseline run adds a new execution step and an outcome, which needs its own design. It is not a retry and does not interpret the check, so it conflicts with no exclusion. T-587, T-650, and T-651 cover other parts of --check and its results.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-103",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md lines 1178-1179 define the execution and dry-run commands without an operand that binds a run to its preview, and lines 1293 and 1295 select the task again when the loop runs. In contrast, the review and import writers require --expect-sha256 or --expect-head operands. The packaged taskrail-loop skill asks the operator to confirm the exact dry-run plan and says that a changed plan stops, but the binary offers nothing to enforce it. Reproduced: a dry run selected T-001-one. Then a high-priority allowed task was added and committed. The loop started afterwards ran T-003-urgent and exited successfully.",
+      "impact": "In a repository that other people or agents also change, the loop can start an agent on a task, a HEAD, or a prompt that the operator did not confirm. The task still needs an explicit allowance, so no held work runs, but the confirmation of the preview does not guarantee what runs.",
+      "recommendation": "Plan optional expectation operands for loop, for example an expected starting HEAD and an expected first task or ordered frontier taken from the dry run. A mismatch refuses before any child starts. Let the taskrail-loop skill pass them after the confirmation.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "v0.5.0 does not promise that a run equals its preview, and the allowance of each task remains the safety boundary, so this is an improvement and not a release defect. It would extend the compare-before-write pattern that other v0.5.0 commands already use, without a queue or persisted launch intent. Neither the v0.6.0 spec nor an open task plans it.",
+      "target_version": "v0.6.0"
+    },
+    {
+      "finding_id": "ADDS-104",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md line 919 ranks loop candidates by priority. Line 604 routes accepted task-review findings only to task author for the body, to the dependency commands, and to task creation, and task author preserves the frontmatter. The CLI accepts --priority in task new, but no subcommand of task changes it later (author, dependency, loop, release, rename, repoint, show). Lines 268-274 forbid skills to open managed task files directly. The v0.6.0 and v0.7.0 specs and the open tasks add no such command.",
+      "impact": "An operator who wants another task to run first must edit frontmatter by hand. An agent that follows the storage-neutral skill rules has no supported way to do it, especially in local mode, where the logical task path is not the physical file. The alternatives, such as holding the other tasks or adding a false dependency, record a decision that nobody made.",
+      "recommendation": "Plan one narrow writer, for example task priority <task-id> <high|medium|low> with --dry-run and --json, for open tasks. It should preserve all other task bytes, reproject STATE.md, and refuse delegated loop children, as the dependency writer does.",
+      "scope": "future",
+      "disposition": "open",
+      "rationale": "Selection works as specified with the stored priority, and a hand edit remains possible, so v0.5.0 does not need this. The command would complete the set of task writers without a new schema, ordering key, or queue.",
+      "target_version": "v0.6.0"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-gaps",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "4cb15ab56e5286a00bf3e25e86b26e68cf0f90b19cc455f1e737190cbcc57388",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "gaps",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "1cc5d12e14bfddbf45a71eb40656de163ca98fb43224075ed0d5ca6f42a58973",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T21:16:35Z",
+  "findings": [
+    {
+      "finding_id": "GAPS-201",
+      "severity": "medium",
+      "evidence": "Lines 77-79 and 925-926 promise local mode for any Git worktree whose repository has not adopted Taskrail. Lines 933-934 fix the logical directories of a local plan to 'specs' and 'planning', and lines 987-990 list the refusals: tracked or staged content, a conflicting '.taskrail' entry, or mixed Taskrail state. Nothing says that a project with its own files in specs/ or planning/ cannot use local mode at all. Reproduced with the binary: in a repository without Taskrail that has a committed specs/001-login/spec.md, 'init --local', 'next' and 'loop -- true' each exit 1 with 'mixed committed/local Taskrail state at <root>/specs'. An untracked specs/x.md, which is neither tracked nor staged, gives the same refusal, with code path_blocked under --json. 'init --local' has no option for other directories. docs/commands.md states the condition in one sentence under 'New repositories'; section 5 of README.md, which recommends local plans, does not. T-548 covers only the wording of the refusal.",
+      "impact": "A repository with its own specs/ directory cannot use one of the main features of v0.5.0. This includes the default Spec Kit layout (from general knowledge of Spec Kit, not checked here), whose users the spec addresses with the handoff skill. The spec presents the refusal as protection against mixed Taskrail state, so neither a reader nor an implementer learns that it is a limit for ordinary projects.",
+      "recommendation": "Add one sentence to the layout requirements of Local Planning Mode: in v0.5 a local plan starts only while specs/ and planning/ contain no files, tracked or not, because its logical paths use these names; other projects need committed storage. Repeat the limit in section 5 of README.md. Different logical directories for local plans can be a later feature.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The promise and the shipped behavior differ for a common kind of repository, and the listed refusal conditions do not cover the untracked case. A sentence that states the limit closes the gap without a code change."
+    },
+    {
+      "finding_id": "GAPS-202",
+      "severity": "medium",
+      "evidence": "Lines 172-176 define task identity as the exact full ID including its slug. Lines 1514-1521 prevent equal task numbers only between the clones of one parallel batch and leave operator allocation unchanged. The spec never says that the number itself must be unique, or what happens when two Git branches each create a task. Reproduced with the binary: from one base commit, one branch ran 'task new --title Xray' and another 'task new --title Yank', which gave T-002-xray and T-002-yank. After the merge and 'repair --apply', 'validate' reports task_id_conflict ('share numeric id prefix T-002'), and 'loop --dry-run' exits 1 with 'loop requires a valid Taskrail repository'. 'task rename' refuses because it keeps the number. The violation table in docs/commands.md tells the user to edit the id, the file name, and the dependent tasks by hand. The binary built from tag v0.4.0 also rejects two such tasks. No open task for v0.5.0 covers this. The v0.6.0 spec adds opaque IDs, but its re-keying map works only during the layout 3 upgrade.",
+      "impact": "Ordinary parallel work on two branches, including follow-ups created by loops on each branch, can produce a merged plan that is invalid although all full IDs differ. Loops stop, and no Taskrail command resolves it. The only way out is a manual edit of machine-managed identity, which the spec does not mention.",
+      "recommendation": "State in Canonical Transition Order that task numbers must be unique in a plan, that independent branches can allocate the same number, and that v0.5 has no command to renumber a task. Name the documented manual steps as the remedy, as the spec already does for duplicate finding numbers of workflow reviews at line 839.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The spec handles this failure for parallel clones and for workflow finding numbers, but not for the more common case of branches. The behavior is older than v0.5.0, so documenting the rule and the remedy is enough for this release."
+    },
+    {
+      "finding_id": "GAPS-203",
+      "severity": "low",
+      "evidence": "Lines 999-1005 require the local_head_drift warning whenever the current history lacks the commit of the origin record, and define no way to accept the new history. Reproduced with the binary: a local plan was made on a feature branch, and the branch was squash-merged into main. On main, 'status', 'validate', 'next', 'start' and 'task show' each printed the warning. After an amended first commit, 'init', 'init --local' and 'init --with-skills --force' did not renew the record either. Removing origin.json stops the warning, but 'local status' then fails with 'read local origin: ... no such file or directory'. docs/commands.md names amend and rebase as causes, but no way to end the warning. T-537 narrowed the warning because 'a warning that is always there gets ignored'; T-531 covers only the directory from which drift is read.",
+      "impact": "After a routine amend, rebase, or squash merge, every command warns for the remaining life of the local plan. The user then ignores the warning also when the plan really belongs to other source history.",
+      "recommendation": "Say in the same bullet that v0.5 never renews the origin record, so the warning stays until the plan is promoted, and repeat this in docs/commands.md. A command that accepts the current history can follow later.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The state has an entry but no documented exit. The warning blocks nothing, so the risk is limited to lost attention."
+    },
+    {
+      "finding_id": "GAPS-204",
+      "severity": "low",
+      "evidence": "Local Planning Mode (lines 923-1112) describes how a local plan starts, also implicitly through commands such as 'next' (line 938), and only promotion as a way to end it. It says nothing about discarding a plan. Reproduced with the binary: after 'init --local --with-skills' and deletion of .taskrail/, the managed block with 34 entries stayed in .git/info/exclude and the installed skills stayed on disk, hidden from Git. 'taskrail init' for a committed plan then exits 1 because Git ignores .taskrail/config.yml, and it asks the user to edit the exclude file; 'next' starts a new empty local plan. docs/commands.md explains the leftover block and this refusal in separate sections, but has no procedure for removing a local plan with its skills and exclusions. T-540 covers only the remains of a promotion.",
+      "impact": "A user who tried local mode, or started a plan by accident, has no described way back to a repository without Taskrail. The remaining entries hide the packaged skill directories and the marker from Git in every linked worktree until someone edits the exclude file.",
+      "recommendation": "Add a bullet: v0.5 has no command that discards a local plan; the operator deletes .taskrail/, the installed Taskrail skills, and, if no linked worktree still uses it, the marked block in the exclude file. Put the exact steps in docs/commands.md.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Cleanup is specified for promotion and loop workspaces, but not for the feature that can start without an explicit request. The leftovers lose no work, and the refusal names the cause."
+    },
+    {
+      "finding_id": "GAPS-205",
+      "severity": "low",
+      "evidence": "The spec gives 'cancelled' its own behavior: line 605 (history is read-only), line 868 (statistics), line 907 (loop policy), and the dependency rules, which reject a cancelled dependency. It defines no transition into that status and does not say that one is missing. The exclusions name 'reopen' and 'uncomplete' at the end of the document, but not cancellation. The help of the binary lists no command that cancels a task. docs/workflow/human-workflow.md calls a cancelled task 'intentionally abandoned terminal history', and also forbids changing a task status by hand, with several active tasks as the only exception. The v0.6.0 spec and T-188 add the command.",
+      "impact": "An operator with an obsolete task finds a status that the documentation describes but no permitted way to set it. The task stays open and counts in the reports, or someone edits the status by hand against the rules.",
+      "recommendation": "State in Canonical Transition Order that v0.5 only reads the status 'cancelled' and has no command to set it, that v0.6 adds one, and what an operator does with an obsolete task until then, for example leave it on implicit hold or block it with a reason.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The missing command is planned for v0.6.0. The gap in v0.5.0 is that the spec and the documentation use the status without stating this limit."
+    }
+  ]
+}

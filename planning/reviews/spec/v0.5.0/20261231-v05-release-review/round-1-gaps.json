@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-gaps",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "4cb15ab56e5286a00bf3e25e86b26e68cf0f90b19cc455f1e737190cbcc57388",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "gaps",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T18:57:45Z",
+  "findings": [
+    {
+      "finding_id": "GAPS-001",
+      "severity": "medium",
+      "evidence": "Spec lines 1298-1308 stop the invocation on `check_failed`, `completed_unverified`, and `completed_audit_fail`, but the task stays `completed`. Lines 1268 and 1276 let the next invocation start on any clean tree, and dependencies count as satisfied by `completed` alone (lines 1421-1424). Line 1357 lists only `complete`, `block`, `unblock`, `task release`, `verify`, and Git as recovery, and line 2056 excludes reopen. Reproduced in disposable repositories: after `check_failed`, and separately after `completed_unverified`, on T-001-alpha, `loop --dry-run` returned `action:run task:T-002-beta`, which depends on T-001-alpha. After `completed_unverified`, a real second invocation ended T-002-beta as `completed_pass` with exit 0.",
+      "impact": "The stop protects only the invocation that saw the failure. The next one, for example from a wrapper or another operator, builds dependent work on a delivery that failed its gate or was never verified, and it reports success without mentioning the earlier failure. A failed `--check` leaves no trace in the plan at all.",
+      "recommendation": "State the state after each of these three outcomes: whether dependents remain eligible, and which operator steps must come before the next loop. The smallest change is to say explicitly that the stop does not persist, and to require a hold on dependents or a passing check and verification first. If unattended runs must be safe by default, make loop selection report or refuse a dependency without a current bound pass; legacy completed work needs an explicit rule then.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The spec defines detection precisely but not the state that follows a detected bad delivery. This is a missing failure path, not a request for reopen semantics."
+    },
+    {
+      "finding_id": "GAPS-002",
+      "severity": "medium",
+      "evidence": "Spec lines 1240-1242 and 1335 give the sequential result only `last_iteration` and the count `iterations_completed`; no member lists earlier iterations. `git` is not defined as covering the invocation or one child. Reproduced with `--max-iterations 3 --check`: the result has `iterations_completed:3`, names only T-003-gamma, and its `git.commits` has only the third commit, with `head_before` equal to the second task's commit. Parallel batches do report one row per worker (lines 1622-1627).",
+      "impact": "After a multi-task unattended run, the durable evidence does not name the earlier tasks, their commits, verification IDs, prompt hashes, or check digests, although each check ran as a gate. The operator must reconstruct them from Git and task files, and the check evidence of all but the last task is lost. Lines 347-354 make a later addition an incompatible change of the closed schema.",
+      "recommendation": "Before release, either add an ordered non-null list of completed iterations to the diagnostic, or state in the spec and docs that the result covers the last child only, define `git` as that child's range, and tell operators to use one iteration per invocation when they need complete evidence.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Operator evidence is a stated purpose of the result file, and the closed schema makes this cheaper to decide now than after the release."
+    },
+    {
+      "finding_id": "GAPS-003",
+      "severity": "medium",
+      "evidence": "Spec line 1123 says that a layout-1 binary sees layout 2 and refuses before writing, and lines 1152-1154 say that older binaries refuse through the existing command-wide guard. `docs/migration.md` (Compatibility and downgrade) and CHANGELOG.md say that v0.3.0 and older do not refuse. Reproduced with a binary built from tag v0.3.0 on a layout-2 repository: `start T-003-gamma` exited 0, deleted `loop_policy` and `loop_reason`, and wrote `continuation_notes` and `## Notes` into STATE.md, after which v0.5.0 `validate` failed. A v0.4.0 build refused correctly.",
+      "impact": "The fence that the migration, selection, and mixed-version design rely on does not exist for three released versions. One outdated teammate or CI image silently removes lifecycle and policy metadata and leaves an invalid plan.",
+      "recommendation": "Limit the claim to binaries that have the compatibility guard (v0.4.0), name v0.3.0 and older as unprotected, and specify the operator duty and the recovery that the docs already give: upgrade every binary first, then restore damaged files from Git. Add that case to the migration acceptance on lines 1156 and 1668.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The released old versions cannot be changed, so the spec must describe the real compatibility boundary. The user documents already do."
+    },
+    {
+      "finding_id": "GAPS-004",
+      "severity": "medium",
+      "evidence": "Spec lines 687-691 require for an accepted finding only a live `resulting_spec_ref`, and forbid publication only for 'unresolved' high or medium findings, a term that is not defined. A finding of the final round cannot have led to an edit yet, because the final round's digest must equal the current spec bytes. Line 751 has the same gate for decomposition. Reproduced in a disposable repository: a one-round bundle with a high finding, disposition `accepted`, rationale `will fix later`, and an unrelated live heading was published with `applied:true`. `validatePostSpecReview` in `internal/taskrail/decomposition_schema.go` then rejects only deferred high or medium findings.",
+      "impact": "A high defect that the human accepted but nobody fixed passes both gates, and tasks are decomposed and applied from the defective spec. The bundle itself proves that the reviewed and the published spec bytes are identical.",
+      "recommendation": "Define when an accepted finding counts as resolved. The mechanical rule is available: an accepted high or medium finding needs a later declared round with another spec digest; otherwise publication and decomposition refuse. If that is not wanted for v0.5.0, define `accepted` as a decision only and say that the gate does not show that the edit was made.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This negative case is decidable from bytes in the bundle, so it does not conflict with the statement that dispositions are unverified claims."
+    },
+    {
+      "finding_id": "GAPS-005",
+      "severity": "medium",
+      "evidence": "Spec line 1940 allows release with a `waived` evaluation report only if the release notes disclose the waiver. `docs/workflow/releasing.md` step 1 puts that text into the version section of CHANGELOG.md, the source of the release notes. Lines 1879-1884 and 1919-1922 bind the report to the tested tree and allow later changes only to STATE.md, tasks, and `reviews/skill-evals`. CHANGELOG.md is therefore product input. A bundle published under `reviews/spec` after the evaluation breaks the binding in the same way.",
+      "impact": "The waiver's affected cases and reason are known only after the evaluation. Adding the required disclosure then changes `product_sha256`, so the committed report no longer matches and the gate blocks. The waived path has no order of steps that satisfies both rules, unless the disclosure is written before the evaluation it describes.",
+      "recommendation": "Specify the release order and one place for the disclosure that does not change the tested product, for example the GitHub release text, or exclude exactly the release-notes section from the product digest. Also say that spec, task, and workflow reviews must be published before the tested HEAD is fixed.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Two required release conditions cannot both hold in the natural order, and rerunning the full model-backed suite is the expensive fallback."
+    },
+    {
+      "finding_id": "GAPS-006",
+      "severity": "medium",
+      "evidence": "Spec lines 934-937 let ordinary writers create local storage without skills and say that skills need a separately selected `init --with-skills`. Lines 995-998 make `init --local --with-skills` the only fresh local installation and give initialized repositories only a refresh. No transition covers initialized local storage without skills. Reproduced after `taskrail next` had created the plan: `init --with-skills` points to `--force`, `init --with-skills --force` refuses because the destination `is not safe to refresh`, and `init --local --with-skills` refuses because the repository is initialized. README.md section 5 confirms that a local plan cannot get skills later, and `docs/commands.md` says the same after `git clean -x` deleted them.",
+      "impact": "A user whose first command was `next` or `task new`, or whose ignored skills were cleaned, can never use the packaged skills with that local plan. Two of the refusals direct the user to commands that also refuse. Only promotion or a new plan helps, which defeats the goal on lines 77-82.",
+      "recommendation": "Define installation into initialized local storage when all skill destinations are absent, with the same collision checks, exclusions, and recovery as a fresh install. If this stays out of v0.5.0, state the dead end in the spec and require a refusal that names the real alternatives.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The missing state is reached through the default bootstrap path and through a cleanup that the spec itself warns about."
+    },
+    {
+      "finding_id": "GAPS-007",
+      "severity": "medium",
+      "evidence": "The contract test list on spec lines 1629-1679 has no bullet for parallel clone batches, serial integration, conflict or aggregate children, `--check`, final fast-forward, or the review adapter. The only mention of parallel work is the quota case on lines 1657-1664. The required manual evidence on line 1679 names none of them either. Lines 2064-2066, the last sentence of the spec, call parallel batches and review delivery experimental without saying what that means, while lines 310-316 and 347-354 put their result shapes under the same closed machine contract.",
+      "impact": "The two capabilities that move a user's branch or a remote target can satisfy the written release acceptance without a test of partial failure, rollback, publication drift, or an uncertain merge. Users and maintainers cannot tell which guarantees the experimental label removes.",
+      "recommendation": "Add one test bullet and one evidence item for `--check`, parallel local delivery, and adapter delivery, including negative and interrupted cases. Define experimental: which behavior, flags, and result fields may change, whether the closed schema still applies, and which evidence is required or waived for v0.5.0.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The finding concerns the acceptance text only. Existing tests may cover these paths, but the spec does not require it."
+    },
+    {
+      "finding_id": "GAPS-008",
+      "severity": "low",
+      "evidence": "Spec lines 833-845 cap the workflow index at 256 surface rows and 256 KiB and refuse overflow. Rows are only added, replaced, or marked stale; no transition removes one, even if its surface no longer exists. `deriveWorkflowSurfaces` confirms this. `--expect-memory-absent` is valid only for the first publication (line 645), and an empty index restarts `next_finding_number` at 1, although line 836 says that numbers are never reused.",
+      "impact": "A long-lived repository that adds new surfaces eventually cannot publish a workflow review for any new surface. The only way out is to delete the index by hand, which loses open findings and reuses finding IDs that retained reports already contain.",
+      "recommendation": "Specify a reviewed retirement of a surface that has no unresolved finding, recorded in the report, or an explicit rollover that keeps the counter and the unresolved findings. If neither ships in v0.5.0, document the limit and the safe manual procedure.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Refusing overflow is right, but a cap without an exit makes the refusal permanent. Reaching it takes at least 86 reports, so the risk is bounded."
+    },
+    {
+      "finding_id": "GAPS-009",
+      "severity": "low",
+      "evidence": "Spec line 192 lets `task release` refuse every contradictory active pointer, and no requirement covers several `in_progress` tasks. An ordinary Git merge of two branches with one active task each creates that state. Reproduced: `repair --apply` left `multiple in_progress tasks`, and `task release` refused both. `docs/commands.md` offers `block` and `unblock` for two tasks, which records a blocker that never existed, and `docs/workflow/human-workflow.md` (Several active tasks) says that three or more need hand edits of task status.",
+      "impact": "The loop and other validated work stop, and an agent has no permitted way out. The human must fabricate blocker history or edit machine-managed fields, although line 192 says that relinquishing work never fabricates blocker history.",
+      "recommendation": "Name this state in the lifecycle contract with its recovery. Either let `task release` accept an explicitly named active task when several are active, or record the documented manual procedure as the v0.5 limit and assign the command to a later version.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The spec supports branches and clones in Git but describes active work only as one consistent pointer."
+    },
+    {
+      "finding_id": "GAPS-010",
+      "severity": "low",
+      "evidence": "Spec lines 981-986 and 2034-2035 say only that mixed committed and local state refuses. They do not cover how a user reaches it without doing anything wrong: the local marker `.taskrail/config.yml` is an ignored file at the path of a committed marker, so Git replaces it when the user switches to or merges a branch with a committed plan, and removes it on the way back. Reproduced in both directions. The binary handles this with printed steps that move the plan to `taskrail-local-plan` in the Git directory, and `docs/commands.md` (A local plan and a committed plan on different branches) describes a full set of states. The spec mentions none of it.",
+      "impact": "The team adopting Taskrail is the most likely event for a local user, yet the normative text gives no state, no recovery, and no location for the set-aside plan. A later version can break that behavior without violating the spec. The switch also loses a configured `implementation_review_max_rounds`, because the restored marker has the default.",
+      "recommendation": "Add a short requirement for a local plan beside a committed plan: detection, no loss of local semantic bytes, a printed recovery for each direction, the set-aside location, and the loss of the old marker settings. Refer to `docs/commands.md` for the steps.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The implementation is sound, so this is a gap in the contract and not a defect in the binary."
+    },
+    {
+      "finding_id": "GAPS-011",
+      "severity": "low",
+      "evidence": "Spec lines 1931-1939 make the T-174 release matrix the authoritative preflight record and store it in the location selected by the maintainer checklist. The checklist, `docs/workflow/releasing.md`, selects no location. It does not mention the matrix, the evaluation report, manual or native-platform evidence, or a gate before `git tag`. It mentions only the disclosure of a waiver.",
+      "impact": "A maintainer who follows the checklist can tag without the gate, and afterwards nobody knows where the evidence for the release should be. The requirement to retain the matrix with the release record cannot be checked.",
+      "recommendation": "Name the location in the spec or in the checklist, and add a step before the tag that requires a complete matrix bound to the release candidate HEAD and exactly one matching evaluation report.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The spec delegates a required decision to a document that does not make it."
+    }
+  ]
+}

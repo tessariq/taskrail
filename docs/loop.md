@@ -166,6 +166,12 @@ The flags below are refused unless both `--parallel` and `--max-iterations` are 
   `batch_failed` with `source_drift`. The report does not name the child, and no commit is
   lost. Tell your agents not to push. Before you run the loop again, delete the branch that
   they pushed.
+- **If a child of a parallel loop blocks its task, your repository does not get the reason.**
+  The task stays `todo` there, and the next loop can run it again. The reason, the failed
+  verification, and new follow-up tasks are only in the clone that `workspace` names in
+  `error.details.parallel.workers`. Read the task file in its `planning/tasks/`, then run
+  `taskrail block` or `taskrail task loop hold` for the task in your repository, and create
+  the follow-ups that you want to keep. With `--keep-workspaces never`, all of this is lost.
 - **A sequential loop does not notice when a child changes your Git hooks.** A child can
   add, edit, or delete a file in `.git/hooks`, and the change also applies to later tasks
   and to your own commits. Put required checks into `--check`.
@@ -609,6 +615,19 @@ invocation. Taskrail never retries, rolls back remote changes, or treats later
 local drift/result-file failure as undoing a reported merge. Branches or changes
 created before refusal can remain open; operation receipts record those effects.
 Pending or refused approval stops without polling or bypassing hosted checks.
+
+**If you write an adapter, know which repository it works in.** `repository` in the request is
+also the working directory of the adapter. For `capabilities`, it is your repository. For every
+other operation, it is the private integration clone, and only that one is sure to have the
+commit `candidate_head`. The `origin` of this clone is your local repository, not your hosting
+service, so **`git push origin` would push into your own repository**. Configure the address of
+the remote in the adapter.
+
+**Taskrail does not wait for an approval.** It inspects the change right after the adapter
+opened it, and a result with pending checks or approval ends the batch. If a person has to
+approve, the adapter must wait inside `open_change` or `inspect_change`, within `--timeout`.
+If the batch ends first, the branch and the change stay open. Merge or close them yourself
+before the next loop, because it can run the same tasks again.
 
 Exact schema-2 request/result and receipt fields
 are defined in the [machine API companion](../specs/contracts/v0.5.0-machine-api.md).

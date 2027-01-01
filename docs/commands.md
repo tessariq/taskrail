@@ -258,6 +258,49 @@ cannot restore the plan. Before you remove a worktree, do one of these in it:
 To protect a worktree that you still use, run `git worktree lock <path>`. Git then refuses to
 remove it until you unlock it or use `--force` twice.
 
+### Restoring a copy of a local plan
+
+**Do not copy a saved `.taskrail/` whole into another clone.** Only the exclude file of the
+old repository hides the plan. In the new clone, commands work without a warning, but
+`git add -A` stages the whole plan. Do this instead:
+
+1. In the new clone, run `taskrail init --local`. It makes Git ignore the plan.
+2. Replace `.taskrail/local/specs` and `.taskrail/local/planning` with the directories from
+   your copy. If the copy has `.taskrail/local/prompts`, copy that one too.
+3. Run `taskrail validate`. `git status` must not show `.taskrail/`.
+
+In the repository that the copy came from, you can put `.taskrail/` back whole, as long as the
+[entry in the exclude file](#an-entry-of-an-earlier-local-plan) is still there.
+
+### When the project gets its own `specs/` or `planning/`
+
+**A local plan stops working when the project gets files in `specs/` or `planning/`**, for
+example after a `git pull`. Every command that needs the plan then refuses with
+`mixed committed/local Taskrail state`, also `local promote`. The plan is still in
+`.taskrail/local/`. There are two ways out:
+
+- **Keep the plan private.** Hide the new directory in your worktree, here `specs/`:
+
+  ```sh
+  git sparse-checkout set --no-cone '/*' '!/specs/'
+  ```
+
+  Its files stay in the project, but you do not see them. The command replaces sparse
+  checkout patterns that you already have. `git sparse-checkout disable` shows the files
+  again, and the plan then stops again.
+- **Move the plan into the project.** Commit your other work first. Then start a branch at
+  the last commit without the directory, promote the plan there, and merge your branch:
+
+  ```sh
+  git switch -c add-plan <commit>
+  taskrail local promote --apply
+  git add -A && git commit -m "chore: add the plan"
+  git merge <your-branch>
+  ```
+
+  Everybody who gets this branch sees the plan. If the project has a file with the same name
+  as one of the plan, such as `specs/README.md`, Git reports a conflict that you resolve.
+
 ### An entry of an earlier local plan
 
 A local plan adds a marked block to Git's exclude file, usually `.git/info/exclude`. All

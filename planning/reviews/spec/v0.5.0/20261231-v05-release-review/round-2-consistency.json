@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-consistency",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "cd46070b9f822f7084664269d1ed567d02d2e3644ecb119c2553f5bc6c120b08",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "consistency",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "0cf5803fef2839185eb970f69fe5cf46ab3a7aa8e582d2ee50a25302c78c7602",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T19:55:45Z",
+  "findings": [
+    {
+      "finding_id": "CONS-101",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:816, in Adversarial Spec-To-Task Decomposition, defines \"fresh\" as a new local context \"when supported; same-context fallback is labeled and requires human acceptance\" and applies this to \"one required lens or pass\". Line 803 requires `context_mode` in a decomposition review without naming its values, and lines 602 and 840 name `fresh|same-context` for the other review types. In contrast, the shipped `task-decomposition-adversarial` prompt requires `context_mode` exactly `fresh`, docs/import-contract.md:196-198 lists fresh-context bindings as a validated rule, and the decoder accepts only `fresh` for the review and its manifest entry (internal/taskrail/decomposition_schema.go:419 and :593). The test TestReviewPublishDecompositionRequiresFreshReviewContext pins the refusal; it passed when run for this review. Open task T-639 names this mismatch without choosing a side.",
+      "impact": "A user whose agent host has no separate contexts follows line 816, labels the review correctly, and gets the review and its import refused. No reviewed decomposition is then possible, and the only way forward in that host is a false `fresh` label.",
+      "recommendation": "Choose one rule. The smallest change for the release is in the specification: line 803 states that a decomposition review and its manifest entry have `context_mode` exactly `fresh`, and line 816 limits the same-context fallback to spec lenses, task reviews, and workflow reviews. Otherwise, make the decoder, prompt, and docs accept the labeled fallback.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The specification promises a fallback in the same section whose publisher, prompt, documentation, and test all refuse it."
+    },
+    {
+      "finding_id": "CONS-102",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1216-1217 says that any mutation by a check \"fails the check\". Lines 1556-1559 say that a failing check makes only that candidate `integration_failed` and resets the clone. Lines 1546-1554 say that later independent candidates are still considered, and list the exceptions that stop the batch; a mutating check is not among them. specs/contracts/v0.5.0-machine-api.md:1278-1280 lets the batch continue if the protected inputs are proved restored. In contrast, README.md:92-94 and docs/loop.md:287-289 say that a mutating check always stops the batch without publication. Reproduced with two independent tasks and `--parallel 2`: when the check exits 1 for the first candidate, the outcome is `batch_partial` and the second task is published; when it instead writes one untracked file and exits 0, the outcome is `batch_failed` with `check_mutation` and nothing is published, although rollback succeeded.",
+      "impact": "An operator or adapter author who relies on the specification or the machine contract expects the independent successes to be published. One stray file from a check discards publication of the whole batch.",
+      "recommendation": "Add a mutating check, or one whose snapshots are missing, to the batch-stopping cases in lines 1546-1554, and except it in lines 1556-1559. Change contract lines 1278-1280 to say that such a check always stops the batch.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Specification and contract give a different result than README, loop documentation, and binary for the same event. The stop is safe and the mode is experimental, so the severity is low."
+    },
+    {
+      "finding_id": "CONS-103",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1436-1440 says that \"`--parallel >1` is supported only for committed Taskrail storage\" and that local storage returns `unsupported` before a child is created. Lines 1194-1195 say that a value greater than one selects the isolated-clone contract, and line 1357 describes `--parallel >1` as the mode with isolated workers. Lines 1199-1200 instead say that `--parallel 3` without `--max-iterations` has an effective width of one and runs sequentially in the source repository. Reproduced in a repository with local storage: `loop --parallel 3` ran its task and ended with `no_work` and last iteration `completed_pass`, and only an effective width of two was refused with \"parallel loop requires committed storage\".",
+      "impact": "The requested flag value and the effective width decide different things in different paragraphs. For local storage and linked worktrees, a reader cannot tell whether `--parallel 3` alone is refused or runs in the visible worktree.",
+      "recommendation": "In lines 1194-1195, 1356-1358, and 1436, replace the condition `--parallel >1` with \"an effective width above one\", as lines 1219, 1276, and 1442 already do.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Two normative paragraphs give opposite results for the same command. The binary follows the effective width, so only the wording needs a change."
+    },
+    {
+      "finding_id": "CONS-104",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:510-511 says \"Taskrail never commits, pushes, or claims remote delivery itself\", in a list about loop delivery in general. Line 1344 says \"Remote delivery is always `not_checked`\", and lines 2101-2102 say that the loop launches one external process per task. But lines 1531-1533 make the coordinator create one integration commit per candidate, lines 1577-1579 make it fast-forward the user's branch, lines 1535 and 1559 add conflict and aggregate children, and lines 1638-1639 with contract line 1095 report remote delivery as `adapter_reported`. Lines 1374 and 2075-2081 limit the no-commit rule to sequential mode correctly.",
+      "impact": "Someone who checks what an unattended loop may do can read an absolute promise that Taskrail makes no commits, although a parallel loop creates commits and moves the branch. A consumer can also take the top-level `remote:not_checked` as the whole answer after an applied review delivery.",
+      "recommendation": "Limit lines 510-511 to a sequential loop or to the child's commit, as line 1374 does. In line 1344, name `parallel.delivery.remote` as the exception. In lines 2101-2102, say one implementation process per task plus the integration children of a parallel batch.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Absolute statements written for the sequential loop contradict the parallel and review-delivery contracts of the same specification."
+    },
+    {
+      "finding_id": "CONS-105",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1140-1143 says that task-specific context belongs, among others, in \"portable verification summaries/reports\" instead of `STATE.md`. Lines 199-205 say that reports are gitignored, need not survive cleanup or a clone, and may be absent, and lines 1478-1480 say that a removed worker clone takes its reports with it. The tracked verification records in lines 197 and 207 hold only result, time, and IDs. docs/commands.md:104-112 confirms that neither tracked file gets the summary or the details. Reproduced: after a `verify` with a distinctive summary and details, both texts were only in the three files of the ignored artifacts directory. docs/workflow/autonomous-contract.md:8-10, agent-steering.md, and development-workflow.md repeat the advice as \"durable context\". Open task T-627 corrects four workflow documents, but not the specification.",
+      "impact": "An agent that follows line 1141 puts its context into the verification summary. That text is lost with a clone, a cleanup, or a removed parallel workspace, while the specification calls it portable.",
+      "recommendation": "Remove \"portable verification summaries/reports\" from the list in lines 1141-1143, or say that they are local evidence and that context which must survive belongs in Implementation Notes, a blocker reason, or a follow-up task. Extend T-627 to this passage.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The state section calls evidence portable that the lifecycle section defines as local and disposable."
+    },
+    {
+      "finding_id": "CONS-106",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1860-1872 says that \"Digest preimages are exact\" and defines a run's `raw_sha256` \"over the complete non-empty regular-file tree\" of the raw directory. The only stated exceptions are entries that refuse construction. docs/workflow/skill-evaluation.md:387-392 says that the raw digest does not cover any `.git` directory, and the implementation skips every directory with that name (skillEvalTreeDigest in internal/taskrail/skill_eval_registry.go:638-654, skillEvalGitInternals at :528). The adapter must copy the final repository into this raw directory, so a `.git` directory there is the normal case. This was read, not reproduced with an evaluation run.",
+      "impact": "A maintainer who recomputes the digest from the specification gets a different value for evidence that contains a repository. The specification also implies that the sealed digest detects changes in the copied `.git`, which it does not.",
+      "recommendation": "State in lines 1860-1872 that tree digests skip each directory named `.git`, and that Git evidence needed for the review must be saved as other files, as the evaluation document says.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The section claims exact preimages for release evidence, but omits an exclusion that changes the value."
+    },
+    {
+      "finding_id": "CONS-107",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:805 calls the decomposition `manifest.json` \"human-authored\" and requires `approved_at` in it, without a limit on what this proves. The shipped `taskrail-decompose` skill, step 8, tells the agent to create the manifest after human approval. For the spec-review manifest, lines 691-693 say that dispositions are unverified caller or agent claims and that an `approved_at` timestamp cannot authenticate a human decision, and lines 697-704 and 2028-2029 state these limits for spec reviews only. Schema 2 of that manifest dropped the field (contract lines 726-749).",
+      "impact": "A reader of a published decomposition can take `approved_at` and the dispositions as proof that a human wrote and approved them, although the agent writes the file and Taskrail checks only its form. The same evidence has two different trust levels in one specification.",
+      "recommendation": "In line 805, replace \"human-authored\" with wording such as \"written after human approval, by a human or the agent\", and say that its `approved_at` and dispositions are unverified claims, as for spec reviews. Extend lines 2028-2029 to decomposition manifests. The schema can stay as it is.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The specification describes the author and the trust of one manifest differently from its own skill and from its rule for the sibling manifest."
+    }
+  ]
+}

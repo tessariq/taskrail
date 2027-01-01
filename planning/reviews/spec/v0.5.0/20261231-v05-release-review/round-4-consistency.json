@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-consistency",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "cd46070b9f822f7084664269d1ed567d02d2e3644ecb119c2553f5bc6c120b08",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "consistency",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d",
+  "context_mode": "fresh",
+  "generated_at": "2027-01-01T10:29:19Z",
+  "findings": [
+    {
+      "finding_id": "CONS-301",
+      "severity": "medium",
+      "evidence": "Lines 163-170 define the one normative order and list exactly three recognized branches; all three begin `validate -> start`. Line 59 (Goals) requires every full-task skill and built-in task prompt to be lifecycle-complete against it, and docs/workflow/autonomous-contract.md calls these \"the only canonical tracked-work run branches\". But step 2 of the Task Implementation Prompt (\"Before editing, check the task against the outcome-focused sizing rubric ... stop for reviewed decomposition or clarification\") describes a run that ends without naming a branch, and the shipped skills autonomous-task and autonomous-backlog (step 3 of `Before Starting`) prescribe a fourth one: for a task that fails the sizing gate \"never start it: run block ..., then verify --result fail ... and stop\". The completed task T-404 decided this and a contract test pins it, but the specification was not changed. Reproduced with the binary in a temporary repository: `block` on a `todo` task without `start` exits 0, `verify --result fail` follows, and a loop whose child does only this ends as `blocked_fail` with status_before `todo` and status_after `blocked`. No open task under planning/tasks covers the text.",
+      "impact": "The specification and the shipped skills give different answers for a task that fails the readiness check. An agent or a replacement prompt that follows the normative branches starts a task that the readiness rule says not to start; one that follows the skills uses a branch that the contract does not recognize. Settling this order is the first goal of the release.",
+      "recommendation": "Add one branch to the list and to docs/workflow/autonomous-contract.md, for example `not-ready: validate -> block --reason -> verify fail -> stop` for a todo task that fails the readiness check, and refer to it from step 2 of the Task Implementation Prompt.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The product behavior is deliberate and works, so only the text needs to change. It is current scope because v0.5.0 promises one order that all surfaces cite."
+    },
+    {
+      "finding_id": "CONS-302",
+      "severity": "low",
+      "evidence": "Line 705 says \"The complete legacy five-file proposal and the complete schema-2 history bundle each publish only through `taskrail review publish --type spec`\". Line 659 lists the legacy schema-1 file set among the bundles that the publisher accepts, and line 661 says how its manifest paths are kept on publication. The binary refuses every such bundle. Reproduced in a temporary repository with a complete schema-1 bundle (four lens files with current prompt bindings, and a manifest with no findings): `review publish --type spec` returned `invalid_proposal` with \"legacy schema-1 spec review bundles no longer publish; new sessions publish a schema-2 manifest\". The same script with a schema-2 manifest published. Line 701 (\"New spec-review sessions publish a schema-2 manifest. Legacy schema-1 bundles remain readable\") and README.md (\"schema-1 spec reviews remain readable as history only\") match the binary. No open task covers this.",
+      "impact": "The specification documents an input format that the publisher always refuses, and it contradicts itself about whether schema 1 can still be published. Somebody who builds tooling from lines 659 and 705 gets a refusal. No data is lost.",
+      "recommendation": "In line 705 say that only the schema-2 bundle publishes and that a legacy schema-1 bundle is refused and stays readable through `review show`. Remove the legacy file set from the accepted bundles in line 659 and from the publication rule in line 661, or label it as a read-only historical format.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The refusal is a deliberate change of T-407 that was not carried through the whole specification. It is a text correction in current scope."
+    },
+    {
+      "finding_id": "CONS-303",
+      "severity": "low",
+      "evidence": "The author pass of the decomposition supports a spec that is not active (lines 765-767: \"For a not-yet-active spec, enumerate its live anchors ...\"), and step 8 (line 817) then says to publish the bundle and \"then apply the published `draft.json`\", with a list of what import validates. Neither place says that the spec must be active. Reproduced in a temporary repository with v0.1.0 active and a reviewed decomposition of v0.2.0: `review publish --type decomposition` succeeded, `import --apply` refused with \"published decomposition directory does not match selected spec version\", and after `spec activate v0.2.0` the identical command succeeded. The packaged skill taskrail-decompose states a third rule: stop before publication, activate, and start a new session. The open task T-670 (v0.6.0) covers the message and asks that spec and skill agree, but the v0.5.0 text stays incomplete until then.",
+      "impact": "A user who follows the specification for an inactive spec ends with published evidence and a refused import, and no stated condition explains it. The skill makes the user repeat a complete review that the binary does not require.",
+      "recommendation": "Add one sentence to step 8: import accepts only a decomposition of the active spec; a decomposition of another spec can be published, and imports unchanged after `spec activate` if the spec bytes are the same. Leave the message and the skill to T-670.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "One sentence states the present behavior. The improvement of the product is already planned in T-670."
+    },
+    {
+      "finding_id": "CONS-304",
+      "severity": "low",
+      "evidence": "Line 1189 says that installed stamped, legacy-only, or matching-dual skill copies \"require the combined `taskrail init --apply --with-skills --force`\". Line 1178 says that the layout-upgrade apply requires `--confirm-quiescent`. The command of line 1189 therefore cannot work. Reproduced in a temporary repository whose marker and STATE.md were set back to layout 1, with installed skills: the exact command exited 1 with \"layout upgrade apply requires --confirm-quiescent\". docs/migration.md is right: it asks for `--with-skills --force` \"next to `--confirm-quiescent`\". No open task covers this.",
+      "impact": "The one literal upgrade command that the specification gives for a project with installed skills is refused. The refusal names the missing flag and nothing is written.",
+      "recommendation": "Write `taskrail init --apply --confirm-quiescent --with-skills --force` in line 1189.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This is a direct contradiction of two requirements in the same section, and the correction is one flag."
+    },
+    {
+      "finding_id": "CONS-305",
+      "severity": "low",
+      "evidence": "Line 799 defines the body of an ImportDraft v2 task: it contains exactly one `## Description`, `## Acceptance`, and `## Verification Notes`, `## Implementation Notes` is optional, and \"Frontmatter, a top-level heading, duplicate scaffold headings, and an empty required section are rejected\". It requires no order and does not forbid other level-2 headings, whereas the rule for `task author` proposals in the same specification states both explicitly. Publication refuses both. Reproduced in temporary repositories: a body with an added `## Context` section was refused with `invalid_proposal` \"body contains unrelated H2\", and a body with `## Acceptance` before `## Description` was refused with \"must contain exactly one Description, Acceptance, and Verification Notes H2 in order\". docs/import-contract.md and the built-in decomposition prompts state the stricter rule. No open task covers this.",
+      "impact": "A body that satisfies every rule of the normative text is refused, so a replacement prompt or an external tool written from the specification produces drafts that cannot be published. The refusal comes before publication and names the cause.",
+      "recommendation": "Add to line 799: the sections are in this order, `## Implementation Notes` is only last, and any other level-2 heading is rejected.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The binary, its documentation, and its prompts agree, so only the normative text has to follow. It is current scope because the specification owns this schema."
+    }
+  ]
+}

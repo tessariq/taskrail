@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-gaps",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "4cb15ab56e5286a00bf3e25e86b26e68cf0f90b19cc455f1e737190cbcc57388",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "gaps",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "4bb0ab0bb6b6f8538151e99361a28b135cabcc2b276b7c1121e43415e19c739d",
+  "context_mode": "fresh",
+  "generated_at": "2027-01-01T10:29:41Z",
+  "findings": [
+    {
+      "finding_id": "GAPS-301",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md lines 1647-1653 and 1690-1697 delegate the exact adapter requests to the machine contract. The contract lists `repository: string` in ReviewAdapterRequest (line 1112) and ReviewCapabilityRequest (line 1146), but neither file says what it names, which repository holds `candidate_head`, or in which directory the adapter starts. docs/loop.md does not say it either. Reproduced with the binary: a parallel batch of two tasks with `--delivery review` and an adapter that logged its request. For `capabilities`, `repository` and the working directory were the source repository. For `publish_branch`, both were the private integration clone. `git cat-file -t <candidate_head>` found the commit only in that clone, not in the source, and `origin` of the clone was `file://<source repository>`, not the remote of the project. No open task covers this.",
+      "impact": "An author cannot write a working adapter from the contract. An adapter that looks for the commit in the source does not find it. One that runs `git push origin <branch>` in its working directory pushes into the operator's own repository, although adapters must leave local refs unchanged. The provider URL has to be taken from the source or from configuration, and the request for the operation does not name the source.",
+      "recommendation": "Add one sentence to the machine contract: `repository` is an absolute path and the working directory of the adapter; it is the source repository for `capabilities` and the integration clone, the only repository sure to hold `candidate_head`, for every other operation; `origin` of that clone is the source, so the adapter must know its remote by other means. Repeat the last point in docs/loop.md.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "v0.5.0 promises an exact contract for caller-owned adapters, and this field changes its meaning between two requests. Only text changes; the program can stay as it is."
+    },
+    {
+      "finding_id": "GAPS-302",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md lines 1547-1555 say that a failed parallel worker leaves its task unchanged in the authoritative repository, and lines 192-196 let a child create every necessary follow-up. The specification does not say what happens to the block reason, the failing verification, and the follow-ups of a worker that ends as `blocked_fail`. Reproduced with the binary: a worker blocked T-002-two with the reason `needs the vendor API key` and ran `verify --result fail --create-followup`. Afterwards the source had T-002-two as `todo`, no blocker, and no follow-up file. The result file and the terminal report held only `task_not_passed: ... status blocked and lifecycle result blocked_fail`; the word `vendor` did not occur in the result file. With the default retention, only the clone had the reason and the follow-up; with `--keep-workspaces never`, nothing had them. `next_action` named neither, and `loop --dry-run` at once selected the same task again. T-675 and T-469 cover reports of accepted workers, not this case.",
+      "impact": "The child did what the contract asks and recorded why it cannot proceed, but the operator does not see the reason, and it can be lost. In a sequential loop the block persists and stops another selection. After a parallel batch the task stays allowed and eligible, so the next loop spends another child on the same obstacle.",
+      "recommendation": "State in the parallel section that the block, its reason, and the follow-ups of a failed worker are not delivered and exist only in its retained clone. Require `next_action` to tell the operator to read them there, and to block or hold the source task before the next loop. State the same limit in docs/loop.md. Showing the block reason in the worker's violation message would also cover `--keep-workspaces never`.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "`blocked_fail` is one of three canonical branches, and the specification promises safe operator actions for a partial batch. The statement that the task is unchanged does not tell anyone that its recorded blocker is gone."
+    },
+    {
+      "finding_id": "GAPS-303",
+      "severity": "low",
+      "evidence": "For a coordinator that is killed or whose host dies, specs/v0.5.0.md covers only the missing result file (line 1279) and an interrupted fast-forward (lines 1614-1625). Line 1274 and lines 1500-1515 describe cleanup of the staged executable and the clones only for a loop that ends by itself. Nothing states what a surviving child may still do or what the operator has to clean up. Reproduced with the binary: a parallel loop with `--keep-workspaces never` was killed with SIGKILL. The lock, two files in `.git/taskrail/executables/`, and both worker clones stayed. docs/loop.md, sections `What happens when the coordinator is killed` and `Recovering an abruptly killed coordinator`, describes more: delegated writers refuse once the owner is provably dead, the process group is killed on a best-effort basis, and leftovers are removed by hand. I read those rules but did not test the refusal of delegated writers.",
+      "impact": "An implementation can meet every line of the specification and still let an orphaned child complete tasks with the grant of a dead coordinator. A later change can remove the present protection without breaking a stated requirement. The promise of `never` also reads as if no clone could remain.",
+      "recommendation": "Add one bullet to the postflight or safety section: after an abrupt end, delegated writers refuse once the owner is provably dead on the same host; surviving processes, the lock, the staged executable, and clones can remain under every retention setting; the operator follows the recovery section of docs/loop.md.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "This is the main failure path of an unattended runner. The product and its documentation handle it, so the gap is in the specification and the risk is bounded."
+    },
+    {
+      "finding_id": "GAPS-304",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md line 666 binds every published review file by its exact bytes, and lines 822-824 tell the user to commit the published directories. Neither the specification nor the machine contract mentions that Git can convert line endings on checkout, although Windows is a supported platform (line 1757). Reproduced with the binary: a committed `manifest.json` under `planning/reviews/spec/` had SHA-256 5e36b656... in `review show --json`; in a clone made with `core.autocrlf=true` it had d8b04a95..., while `git status` was clean. `init` had written no `.gitattributes`. docs/commands.md, section `Keeping published reviews exact`, says that the next workflow review, decomposition publication, or reviewed import then refuses, and gives the rule that prevents it; I read this and did not run those commands. T-539 covers only a specification that had CRLF when the review was made.",
+      "impact": "With the usual Git setting on Windows, committed review evidence stops matching its own digests in a fresh clone. A reader of the specification learns neither the prerequisite nor that the refusal is intended, so a team meets it only after publication.",
+      "recommendation": "Add one sentence to Safe Review Artifact Publication: in committed storage, the repository must keep the line endings of `<planning-dir>/reviews/` and of the specs directory, for example with `-text` in `.gitattributes`; Taskrail does not write that rule, and it refuses converted files and names the steps in docs/commands.md.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Exact bytes across clones are a stated property of committed reviews, and this compatibility condition is missing. No work is lost and the documentation has the remedy, so the severity is low."
+    },
+    {
+      "finding_id": "GAPS-305",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md line 333 tells commands to put subject-specific facts in violations, and line 332 closes only the list of error codes. The machine contract defines `Violation { code: string, ... }` (line 162) without a list and without saying that the values are open. A few codes are named in passing, such as `delivery_metadata_exposed` and `source_drift`. I read the loop code: it also emits, among others, `delivery_commit_shape`, `delivery_ref_changed`, `ledger_task_created`, `frozen_input_changed`, `verification_artifact_created`, `check_mutation`, `launch_failed`, and `cleanup_failed`. A search found none of these eight in the specification, the contract, docs/, README.md, or the `taskrail-loop` skill. Run with the binary: a worker that blocked its task produced `task_not_passed`, which only docs/loop.md explains. T-628 covers only the role of `adapter_failed`.",
+      "impact": "Many different causes end as `invalid_postflight`, and only the violation code separates them. A supervising agent cannot know which codes exist or whether it may rely on them, and a rename would not count as an incompatible change under Envelope Evolution.",
+      "recommendation": "State in the machine contract that violation codes are an open set: consumers must accept unknown values, and a release may add or rename codes without a new schema version. If they are meant to be stable, list them there instead.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The contract calls itself the authority for enums and nested shapes. Whether this field is an enum is a decision that only the contract can record."
+    },
+    {
+      "finding_id": "GAPS-306",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md line 1019 says that `local status` classifies every drift, and the machine contract lists six values (line 799): `same`, `descendant`, `branch_changed`, `diverged`, `unborn`, `unavailable`. Neither file, nor docs/, says what each value means or which wins when several apply. Reproduced with the binary for a plan made on `main`: a new branch at the same commit gave `branch_changed`; a further commit on it, which contains the origin commit, also gave `branch_changed`; an orphan branch whose history lacks the origin commit gave `branch_changed` too, although a JSON command there warned with `local_head_drift`. In the code, a plan made before the first commit gives `unavailable`; I did not run that case.",
+      "impact": "The same value covers a harmless new branch and a plan that describes other source history. A reader who takes `diverged` as the sign of the second case misses it on another branch. A second implementation could choose another order and still match the contract.",
+      "recommendation": "Define the six values and their order in the machine contract as the program applies them, and say that `branch_changed` does not tell whether the current history contains the origin commit; the warning `local_head_drift` does.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The contract owns the exact enums of this result. The classification blocks nothing, so the risk is limited to a wrong reading."
+    }
+  ]
+}

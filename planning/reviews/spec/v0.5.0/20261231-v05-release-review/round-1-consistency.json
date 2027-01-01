@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "prompt_id": "spec-consistency",
+  "prompt_contract_version": "v1",
+  "prompt_template_sha256": "cd46070b9f822f7084664269d1ed567d02d2e3644ecb119c2553f5bc6c120b08",
+  "prompt_source": "builtin",
+  "session_id": "20261231-v05-release-review",
+  "lens": "consistency",
+  "spec_path": "specs/v0.5.0.md",
+  "spec_sha256": "e6bb1df2a78cdfffaa03613025f3b6c28181fddaa6f910889add98af5c8f6545",
+  "context_mode": "fresh",
+  "generated_at": "2026-12-31T18:58:09Z",
+  "findings": [
+    {
+      "finding_id": "CONS-001",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:1201-1203 says that `--parallel >1` together with `--check` is `invalid_arguments` until the parallel check capability is implemented. specs/v0.5.0.md:1522-1523 says that parallel execution requires `--check` and that its absence above width one is `invalid_arguments`. specs/contracts/v0.5.0-machine-api.md:1144-1147 and docs/loop.md:127,206 also require it. Observed: `loop --dry-run --parallel 2 --max-iterations 2` reports `action:invalid` without `--check` and `action:run` with it.",
+      "impact": "Read literally, both supplying and omitting `--check` are refused, so no parallel loop is permitted. A reader of the execution contract alone is told to omit the gate that execution requires.",
+      "recommendation": "Delete the staged sentence at lines 1201-1203. State that an effective width of one makes `--check` optional and that a width above one requires it. Keep the rule about missing or non-executable paths.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The sentence describes a staging step that is over: the capability is implemented and mandatory in the same specification."
+    },
+    {
+      "finding_id": "CONS-002",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:1181-1182 says the effective parallel width is capped by `--max-iterations` and by the dependency-ready eligible frontier. specs/contracts/v0.5.0-machine-api.md:1149-1150 says it is `min(--parallel, --max-iterations)`, not eligible-frontier size; docs/loop.md:302 agrees. specs/v0.5.0.md:1202-1203 separately speaks of an effective frontier width of one. Observed with one eligible task and `--parallel 2 --max-iterations 2 --check`: `effective_width` is 2 and the frontier has 1 entry.",
+      "impact": "The width decides whether the run is sequential, whether `--check` is required, which clone and delivery flags are valid, and how exported Git variables are treated (lines 1259 and 1419). With one eligible task the two definitions give opposite answers. The companion gives the feature spec precedence for behavior (lines 11-13), so the shipped behavior is formally wrong.",
+      "recommendation": "Define effective width in the feature spec as `min(--parallel, --max-iterations)`, and state separately that the frontier can contain fewer tasks and never changes the mode or the flag rules.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Two normative files define one gating term differently; the companion definition is the implemented one and does not change with the backlog."
+    },
+    {
+      "finding_id": "CONS-003",
+      "severity": "medium",
+      "evidence": "specs/v0.5.0.md:410 and 645 place every proposal beneath `<artifacts-dir>/review-proposals/<type>/<proposal-id>/`, and line 639 names the type `workflow` (`--type workflow`). docs/commands.md:755-763 requires `review-proposals/workflow-adversarial/<review-id>`. Observed: a proposal under `review-proposals/workflow/r1` is refused with `invalid_proposal` (outside the workflow-adversarial review proposal root), while the same proposal under `review-proposals/workflow-adversarial/r1` passes that path check.",
+      "impact": "A caller that follows the specification stages a workflow review in a directory that the publisher always refuses. The three other types match their `--type` value, so the exception cannot be inferred.",
+      "recommendation": "State in lines 410 and 645 that the directory is `spec`, `task`, or `decomposition` for those types and `workflow-adversarial` for `--type workflow`.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The documentation, packaged skill, and binary agree with each other; only the specification's path rule is wrong."
+    },
+    {
+      "finding_id": "CONS-004",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:198 says without limitation that a completed audit fail must directly follow the fresh bound pass from the same loop iteration. Line 191 allows a later independent audit to record a fail on completed work, line 205 allows a fail on legacy completed work with no bound pass, and the table at line 216 allows completed after fail. Observed outside a loop: complete, verify pass, verify fail, verify fail succeeds, and `validate` reports the state as valid.",
+      "impact": "Taken as a chain-validity rule, line 198 makes the documented later audit, a repeated audit fail, and a legacy audit fail invalid. An independent validator could reject valid delivered history.",
+      "recommendation": "Limit that sentence in line 198 to the loop outcome `completed_audit_fail` (lines 1296 and 1333), and state that a direct audit fail only needs valid predecessor linkage.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The same-iteration condition is a loop postflight classification rule that was stated as a general validity rule."
+    },
+    {
+      "finding_id": "CONS-005",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:2036-2041 limits explicit parallel delivery to candidate commits made by caller processes, one guarded local fast-forward, or review-adapter operations. Line 1501-1503 requires the coordinator, which is Taskrail, to create exactly one integration commit per candidate; the implementation does so in internal/taskrail/loop_parallel_clone.go:175. Line 2057 also excludes required persistent execution receipts, while line 1236 requires a durable `--result-file` for executing `--delivery review`.",
+      "impact": "The exclusion list is the scope boundary that reviewers check against, and it excludes two behaviors that the same version requires. A reader can wrongly conclude that Taskrail never authors commits that reach the operator's branch.",
+      "recommendation": "Add the coordinator's per-candidate integration commits in the private clone to the exception at lines 2036-2041, and except the caller-named result file of review delivery from line 2057.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The behavior is deliberate and specified in detail; only the exclusion text was not updated with it."
+    },
+    {
+      "finding_id": "CONS-006",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:390 calls `loop-integration` a built-in-only coordinator template, and line 1506 calls it the built-in prompt. Line 394 resolves it through the same local replacement rules, and specs/contracts/v0.5.0-machine-api.md:1029 allows `source: builtin | replacement`. Line 1227 defines authorization for one replacement and one `--allow-prompt-override-sha256` digest, although a parallel loop resolves two prompts. Observed: replacing only `loop-integration` works; replacing both prompts with different bytes is always `action:invalid`. docs/loop.md:584-588 documents that limit, the specification does not.",
+      "impact": "A reader cannot tell whether this template may be replaced. The catalog also promises independent whole-file replacement of each prompt, but a parallel loop refuses two different replacements.",
+      "recommendation": "Replace `built-in-only` with wording that only direct rendering is unavailable, and state in line 1227 that a parallel loop accepts at most one distinct replacement template digest across its two prompts.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The two statements about one template conflict, and the authorization rule was written for a loop with a single prompt."
+    },
+    {
+      "finding_id": "CONS-007",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1123 says every other command refuses a migration fence as `migration_in_progress`. Line 1124 says that after an interruption leaves the fence and recovery directory, every other command refuses `recovery_pending`. Line 124 keeps `lock status` admitted during a recovery fence. docs/migration.md states the actual split: `recovery_pending` while the transaction is retained, `migration_in_progress` when only the fenced marker remains.",
+      "impact": "The specification assigns two error codes to the same interrupted migration, so a machine consumer cannot derive which one to handle, and `every other command` contradicts the admitted `lock status`.",
+      "recommendation": "Copy the split from docs/migration.md into lines 1123-1124 and name `lock status` as the admitted exception.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Error codes are a closed stable contract in this version, and the correct rule exists only in orientation documentation."
+    },
+    {
+      "finding_id": "CONS-008",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1110 requires layout migration to record originals beneath `<git-common-dir>/taskrail/transactions/<transaction-id>/`. Lines 94-99 support managed repositories outside Git and do not list migration among the Git-only commands, and lines 101-104 and 138-140 place non-Git locks and durable records beneath `.taskrail/runtime/`. Observed: `init` in a layout 1 repository without Git returns `migration_preview`, so the upgrade is offered there.",
+      "impact": "For a supported non-Git repository the prescribed transaction location does not exist, and the migration section contradicts the general recovery section about where an operator finds the retained evidence.",
+      "recommendation": "Refer in line 1110 to the lock root defined under Repository Discovery, Locking, And Recovery instead of the Git common directory only.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The general rule already covers both cases; the migration bullet repeats only the Git case as if it were universal."
+    },
+    {
+      "finding_id": "CONS-009",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1151 says layout 1 permits read-only inspection and init migration only. The last paragraph of docs/migration.md says that an explicit `init --with-skills` request on a layout 1 repository is served by the current layout. Observed in a repository made by v0.4.0: `init --with-skills` returns `outcome:current`, `applied:true`, layout 1 to 1, and writes 36 skill files, `.gitignore`, and `planning/NOTES.md`, after which `next` refuses because it requires layout 2.",
+      "impact": "The specification forbids a write that the product performs and documents. An adopter can also get v0.5 skills in a repository where the state writers that those skills call are refused.",
+      "recommendation": "Decide one rule. Either list skill installation without migration as a permitted layout 1 write in line 1151, or refuse it and point to the layout upgrade.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Specification and documentation disagree about a write path of the upgrade, and the shipped behavior follows the documentation."
+    },
+    {
+      "finding_id": "CONS-010",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:1240 gives the exact fields of the post-child diagnostic without `parallel`, and line 1242 says error details add no fields. Lines 1622-1627 and specs/contracts/v0.5.0-machine-api.md:990 add a nullable `parallel` member. specs/v0.5.0.md:1238 says `error.code` equals the diagnostic outcome, and specs/contracts/v0.5.0-machine-api.md:1349 lists `integration_failed` and `adapter_failed` as result-file postflight codes, but the closed `LoopDiagnostic.outcome` enum at specs/contracts/v0.5.0-machine-api.md:965-969 contains neither.",
+      "impact": "A strict decoder written from lines 1240-1242 rejects every shipped loop result file. A consumer also cannot represent a terminal `integration_failed` or `adapter_failed` envelope that satisfies both the code rule and the outcome enum.",
+      "recommendation": "Add nullable `parallel` to the field list in line 1240. Remove `integration_failed` and `adapter_failed` from the terminal postflight codes and describe them as nested outcome or violation codes, or add them to the outcome enum if they can end an invocation.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The sequential shape was kept as `exact` after the parallel contract extended it, and the registry was not reconciled with the outcome enum."
+    },
+    {
+      "finding_id": "CONS-011",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:649 says all schemas of this version are normatively owned by this specification and the shared strict decoder, and that skills and examples are not independent authorities; lines 313-315 say implementation structs never are. Line 688 leaves the exact schema-2 spec-review manifest fields to the decoder, golden fixtures, and documentation. Neither specs/contracts/v0.5.0-machine-api.md nor docs/ lists those fields (for example `disposition_provenance`, `rounds`, `repeats_earlier_spec`); the only prose list is in the packaged `taskrail-spec-review` skill.",
+      "impact": "Schema 2 is mandatory for new spec reviews and unknown or missing members are refused, but its only readable field list is in a document that the specification calls non-authoritative.",
+      "recommendation": "List the schema-2 manifest members in the machine API companion or in docs/ and cite that place from line 688, or state in line 649 that this schema is an exception owned by the decoder.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "Keeping byte-level detail out of the feature spec is reasonable, but the promised documentation location and the authority rule do not currently agree."
+    },
+    {
+      "finding_id": "CONS-012",
+      "severity": "low",
+      "evidence": "specs/v0.5.0.md:687 allows the disposition `deferred` with a `target_version` for any severity, and line 688 says schema 2 retains these disposition meanings. Line 691 forbids publication with unresolved high or medium findings, but `unresolved` is not defined and is not a disposition. Line 803 states the no-deferral rule explicitly only for decomposition. The schema-2 decoder refuses a deferred high or medium finding (internal/taskrail/spec_review_schema2.go:274-275), and the packaged skill documents that refusal.",
+      "impact": "A human can record a deferral that lines 687-688 permit and learn only at publication that the complete bundle is refused.",
+      "recommendation": "State in line 691 that every high or medium finding in schema 2 must be accepted or rejected and cannot be deferred, and note that this narrows the schema-1 meaning retained by line 688.",
+      "scope": "current",
+      "disposition": "open",
+      "rationale": "The intended rule exists in the decoder, tests, and skill; the specification uses an undefined term that conflicts with its own disposition table."
+    }
+  ]
+}
