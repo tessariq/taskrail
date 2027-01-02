@@ -26,7 +26,7 @@ Outcome: the preview reports the refusal, and the message says what to do.
 
 - Preview and run refuse for the same reason if `TASKRAIL` is inherited, and the message says to unset it.
 - The error code stays, or a maintainer approves the change to the machine contract first.
-- `docs/loop.md` describes the new behavior.
+- `docs/loop.md` and the `taskrail-loop` skill, which does not mention the variable today, describe the new behavior.
 
 ## Verification Notes
 

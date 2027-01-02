@@ -20,13 +20,19 @@ ordinary Git commands, and neither the documentation nor the built-in prompt war
 - A `git fetch` by the user in the source repository during a run stops the loop in the same
   way, or as `source_drift` in a parallel loop.
 
+- `git config` in a child, even with the value that is already set, rewrites `.git/config`. The
+  task ends as `invalid_postflight` with `git_config_changed`, and the commit stays. Tools such as
+  husky may do this during an install; that was read in its source, not run.
+
+`git stash` is ordinary agent behavior, so the release gate recommends a higher priority than low.
+
 This follows the spec, which compares every root ref candidate. No work is lost.
 
 Outcome: an agent and a user know which Git commands a loop does not accept.
 
 ## Acceptance
 
-- The task prompt and `docs/loop.md` name these commands, or the spec accepts their files.
+- The task prompt and `docs/loop.md` name these commands, or the spec accepts their files. An unchanged `.git/config`, byte for byte, is accepted or named too.
 - The refusal names the file and the command that usually writes it.
 
 ## Verification Notes

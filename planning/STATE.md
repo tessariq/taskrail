@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2027-01-01T19:10:49Z"
+updated_at: "2027-01-02T09:57:16Z"
 active_spec_version: v0.5.0
 active_spec_path: specs/v0.5.0.md
 current_task: ""
@@ -8,9 +8,9 @@ current_task_title: ""
 status_summary: idle
 blockers: []
 next_action: Select the next eligible task
-last_verification_result: pass for T-647-accept-manual-test-evidence-in-a-loop at 2026-12-31T20:14:35Z id 2ac26dcf7d44f5c5e63d24e3aa010fd8
-last_verification_id: 2ac26dcf7d44f5c5e63d24e3aa010fd8
-last_verified_completion_id: 41cce5c21a51ca6e38f3bcc7dee0af1c
+last_verification_result: pass for T-174-run-the-v0-5-0-gap-and-drift-release-gate at 2027-01-02T09:57:16Z id 756fc2f6cb0f5b68f38651c36f7aa005
+last_verification_id: 756fc2f6cb0f5b68f38651c36f7aa005
+last_verified_completion_id: 6fc246aa48775afa5808b6eea4e717af
 relevant_artifacts: []
 ---
 
@@ -34,7 +34,7 @@ relevant_artifacts: []
 
 ## Last Verification
 
-- pass for T-647-accept-manual-test-evidence-in-a-loop at 2026-12-31T20:14:35Z id 2ac26dcf7d44f5c5e63d24e3aa010fd8
+- pass for T-174-run-the-v0-5-0-gap-and-drift-release-gate at 2027-01-02T09:57:16Z id 756fc2f6cb0f5b68f38651c36f7aa005
 
 ## Next Action
 
@@ -46,8 +46,8 @@ relevant_artifacts: []
 
 ## Task Counts
 
-- todo: 203
+- todo: 207
 - in_progress: 0
-- completed: 481
+- completed: 482
 - blocked: 0
 - cancelled: 0

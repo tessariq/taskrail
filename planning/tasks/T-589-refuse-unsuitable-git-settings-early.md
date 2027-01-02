@@ -20,7 +20,7 @@ arguments give a loop a late or unclear failure:
 - `protocol.file.allow=never` or `GIT_ALLOW_PROTOCOL=https` fails every worker clone, although the dry run says `run`.
 - The dry run says `run` when an inherited `TASKRAIL*` variable makes the real run refuse.
 - `loop stray -- cmd` runs `stray` as the child.
-- With stdout closed and no result file, a loop exits 0 although its report is lost.
+- With stdout closed and no result file, a loop exits 0 although its report is lost. "When the output is closed" in `docs/loop.md` describes only non-zero exits.
 - `lock status` names no step when the lock path is a directory.
 
 No work is lost.

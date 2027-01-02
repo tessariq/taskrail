@@ -14,8 +14,8 @@ updated_at: "2026-12-28T20:48:25Z"
 
 Bug, reproduced at 885b43a on Linux with the real CLI; the same at a9bd66f. A loop, also its
 dry run, refuses a project in which `specs/` or `planning/` holds a link that `validate`
-accepts, such as `specs/notes.md -> ../docs.md`, a linked `planning/NOTES.md`, or a linked
-`planning/artifacts`. The message is
+accepts, such as `specs/notes.md -> ../docs.md`, a linked `planning/NOTES.md`, a linked
+`planning/artifacts`, or a link inside `planning/artifacts/`. The message is
 `inspect loop input directory specs: filesystem snapshot conflict: entry "notes.md" changed while inspecting`.
 Nothing changed, a retry never helps, and no step is named.
 

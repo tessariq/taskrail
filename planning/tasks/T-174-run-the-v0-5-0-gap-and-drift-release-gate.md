@@ -1,7 +1,7 @@
 ---
 id: T-174-run-the-v0-5-0-gap-and-drift-release-gate
 title: Run the v0.5.0 gap and drift release gate
-status: todo
+status: completed
 priority: high
 spec_ref: specs/v0.5.0.md#goals
 dependencies:
@@ -137,11 +137,12 @@ dependencies:
     - T-626-complete-the-loop-help-and-skill
     - T-641-quote-the-taskrail-command-in-the-skills
     - T-647-accept-manual-test-evidence-in-a-loop
-updated_at: "2026-09-09T14:07:00Z"
-last_verification_id: "525eef8e0e6f39b6ce2558ed2536b5cd"
-last_verification_result: fail
-last_verified_at: "2026-09-08T19:22:51Z"
-last_verification_previous_id: "f414774034bb61736378e18cf4520e7d"
+updated_at: "2027-01-02T09:57:16Z"
+completion_id: "6fc246aa48775afa5808b6eea4e717af"
+last_verification_id: "756fc2f6cb0f5b68f38651c36f7aa005"
+last_verification_result: pass
+last_verified_at: "2027-01-02T09:57:16Z"
+last_verified_completion_id: "6fc246aa48775afa5808b6eea4e717af"
 ---
 
 # T-174-run-the-v0-5-0-gap-and-drift-release-gate Run the v0.5.0 gap and drift release gate
@@ -230,3 +231,5 @@ and remediation task is complete. Do not tag or claim current until it passes.
 - 2026-09-08T19:22:39Z: Release gate blocked on two confirmed current-version defects plus the operator-owned final evaluation. T-389: v0.5.0 never raises the layout to 2 (currentLayoutVersion is still 1, fresh init writes a layout-1 marker) and only 3 of the semantic writers gate on layout 2, so a layout-1 repository accepts v0.5 lifecycle, loop-policy, and verification writes and a v0.4.0 binary then silently erases loop_policy and loop_reason. T-390: taskrail loop --help describes the executing command as a preview. Both are direct gate dependencies. The final paired skill-evaluation report is still absent and remains operator-owned: no rendered report exists, the four local sessions stopped at the human worksheet, and packaged skills changed since v0.4.0. Restart the gate on fresh bytes after remediation.
 - 2026-09-08T19:22:51Z: verification fail id 525eef8e0e6f39b6ce2558ed2536b5cd previous f414774034bb61736378e18cf4520e7d completion none
 - 2026-09-09T14:07:00Z: All 13 direct dependencies are completed and pass-verified; the gate is restartable on current bytes. The remaining item is the operator-owned paired skill-evaluation run.
+- 2027-01-02T09:57:16Z: Gate passed at cd7fa48; the evidence is in the release matrix and the verification.
+- 2027-01-02T09:57:16Z: verification pass id 756fc2f6cb0f5b68f38651c36f7aa005 previous none completion 6fc246aa48775afa5808b6eea4e717af
